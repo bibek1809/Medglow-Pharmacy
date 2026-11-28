@@ -1653,7 +1653,18 @@ export default function Page() {
           </div>
 
           <div className="text-center md:text-right space-y-2">
-            <p className="text-white font-medium text-sm">Admin Access</p>
+            <p className="text-white font-medium text-sm">Legal</p>
+            <p className="font-light">
+              <a href="https://medglowpharmacy.com.np/terms" className="hover:text-amber-400 transition">
+                Terms of Service
+              </a>
+            </p>
+            <p className="font-light">
+              <a href="https://medglowpharmacy.com.np/privacy-policy" className="hover:text-amber-400 transition">
+                Privacy Policy
+              </a>
+            </p>
+            <p className="pt-2 text-white font-medium text-sm">Admin Access</p>
             <p className="font-light">
               <a href="#admin" className="text-amber-400 hover:text-amber-500 transition font-medium">
                 Admin Portal
