@@ -62,7 +62,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   const [loaded, setLoaded] = useState(false)
   const [open, setOpen] = useState(false)
   const [user, setUser] = useState<Customer | null>(null)
-  const [loginFailed, setLoginFailed] = useState(false)
+  const [loginProblem, setLoginProblem] = useState('')
   const syncing = useRef(false)
   const isAdmin = usePathname()?.startsWith('/admin')
 
@@ -71,10 +71,10 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     // After signing in from the checkout, the customer returns to the open cart.
     const url = new URL(window.location.href)
     const checkout = url.searchParams.has('checkout')
-    const failed = url.searchParams.get('login') === 'failed'
+    const failed = url.searchParams.get('login')
     if (!checkout && !failed) return
     if (checkout) setOpen(true)
-    if (failed) setLoginFailed(true)
+    if (failed) setLoginProblem(failed === 'unavailable' ? 'Google sign-in is not ready yet. You can still order without signing in.' : 'Google sign-in did not finish. Please try again, or order without signing in.')
     url.searchParams.delete('checkout'); url.searchParams.delete('login')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
   }, [])
@@ -140,7 +140,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   return (
     <CartContext.Provider value={value}>
       {children}
-      {loginFailed && <div role="alert" className="fixed inset-x-4 top-20 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 text-sm shadow-xl"><p>Google sign-in did not finish. Please try again, or order without signing in.</p><button type="button" onClick={() => setLoginFailed(false)} className="btn btn-outline btn-small">Close</button></div>}
+      {loginProblem && <div role="alert" className="fixed inset-x-4 top-20 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 text-sm shadow-xl"><p>{loginProblem}</p><button type="button" onClick={() => setLoginProblem('')} className="btn btn-outline btn-small">Close</button></div>}
       {!isAdmin && count > 0 && !open && (
         <aside aria-label="Your cart" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 py-3 backdrop-blur">
           <div className="wrap flex items-center justify-between gap-3 pr-24 sm:pr-28">

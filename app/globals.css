@@ -175,6 +175,72 @@
     transform: translateY(-1.2rem) scale(0.86);
   }
 }
+/* The words of a heading rise out of a hidden line. */
+.rise {
+  display: inline-block;
+  overflow: clip;
+  vertical-align: top;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.rise > span {
+  display: inline-block;
+  animation: rise 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 65ms) backwards;
+}
+.rise-scroll > span {
+  animation: none;
+}
+@supports (animation-timeline: view()) {
+  .rise-scroll {
+    view-timeline: --line;
+  }
+  .rise-scroll > span {
+    animation: rise linear both;
+    animation-timeline: --line;
+    animation-range: entry 0% cover calc(16% + var(--i, 0) * 2%);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(115%) rotate(5deg);
+  }
+}
+/* The paper bag comes up while a product is held, and the product in the story floats. */
+.bag-in {
+  animation: bag-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) backwards;
+}
+@keyframes bag-in {
+  from {
+    translate: 0 115%;
+  }
+}
+.story-float {
+  animation: story-float 5.5s ease-in-out infinite alternate;
+}
+@keyframes story-float {
+  from {
+    transform: translateY(-2.5%) rotate(-2deg);
+  }
+  to {
+    transform: translateY(2.5%) rotate(2deg);
+  }
+}
+/* The line behind the baby stickers draws itself while scrolling. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .loop-line {
+      stroke-dasharray: 1;
+      animation: loop-line linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 62%;
+    }
+  }
+}
+@keyframes loop-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
 /* The notice pop-up rises gently when it opens. */
 .notice[open] {
   animation: notice 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -209,5 +275,10 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+  .rise > span,
+  .story-float {
+    animation: none !important;
   }
 }

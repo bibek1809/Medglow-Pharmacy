@@ -1,6 +1,25 @@
-/** Customer sign-in with Google. It stays hidden until GOOGLE_LOGIN=on is set in Vercel (see VERCEL_SETUP.md). */
-export function isGoogleLoginOn() {
-  return process.env.GOOGLE_LOGIN === 'on'
+/** Asks Supabase whether Google is switched on there. null means that it could not be checked. */
+export async function isGoogleReady(): Promise<boolean | null> {
+  const url = process.env.SUPABASE_URL_2 ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_ANON_KEY_2 ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY
+  if (!url || !key) return null
+  try {
+    const options: RequestInit & { next: { revalidate: number } } = { headers: { apikey: key }, next: { revalidate: 300 }, signal: AbortSignal.timeout(4000) }
+    const response = await fetch(`${url.replace(/\/+$/, '')}/auth/v1/settings`, options)
+    if (!response.ok) return null
+    return (await response.json())?.external?.google === true
+  } catch { return null }
+}
+
+/**
+ * Customer sign-in with Google. The button appears by itself once Google is switched on in Supabase.
+ * GOOGLE_LOGIN=on in Vercel always shows it, GOOGLE_LOGIN=off always hides it (see VERCEL_SETUP.md).
+ */
+export async function isGoogleLoginOn() {
+  const setting = (process.env.GOOGLE_LOGIN || '').trim().toLowerCase()
+  if (['on', 'true', 'yes', '1'].includes(setting)) return true
+  if (['off', 'false', 'no', '0'].includes(setting)) return false
+  return (await isGoogleReady()) === true
 }
 
 /** Only addresses inside this website are allowed after signing in. */

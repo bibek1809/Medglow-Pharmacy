@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { Menu, Search, X } from 'lucide-react'
+import { GoogleButton } from '@/components/AccountMenu'
 import { Logo } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
 import SearchForm from '@/components/SearchForm'
@@ -24,7 +25,7 @@ const LINKS = [
 
 /** The menu fills the whole screen. A real dialog keeps the keyboard inside and closes with Escape. */
 export default function SiteMenu() {
-  const { loginOn } = useCart() // the menu has its own search box, so small phones drop this button to fit the account button
+  const { loginOn, user } = useCart() // the menu has its own search box, so small phones drop this button to fit the account button
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function SiteMenu() {
             <button type="button" onClick={close} className="btn bg-white text-foreground hover:bg-secondary"><X className="size-5" aria-hidden="true" />Close</button>
           </div>
           <SearchForm id="menu-search" className="mt-4 max-w-xl" />
+          {loginOn && (user ? <Link href="/account" onClick={close} className="btn mt-4 self-start bg-white text-foreground hover:bg-secondary">My orders and bookings</Link> : <GoogleButton className="mt-4 self-start" />)}
           <nav aria-label="All pages" className="my-auto py-8">
             <ul className="lg:columns-2 lg:gap-16">
               {LINKS.map(([href, label]) => <li key={href} className="break-inside-avoid border-b border-white/15"><Link href={href} onClick={close} className="block py-2.5 font-display text-xl font-semibold tracking-tight transition-colors hover:text-accent focus-visible:text-accent sm:py-3.5 sm:text-2xl">{label}</Link></li>)}

@@ -47,16 +47,16 @@ Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API
 4. Keep the Google Business Profile up to date: same name, address, phone and hours as `lib/site-config.ts`.
 
 ## 6. Google sign-in for customers
-It stays hidden until step 4. Ordering works without it.
+The "Sign in" button appears by itself within about 5 minutes after step 2 is done. Ordering works without it.
 1. Google Cloud Console -> new project "MedGlow" -> Google Auth Platform: fill in the app name, support email and `medglowpharmacy.com.np`, and choose **External**. Then Clients -> Create client -> **Web application**.
    - Authorised JavaScript origin: `https://medglowpharmacy.com.np`
    - Authorised redirect URI: the **Callback URL** shown in Supabase -> Authentication -> Providers -> Google (`https://<project>.supabase.co/auth/v1/callback`)
 2. Supabase -> Authentication -> Providers -> Google: switch on and paste the client ID and client secret. "Allow new users to sign up" must be on.
 3. Supabase -> Authentication -> URL Configuration. Site URL: `https://medglowpharmacy.com.np`. Redirect URLs: add `https://medglowpharmacy.com.np/auth/callback**` and, to test previews, `https://*.vercel.app/auth/callback**`.
-4. Vercel -> Environment Variables: `GOOGLE_LOGIN` = `on`, then redeploy.
+4. Nothing is needed in Vercel. Optional: `GOOGLE_LOGIN` = `on` always shows the button, `off` always hides it (redeploy after a change).
 5. Google Auth Platform -> Audience -> **Publish app**. Until then only listed test users can sign in.
 
-Customers can always choose "Continue without signing in" for an order. Booking a camp needs this sign-in; until it is on, `/camps` offers WhatsApp only. Google blocks its sign-in page inside the TikTok and Instagram apps, so people who open the site there order as guests.
+Customers can always choose "Continue without signing in" for an order. Signed-in customers see their orders and camp bookings at `/account` and can order again there. Booking a camp needs this sign-in; until it is on, `/camps` offers WhatsApp only. Google blocks its sign-in page inside the TikTok and Instagram apps, so people who open the site there order as guests.
 
 ## 7. Health camps
 1. Run the SQL file from step 1 and switch on Google sign-in (step 6).
@@ -75,7 +75,7 @@ When there is a payment method in Meta:
 4. Open `/admin/whatsapp` and press Check, Connect, then Send test.
 
 ## What changed in the code
-- **Look:** the real logo (`public/logo-mark.webp`, `icon-*.png`), navy and gold from the logo, and slate grey from the shop shelves. The shelf on the home page (`components/ShelfWalk.tsx`) shows real product photos with live prices. It moves by itself and can be dragged; touching a product takes it off the shelf and opens it in a pop-up with Add to cart. Choose its products in `lib/shelf.ts`; a product that is out of stock leaves the shelf by itself. The 3D store animation is an original render in `public/scenes/` (`components/SceneVideo.tsx`), on the home and contact pages. TikTok videos on `/videos` are listed in `lib/videos.ts` and open on TikTok.
+- **Look:** the real logo (`public/logo-mark.webp`, `icon-*.png`), navy and gold from the logo, and slate grey from the shop shelves. The shelf on the home page (`components/ShelfWalk.tsx`) shows real product photos with live prices. It moves by itself and can be dragged. Tapping a product opens it in a pop-up; holding it (or dragging it with the mouse) lets people carry it into a MedGlow bag, which adds it to the cart. Choose its products in `lib/shelf.ts`; a product that is out of stock leaves the shelf by itself. The scrolling routine with gold particles is `components/RoutineStory.tsx` and `lib/particles.ts`; its words and products are in `STORY` in `app/page.tsx`. The baby care stickers are `components/BabyPlay.tsx`; choose them in `BABY` in `app/page.tsx`. The 3D store animation is an original render in `public/scenes/` (`components/SceneVideo.tsx`), on the home and contact pages. TikTok videos on `/videos` are listed in `lib/videos.ts` and open on TikTok.
 - **One page for each thing:** `/routine`, `/camps`, `/services`, `/videos`, `/how-to-order`, `/contact`, `/career`. Old addresses such as `/#store` and `/careers` go to the new page.
 - **Camps:** `app/camps`, `components/CampBooking.tsx`, `app/api/camps`, `lib/camps.ts`, `lib/camp-bookings.ts`, and Admin -> Camps.
 - **Find my routine:** `lib/routine.ts` builds a full morning and night plan from products in stock. It does not need AI.

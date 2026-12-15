@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { InstagramIcon, Logo, TikTokIcon, WhatsAppIcon } from '@/components/BrandIcons'
 import { CartButton } from '@/components/CartButtons'
 import AccountMenu from '@/components/AccountMenu'
+import Rise from '@/components/Rise'
 import NoticeBar from '@/components/NoticeBar'
 import SearchForm from '@/components/SearchForm'
 import SiteMenu from '@/components/SiteMenu'
@@ -114,7 +115,7 @@ export function PageHead({ name, path, title, text }: { name: string; path: stri
     <>
       <JsonLd data={breadcrumbSchema([{ name: 'Home', path: '/' }, { name, path }])} />
       <Breadcrumbs steps={[{ name: 'Home', path: '/' }, { name }]} />
-      <h1 className="display mt-5">{title}</h1>
+      <h1 className="display mt-5"><Rise text={title} /></h1>
       <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">{text}</p>
     </>
   )

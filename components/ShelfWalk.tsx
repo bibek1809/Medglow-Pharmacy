@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react'
 import { AddToCart } from '@/components/CartButtons'
+import { LogoMark } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
+import { bumpCart } from '@/lib/fly-to-cart'
 import { formatNPR } from '@/lib/product-types'
 import type { Pack, ShelfBay } from '@/lib/shelf'
 
@@ -102,10 +104,10 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
     <dialog ref={dialog} aria-labelledby="picked-title" onCancel={(event) => { event.preventDefault(); close() }} onClose={() => { if (!closing.current) onDone() }} onClick={(event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset.outside) close() }} className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-foreground backdrop:bg-[#1c2529]/75 backdrop:backdrop-blur-[3px]">
       <div data-outside="1" className="flex h-full items-center justify-center p-4">
         <div ref={panel} className="relative grid max-h-full w-full max-w-3xl overflow-y-auto overscroll-contain rounded-3xl bg-card shadow-2xl sm:grid-cols-[1fr_1.15fr]">
-          <div className="relative flex h-[14rem] items-end justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_30%,#8d9ca2_0%,#5d7079_48%,#46575e_100%)] pb-7 sm:h-auto sm:min-h-[27rem] sm:pb-12">
+          <div onPointerMove={(event) => { if (calm()) return; const box = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty('--ry', `${((event.clientX - box.left) / box.width - 0.5) * 38}deg`); event.currentTarget.style.setProperty('--rx', `${(0.5 - (event.clientY - box.top) / box.height) * 20}deg`) }} onPointerLeave={(event) => { event.currentTarget.style.setProperty('--ry', '0deg'); event.currentTarget.style.setProperty('--rx', '0deg') }} className="relative flex h-[14rem] items-end justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_30%,#8d9ca2_0%,#5d7079_48%,#46575e_100%)] pb-7 sm:h-auto sm:min-h-[27rem] sm:pb-12">
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-[#aab4b8] to-[#8a979c] sm:h-20" />
             <span aria-hidden="true" className="absolute bottom-5 h-5 w-40 rounded-[50%] bg-black/45 blur-md sm:bottom-10" />
-            <img ref={photo} src={pack.photo} alt={product.name} width={pack.width} height={pack.height} className="relative h-[11rem] w-auto max-w-[80%] object-contain object-bottom drop-shadow-xl sm:h-[21rem]" />
+            <img ref={photo} src={pack.photo} alt={product.name} style={{ transform: 'perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))' }} width={pack.width} height={pack.height} className="relative h-[11rem] w-auto max-w-[80%] object-contain object-bottom drop-shadow-xl transition-transform duration-200 ease-out sm:h-[21rem]" />
           </div>
           <div className="flex flex-col p-6 sm:p-8">
             <p className="text-sm text-muted-foreground">{product.brand}</p>
@@ -127,14 +129,119 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
   )
 }
 
-/** Real products from the shop on deep shelves. Walk along by dragging, and touch a product to take it off the shelf. */
+type Hand = { x: number; y: number; touch: boolean; up: boolean; cancel: boolean }
+
+/** A product that is being carried. It swings behind the hand, and a paper bag waits for it at the bottom. */
+function HeldProduct({ picked, hand, onDone }: { picked: Picked; hand: RefObject<Hand>; onDone: (added: boolean) => void }) {
+  const { pack, source } = picked
+  const { add } = useCart()
+  const item = useRef<HTMLImageElement>(null)
+  const back = useRef<HTMLDivElement>(null)
+  const front = useRef<HTMLDivElement>(null)
+  const [label, setLabel] = useState<'wait' | 'over' | 'added'>('wait')
+
+  useEffect(() => {
+    const element = item.current
+    const bag = front.current
+    if (!element || !bag) return
+    const quiet = calm()
+    const start = source.getBoundingClientRect()
+    Object.assign(element.style, { width: `${start.width}px`, height: `${start.height}px` })
+    source.style.visibility = 'hidden'
+    const grow = Math.min(1.6, Math.max(1.1, 230 / start.height))
+    let x = start.left + start.width / 2
+    let y = start.top + start.height / 2
+    let speedX = 0
+    let speedY = 0
+    let scale = 1
+    let lean = 0
+    let before = performance.now()
+    let request = 0
+    let gone = false
+    let wasOver = false
+    const at = (left: number, top: number, turn: number, size: number) => `translate3d(${left - start.width / 2}px, ${top - start.height / 2}px, 0) rotate(${turn}deg) scale(${size})`
+
+    const finish = async (over: boolean) => {
+      const now = at(x, y, lean, scale)
+      if (over) {
+        const box = bag.getBoundingClientRect()
+        const middle = box.left + box.width / 2
+        const fit = Math.min(scale, (box.width * 0.62) / start.width, 210 / start.height)
+        const mouth = box.top - (start.height * fit) / 2 - 12
+        await element.animate([{ transform: now }, { transform: at(middle, mouth, -4, fit), offset: 0.45, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' }, { transform: at(middle, box.top + (start.height * fit) / 2 + 24, 3, fit) }], { duration: quiet ? 1 : 560, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => undefined)
+        if (gone) return
+        add(pack.product)
+        setLabel('added')
+        element.style.opacity = '0'
+        bumpCart()
+        if (!quiet) for (const part of [front.current, back.current]) part?.animate([{ transform: 'none' }, { transform: 'translateY(7%) scale(1.05, 0.93)' }, { transform: 'translateY(-4%) scale(0.98, 1.03)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' })
+        await new Promise((resolve) => window.setTimeout(resolve, 900))
+        if (!gone) onDone(true)
+        return
+      }
+      const home = source.getBoundingClientRect()
+      await element.animate([{ transform: now }, { transform: at(home.left + home.width / 2, home.top + home.height / 2, 0, 1) }], { duration: quiet ? 1 : 420, easing: EASE, fill: 'forwards' }).finished.catch(() => undefined)
+      if (!gone) onDone(false)
+    }
+    const follow = (now: number) => {
+      const { x: handX, y: handY, touch, up, cancel } = hand.current
+      const seconds = Math.min(0.032, (now - before) / 1000)
+      before = now
+      // A finger hides what is under it, so the product is carried a little above.
+      const goalY = handY - (touch ? start.height * 0.45 : 0)
+      if (quiet) { x = handX; y = goalY } else {
+        speedX += ((handX - x) * 210 - speedX * 21) * seconds
+        speedY += ((goalY - y) * 210 - speedY * 21) * seconds
+        x += speedX * seconds
+        y += speedY * seconds
+        lean += (Math.max(-24, Math.min(24, speedX * 0.022)) - lean) * Math.min(1, seconds * 11)
+      }
+      scale += (grow - scale) * Math.min(1, seconds * 9)
+      element.style.transform = at(x, y, lean, scale)
+      element.style.opacity = '1'
+      const box = bag.getBoundingClientRect()
+      const over = !cancel && handX > box.left - 50 && handX < box.right + 50 && handY > box.top - 110
+      if (over !== wasOver) { wasOver = over; setLabel(over ? 'over' : 'wait'); if (over && touch) navigator.vibrate?.(10) }
+      if (up) finish(over)
+      else request = requestAnimationFrame(follow)
+    }
+    request = requestAnimationFrame(follow)
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { hand.current.cancel = true; hand.current.up = true } }
+    window.addEventListener('keydown', key)
+    return () => { gone = true; cancelAnimationFrame(request); window.removeEventListener('keydown', key); source.style.visibility = '' }
+  }, [add, hand, onDone, pack.product, source])
+
+  const bag = 'absolute inset-x-0 bottom-0 mx-auto w-44 origin-bottom sm:w-52'
+  const open = `size-full origin-bottom transition-transform duration-300 ${label === 'over' ? 'scale-110' : ''}`
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[60] overflow-clip">
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#131d25]/80 to-transparent" />
+      <div className={`bag-in ${bag} h-44 sm:h-52`}><div className={open}><div ref={back} aria-hidden="true" className="relative size-full origin-bottom">
+        <span className="absolute inset-x-[27%] -top-[17%] h-[38%] rounded-t-full border-[5px] border-b-0 border-[#b98f4a]" />
+        <span className="absolute inset-0 bg-gradient-to-b from-[#8f98a0] to-[#c9d1d6] [clip-path:polygon(4%_0,96%_0,100%_100%,0_100%)]" />
+      </div></div></div>
+      <img ref={item} src={pack.photo} alt="" className="absolute left-0 top-0 max-w-none object-contain opacity-0 drop-shadow-2xl [will-change:transform]" />
+      <div className={`bag-in ${bag} h-40 sm:h-[11.75rem]`}><div className={open}><div ref={front} className="relative flex size-full origin-bottom flex-col items-center justify-center gap-2 bg-gradient-to-br from-white via-[#f6f7f8] to-[#d9e0e4] [clip-path:polygon(3%_0,97%_0,100%_100%,0_100%)]">
+        <LogoMark className="size-16 mix-blend-multiply sm:size-20" />
+        <p role="status" className="text-sm font-semibold text-primary">{label === 'added' ? 'In your bag' : label === 'over' ? 'Let go to add' : 'Drop it in here'}</p>
+      </div></div></div>
+    </div>
+  )
+}
+
+/** Real products from the shop on deep shelves. Walk along by dragging the shelf, touch a product to look closer, or carry it into the bag. */
 export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
   const view = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const [paused, setPaused] = useState(false)
   const [picked, setPicked] = useState<Picked | null>(null)
   const walk = useRef({ at: 0, push: 0, goal: null as number | null, hold: false, hover: false, down: null as null | { x: number; at: number; last: number; time: number; moved: boolean } })
-  const stopped = paused || picked !== null
+  const [held, setHeld] = useState<Picked | null>(null)
+  const hand = useRef<Hand>({ x: 0, y: 0, touch: false, up: false, cancel: false })
+  const touched = useRef<Picked | null>(null) // the product under the finger
+  const holdTimer = useRef<number | undefined>(undefined)
+  const carrying = useRef(false)
+  const stopped = paused || picked !== null || held !== null
 
   useEffect(() => {
     const frame = view.current
@@ -196,17 +303,50 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
     return () => window.clearInterval(timer)
   }, [stopped])
 
+  // The page must not scroll while a finger carries a product.
+  useEffect(() => {
+    const frame = view.current
+    if (!frame) return
+    const stay = (event: TouchEvent) => { if (carrying.current) event.preventDefault() }
+    frame.addEventListener('touchmove', stay, { passive: false })
+    return () => { frame.removeEventListener('touchmove', stay); window.clearTimeout(holdTimer.current) }
+  }, [])
+
+  const lift = (pointerId: number) => {
+    if (!touched.current || carrying.current || held) return
+    carrying.current = true
+    walk.current.down = null; walk.current.push = 0; walk.current.goal = null
+    try { view.current?.setPointerCapture(pointerId) } catch { /* the finger is already gone */ }
+    if (hand.current.touch) navigator.vibrate?.(15)
+    setHeld(touched.current)
+  }
+  const putDown = useCallback((added: boolean) => {
+    const source = touched.current?.source
+    touched.current = null
+    setHeld(null)
+    // The one behind moves up to the front.
+    if (added && source && !calm()) source.animate([{ transform: 'translate(7%, -6%) scale(0.95)', filter: 'brightness(0.7)' }, { transform: 'none', filter: 'none' }], { duration: 650, easing: EASE })
+  }, [])
+
   const down = (event: PointerEvent) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || held) return
     const state = walk.current
+    const { pointerId } = event
+    hand.current = { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch', up: false, cancel: false }
+    window.clearTimeout(holdTimer.current)
+    if (touched.current && hand.current.touch) holdTimer.current = window.setTimeout(() => lift(pointerId), 260)
     state.goal = null; state.push = 0
     state.down = { x: event.clientX, at: state.at, last: event.clientX, time: event.timeStamp, moved: false }
   }
   const move = (event: PointerEvent) => {
+    if (carrying.current) { hand.current.x = event.clientX; hand.current.y = event.clientY; return }
     const state = walk.current
     if (!state.down) return
     const distance = event.clientX - state.down.x
-    if (!state.down.moved && Math.abs(distance) < 7) return
+    const far = Math.hypot(distance, event.clientY - hand.current.y)
+    if (!state.down.moved && far < 7) return
+    window.clearTimeout(holdTimer.current)
+    if (!state.down.moved && !hand.current.touch && touched.current) { hand.current.x = event.clientX; hand.current.y = event.clientY; lift(event.pointerId); return }
     if (!state.down.moved) { state.down.moved = true; view.current?.setPointerCapture(event.pointerId) }
     const time = Math.max(1, event.timeStamp - state.down.time)
     state.push = state.push * 0.6 - ((event.clientX - state.down.last) / time) * 1000 * 0.4
@@ -214,8 +354,10 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
     state.at = state.down.at - distance
   }
   const dragged = useRef(false)
-  const up = () => {
-    dragged.current = Boolean(walk.current.down?.moved)
+  const up = (event: PointerEvent) => {
+    window.clearTimeout(holdTimer.current)
+    dragged.current = Boolean(walk.current.down?.moved) || carrying.current
+    if (carrying.current) { carrying.current = false; hand.current.cancel = event.type === 'pointercancel'; hand.current.up = true } else if (!held) touched.current = null
     walk.current.down = null
     window.setTimeout(() => { dragged.current = false }, 60)
   }
@@ -252,7 +394,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
             <ul key={rowIndex} className="absolute inset-x-[2.5%] flex items-end justify-evenly" style={{ bottom: ROW_BOTTOM[rowIndex] }}>
               {row.map((pack, packIndex) => (
                 <li key={pack.product.slug} className="stock" style={{ animationDelay: `${(bayIndex % 2) * 260 + rowIndex * 130 + packIndex * 110}ms` }}>
-                  <Link href={`/products/${pack.product.slug}`} tabIndex={copy ? -1 : undefined} draggable={false} onFocus={(event) => show(event.currentTarget)} onClick={(event) => take(event, pack)} aria-haspopup="dialog" aria-label={`${pack.product.name}, ${formatNPR(pack.product.price, pack.product.currency)}`} className="group relative flex items-end gap-[0.3rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+                  <Link href={`/products/${pack.product.slug}`} tabIndex={copy ? -1 : undefined} draggable={false} onPointerDown={(event) => { const source = (event.target as HTMLElement).closest<HTMLElement>('[data-pack]'); if (!held) touched.current = source ? { pack, source } : null }} onFocus={(event) => show(event.currentTarget)} onClick={(event) => take(event, pack)} aria-haspopup="dialog" aria-label={`${pack.product.name}, ${formatNPR(pack.product.price, pack.product.currency)}`} className="group relative flex items-end gap-[0.3rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
                     <Behind pack={pack} depth={2} />
                     <Behind pack={pack} depth={1} />
                     <span aria-hidden="true" className="absolute inset-x-[-3%] bottom-[-0.3rem] h-[0.7rem] rounded-[50%] bg-black/50 blur-[4px]" />
@@ -273,16 +415,17 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
   return (
     <section aria-label="Our shelves" className="[--shelf:22rem] sm:[--shelf:26rem] lg:[--shelf:30rem]">
       <div className="wrap flex items-center justify-between gap-4 pb-4">
-        <p className="text-sm text-white/85 sm:text-base">Touch a product to take it off the shelf.</p>
+        <p className="text-sm text-white/85 sm:text-base">Tap a product to look closer, or hold it and drop it in your bag.</p>
         <div className="flex shrink-0 gap-2">
           <button type="button" onClick={() => step(-1)} aria-label="Walk left" className={control}><ArrowLeft className="size-5" aria-hidden="true" /></button>
           <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? 'Start moving the shelf' : 'Stop moving the shelf'} className={`${control} motion-reduce:hidden`}>{paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}</button>
           <button type="button" onClick={() => step(1)} aria-label="Walk right" className={control}><ArrowRight className="size-5" aria-hidden="true" /></button>
         </div>
       </div>
-      <div ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={(event) => { if (event.pointerType === 'mouse') walk.current.hover = true }} onPointerLeave={() => { walk.current.hover = false }} onBlur={() => { walk.current.hold = false }} className="relative cursor-grab touch-pan-y select-none overflow-hidden active:cursor-grabbing">
+      <div ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={(event) => { if (event.pointerType === 'mouse') walk.current.hover = true }} onPointerLeave={() => { walk.current.hover = false }} onBlur={() => { walk.current.hold = false }} onContextMenu={(event) => { if (hand.current.touch) event.preventDefault() }} className="relative cursor-grab [-webkit-touch-callout:none] touch-pan-y select-none overflow-hidden active:cursor-grabbing">
         <div ref={track} className="flex h-[var(--shelf)] w-max [will-change:transform]">{strip(false)}{strip(true)}</div>
       </div>
+      {held && <HeldProduct picked={held} hand={hand} onDone={putDown} />}
       {picked && <PickedProduct key={picked.pack.product.slug} picked={picked} onDone={() => setPicked(null)} />}
     </section>
   )

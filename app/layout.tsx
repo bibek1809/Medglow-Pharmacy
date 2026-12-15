@@ -24,11 +24,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { colorScheme: 'light', themeColor: '#46575e', width: 'device-width', initialScale: 1 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${montserrat.variable}`}>
       <body className="font-sans antialiased">
-        <CartProvider loginOn={isGoogleLoginOn()}>{children}</CartProvider>
+        <CartProvider loginOn={await isGoogleLoginOn()}>{children}</CartProvider>
         <CustomerExtras />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

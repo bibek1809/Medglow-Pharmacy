@@ -1,7 +1,7 @@
 import { after } from 'next/server'
 import { getProducts } from '@/lib/products'
-import { isGoogleLoginOn } from '@/lib/account'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { getCustomer } from '@/lib/customer'
+import { createAdminClient } from '@/lib/supabase/server'
 import { customerWhatsAppLink, dispatchOrderAlerts, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -46,10 +46,7 @@ export async function POST(request: Request) {
 
   // WhatsApp is how the team receives orders, so a database problem must never lose one:
   // the customer is still handed over to WhatsApp, just without an order number.
-  let userId: string | null = null
-  if (isGoogleLoginOn()) {
-    try { userId = (await (await createClient()).auth.getUser()).data.user?.id ?? null } catch { /* order as a guest */ }
-  }
+  let userId = (await getCustomer())?.user.id ?? null // guests can order too
   let saved: OrderRow | null = null
   try {
     const db = createAdminClient()

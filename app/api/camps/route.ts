@@ -1,22 +1,16 @@
 import { after } from 'next/server'
-import { isGoogleLoginOn } from '@/lib/account'
 import { bookingWhatsAppLink, dispatchBookingAlerts, getCamps, newBookingNumber, type CampBooking } from '@/lib/camp-bookings'
 import { CAMP_TIMES } from '@/lib/camps'
+import { getCustomer } from '@/lib/customer'
 import { normalizePhone, text } from '@/lib/form-input'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
 const MAX_PER_CAMP = 6 // one family
 const fail = (error: string, status: number) => Response.json({ error }, { status, ...PRIVATE })
 
-async function signedInUser() {
-  if (!isGoogleLoginOn()) return null
-  try {
-    const { data, error } = await (await createClient()).auth.getUser()
-    return error ? null : data.user
-  } catch { return null }
-}
+const signedInUser = async () => (await getCustomer())?.user ?? null
 
 /** The bookings of the signed-in customer. */
 export async function GET() {

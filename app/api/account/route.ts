@@ -1,4 +1,5 @@
-import { cleanItems, isGoogleLoginOn } from '@/lib/account'
+import { cleanItems } from '@/lib/account'
+import { getCustomer } from '@/lib/customer'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard, type CardProduct } from '@/lib/product-types'
 import { createClient } from '@/lib/supabase/server'
@@ -6,17 +7,11 @@ import { createClient } from '@/lib/supabase/server'
 export const dynamic = 'force-dynamic'
 const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
 
-async function signedIn() {
-  if (!isGoogleLoginOn()) return null
-  const supabase = await createClient()
-  const { data, error } = await supabase.auth.getUser()
-  return error || !data.user ? null : { supabase, user: data.user }
-}
 
 /** Who is signed in, and their saved cart with today's prices. "cart" is null when it could not be read. */
 export async function GET() {
   try {
-    const session = await signedIn()
+    const session = await getCustomer()
     if (!session) return Response.json({ user: null, cart: null }, PRIVATE)
     const { supabase, user } = session
     const name = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.slice(0, 80) : ''
@@ -39,7 +34,7 @@ export async function GET() {
 
 /** Saves the cart of the signed-in customer. */
 export async function PUT(request: Request) {
-  const session = await signedIn().catch(() => null)
+  const session = await getCustomer()
   if (!session) return Response.json({ error: 'Please sign in first.' }, { status: 401, ...PRIVATE })
   const body = await request.json().catch(() => null)
   if (!body || !Array.isArray(body.items)) return Response.json({ error: 'Invalid cart.' }, { status: 400, ...PRIVATE })
