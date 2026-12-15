@@ -11,6 +11,9 @@ const supabaseUrl = process.env.SUPABASE_URL_2 ?? process.env.NEXT_PUBLIC_SUPABA
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY_2 ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY_2 ?? process.env.SUPABASE_SERVICE_ROLE_KEY
 
+/** Scripts in the browser cannot read the login, and it is only sent over https. */
+export const SESSION_COOKIE = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' } as const
+
 export async function createClient() {
   const cookieStore = await cookies()
 
@@ -25,7 +28,7 @@ export async function createClient() {
         setAll(cookiesToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options),
+              cookieStore.set(name, value, { ...options, ...SESSION_COOKIE }),
             )
           } catch {
             // The "setAll" method was called from a Server Component.

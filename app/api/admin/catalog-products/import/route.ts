@@ -1,9 +1,10 @@
 import { utils, read } from 'xlsx'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { getAdminUser } from '@/lib/admin-auth'
+import { refreshWebsite } from '@/lib/refresh-website'
+import { createAdminClient } from '@/lib/supabase/server'
 import { products as bundledProducts } from '@/lib/products'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 
-const ADMIN_EMAIL = process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com'
 const validDepartments = new Set(['skincare', 'baby-care'])
 
 function isAllowedImage(image: string) {
@@ -16,12 +17,6 @@ function isAllowedImage(image: string) {
   } catch {
     return false
   }
-}
-
-async function isAdmin() {
-  const { data, error } = await (await createClient()).auth.getUser()
-  const user = data.user
-  return !error && !!user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true)
 }
 
 function csvRows(text: string) {
@@ -103,7 +98,7 @@ function normalizeRow(source: Record<string, unknown>) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const form = await request.formData()
   const bundledSource = form.get('source') === 'bundled-json'
@@ -154,6 +149,7 @@ export async function POST(request: Request) {
     if (duplicateId) return Response.json({ error: `Duplicate product ID in file: ${duplicateId.external_id}` }, { status: 400 })
     const { data, error } = await createAdminClient().from('catalog_products').upsert(products, { onConflict: 'slug' }).select('id')
     if (error) return Response.json({ error: 'Product import could not be saved. Please try again.' }, { status: 503 })
+    refreshWebsite()
     return Response.json({ imported: data?.length ?? products.length, rejected: rows.length - products.length })
   } catch {
     return Response.json({ error: 'Unable to read this product file.' }, { status: 400 })

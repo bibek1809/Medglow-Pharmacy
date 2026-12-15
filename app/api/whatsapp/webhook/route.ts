@@ -1,5 +1,6 @@
 import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
+import { claimBooking } from '@/lib/camp-bookings'
 import { claimOrder } from '@/lib/orders'
 import { verifySignature, waConfig } from '@/lib/whatsapp'
 
@@ -40,7 +41,8 @@ export async function POST(request: Request) {
       const { error } = await db.from('whatsapp_events').insert({ message_id: message.id, payload: message })
       if (error) continue
       try {
-        await claimOrder(payload.slice('ACCEPT:'.length).trim(), message.from)
+        const number = payload.slice('ACCEPT:'.length).trim()
+        await (number.startsWith('CAMP-') ? claimBooking : claimOrder)(number, message.from)
       } catch (claimError) {
         console.error('Claim failed', claimError)
       }

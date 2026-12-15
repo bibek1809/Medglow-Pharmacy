@@ -1,16 +1,17 @@
-import type { Metadata } from 'next'
-import ShopCatalogue from '@/components/ShopCatalogue'
+import CollectionPage from '@/components/CollectionPage'
+import { getCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
-import { siteConfig } from '@/lib/site-config'
+import { pageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Shop Skincare, Baby Care & Wellness | MedGlow Pharmacy',
-  description: 'Explore MedGlow Pharmacy’s skincare, baby care and wellness catalogue in Dadhikot, Nepal. Confirm availability and order through WhatsApp.',
-  alternates: { canonical: `${siteConfig.url}/shop` },
-}
+export const revalidate = 300
 
-export default async function ShopPage({ searchParams }: { searchParams: Promise<{ brand?: string }> }) {
-  const [catalogue, params] = await Promise.all([getProducts(), searchParams])
-  const brand = catalogue.some((product) => product.brand === params.brand) ? params.brand : 'all'
-  return <ShopCatalogue products={catalogue.map((product) => ({ ...product, posCodes: '' }))} initialBrand={brand} />
+export const metadata = pageMetadata({
+  title: 'Shop skin care and baby care in Nepal',
+  description: 'Sunscreen, face wash, serum, moisturiser, diapers and baby care with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
+  path: '/shop',
+})
+
+export default async function ShopPage() {
+  const products = await getProducts()
+  return <CollectionPage name="Shop all products" intro="Add what you need to the cart and send the order on WhatsApp. Our team confirms stock, delivery and payment with you." path="/shop" products={products} related={getCollections(products).filter((item) => item.products.length > 4)} listAll={false} />
 }

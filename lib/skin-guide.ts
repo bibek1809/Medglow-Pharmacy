@@ -32,14 +32,57 @@ export const SKIN_TOPICS: SkinTopic[] = [
   { test: /chapped|dry lips?|lip ?balm|cracked lip/, advice: 'For chapped lips, use a plain fragrance-free balm often, one with SPF in the day, and avoid licking. Cracks that stay longer than 3 weeks need a doctor.' },
 ]
 
+/** What common skin care ingredients do, and which ones go together. */
+export const INGREDIENTS: SkinTopic[] = [
+  { test: /\b(together|combine|mix(ing)?|layer(ing)?|same time|sang(a|ai)|apply first|use first)\b|सँगै/, advice: 'Order of use: cleanser, then the thinnest serum, then moisturizer, and sunscreen last in the morning. Niacinamide goes well with almost everything, including vitamin C. An easy plan is vitamin C in the morning and retinol at night. At first, do not use retinol and exfoliating acids (glycolic, lactic, salicylic) on the same night. Add one new active at a time, about 2 weeks apart.' },
+  { test: /niacinamide/, advice: 'Niacinamide (vitamin B3) helps with oil, enlarged-looking pores, redness and dark marks. It suits most skin types. Use 2-5% once or twice a day after cleansing; 10% can sting sensitive skin. Expect results in 8-12 weeks.' },
+  { test: /vitamin ?c\b|ascorbic/, advice: 'Vitamin C brightens dull skin and supports sunscreen against sun damage. Use it in the morning after cleansing, then moisturizer and SPF 30+. Keep it closed and away from light; throw it away when it turns dark brown. Start every second day if your skin is sensitive.' },
+  { test: /salicylic|\bbha\b/, advice: 'Salicylic acid cleans inside pores, so it suits oily skin, blackheads and mild acne. Start 2-3 times a week, then more often if your skin is comfortable. It can dry the skin, so use moisturizer. Ask a doctor before using it in pregnancy or on a child.' },
+  { test: /glycolic|lactic acid|\baha\b|exfoliat|peeling/, advice: 'Glycolic and lactic acid remove dead skin and smooth rough or dull skin. Use them at night, 1-2 times a week at first, never on broken or burning skin, and wear SPF 30+ in the day because they make skin more sensitive to the sun.' },
+  { test: /retinol|retinal\b|retinoid/, advice: 'Retinol helps fine lines, uneven texture and acne marks. Use a pea-size amount on dry skin at night, 2 nights a week at first, with moisturizer. Mild dryness is common in the first weeks. Always wear SPF 30+ in the day. Do not use it when pregnant, trying for a baby or breastfeeding.' },
+  { test: /hyaluronic/, advice: 'Hyaluronic acid holds water in the skin and suits every skin type. Put it on slightly damp skin and cover it with moisturizer, or it can feel drying.' },
+  { test: /ceramide/, advice: 'Ceramides repair the skin barrier. They are a good choice for dry, sensitive or over-treated skin, and for eczema-prone skin, once or twice a day.' },
+  { test: /azelaic/, advice: 'Azelaic acid helps acne, redness and dark marks, and is gentle enough for many sensitive skins. Use a thin layer once a day, then twice if comfortable. A little tingling at first is normal. Results take 8-12 weeks.' },
+  { test: /arbutin|kojic/, advice: 'Alpha arbutin and kojic acid slowly fade dark spots. Arbutin is the gentler one; kojic acid can irritate, so patch-test first. Neither works well without daily sunscreen. Expect 8-12 weeks.' },
+  { test: /benzoyl/, advice: 'Benzoyl peroxide reduces the bacteria that drive acne. Low strengths (2.5-5%) work well with less dryness. It bleaches towels and clothes. Our pharmacist can tell you if it suits you.' },
+  { test: /centella|\bcica\b/, advice: 'Centella (cica) calms red, irritated skin and suits sensitive skin. It can be used every day with other products.' },
+  { test: /patch ?test/, advice: 'Patch test: put a small amount behind the ear or on the inner arm once a day for 2-3 days. If there is no redness, itching or swelling, try it on the face.' },
+  { test: /open pores?|large pores?|\bpores\b/, advice: 'Pores cannot close or disappear, but they can look smaller. Salicylic acid 2-3 times a week, niacinamide daily, a light moisturizer and sunscreen help the most.' },
+]
+
+/** Everyday health. No medicine doses here: the pharmacist gives those. */
+export const HEALTH_TOPICS: SkinTopic[] = [
+  { test: /(dog|cat|monkey|animal|kukur).*(bit|bite|scratch|tok)|(bit|bite|bitten).*(dog|cat|monkey|animal)|कुकुर/, advice: 'For any animal bite or scratch, wash the wound with soap and running water for 15 minutes now, then go to a hospital the same day for rabies treatment. Do not wait for signs, because rabies cannot be treated once they start.' },
+  { test: /\bburn(t|ed)?\b.*(hand|water|oil|fire|finger|arm|leg|stove|steam)|(hot|boiling) (water|oil)|polyo|पोल्यो/, advice: 'For a small burn, hold it under cool running water for 20 minutes. Take off rings, then cover it with a clean cloth or cling film. Do not use ice, toothpaste or butter. Go to a hospital if it is bigger than the palm, on the face, hands or private parts, deep or white, or on a small child.' },
+  { test: /diarrh|loose motion|\bpakhala\b|jhada|पखाला|झाडा|vomit|\bbanta\b|वान्ता/, advice: 'The main danger is losing water. Take small sips of ORS often, keep eating light food, and keep breastfeeding a baby. See a doctor today for blood in the stool, very little urine, strong sleepiness, high fever, vomiting everything, a baby or an older person, or no improvement in 2 days.' },
+  { test: /fever|jwaro|joro|ज्वरो/, advice: 'For a fever, rest, drink plenty and wear light clothes. Our pharmacist can tell you the right fever medicine and amount. In dengue season do not take ibuprofen or aspirin unless a doctor says so. See a doctor if it passes 39.4°C, lasts more than 3 days, or comes with a stiff neck, rash, bleeding, confusion or strong stomach pain.' },
+  { test: /\bcough|\bcold\b(?! (cream|press|compress|water))|runny nose|sore throat|\brugha\b|\bkhoki\b|रुघा|खोकी/, advice: 'Most colds get better in 7-10 days. Rest, warm drinks, salt-water gargles and steam from a bowl kept away from children can help; honey is fine after age 1, never before. Antibiotics do not help a cold. See a doctor for breathing trouble, chest pain, blood, high fever, or a cough over 3 weeks.' },
+  { test: /headache|migraine|tauko dukh|टाउको दुख/, advice: 'For a common headache, drink water, eat something, rest in a dark room and take a break from screens. Our pharmacist can suggest a pain reliever that is safe for you. Go to a hospital for a sudden very strong headache, weakness on one side, trouble speaking, fever with a stiff neck, or a headache after a head injury.' },
+  { test: /gastri|acidity|heartburn|indigestion|ग्यास्ट्रिक/, advice: 'For acidity, eat smaller meals, avoid spicy, fried and late-night food, limit tea, coffee, alcohol and smoking, and do not lie down for 2-3 hours after eating. Our pharmacist can suggest a suitable antacid. See a doctor for black stool, vomiting blood, weight loss, trouble swallowing, or symptoms for more than 2 weeks. Chest pain that spreads to the arm or jaw is an emergency: call 102.' },
+  { test: /period (pain|cramp)|menstrua|mahinawari|महिनावारी/, advice: 'For period pain, a warm compress on the lower belly, light movement and rest often help. Our pharmacist can suggest a safe pain reliever. See a doctor if the pain stops you from daily life, the bleeding soaks a pad every hour, or the pain is new after age 25.' },
+  { test: /constipat|kabjiyat|कब्जियत/, advice: 'For constipation, drink more water, eat fruit, vegetables and whole grains, and walk every day. Our pharmacist can suggest a gentle option. See a doctor for blood, strong pain, vomiting, weight loss, or no improvement in 2 weeks.' },
+  { test: /heat rash|prickly heat|ghamauri|घमौरी/, advice: 'For heat rash, keep the skin cool and dry, wear loose cotton, take cool baths and avoid thick creams and oils. It usually settles in a few days. See a doctor if there is pus, pain or fever.' },
+  { test: /hives|urticaria|allerg|एलर्जी/, advice: 'For an itchy allergic rash, stop the new food, medicine or product, use a cool compress, and keep to a plain fragrance-free moisturizer. Our pharmacist can suggest an anti-allergy medicine. Swelling of the face, lips or throat, or trouble breathing, is an emergency: call 102.' },
+  { test: /cradle cap/, advice: 'Cradle cap is harmless. Soften the scales with a little baby oil, wash with mild baby shampoo after 15 minutes, and brush gently with a soft brush. Do not pick it. See a doctor if it spreads, bleeds or smells.' },
+  { test: /teeth(ing)?\b.*(baby|month)|(baby|month).*teeth|teething/, advice: 'For teething, rub the gum with a clean finger and give a clean, cool (not frozen) teething ring. Wipe dribble and use a plain barrier cream on the chin. Avoid numbing gels. A real fever or diarrhoea is not caused by teething, so see a doctor for those.' },
+  { test: /(diaper|nappy|napkin).*(size|fit|kg|which)|(size|which).*(diaper|nappy)/, advice: 'Choose diapers by weight, not age. A common guide: newborn up to 5 kg, S 4-8 kg, M 6-11 kg, L 9-14 kg, XL 12-17 kg. Brands differ, so check the pack. Red marks on the legs or leaks mean it is time for the next size.' },
+  { test: /(cut|wound|scrape).*(clean|care|treat|bleed|do)|\bghau\b|घाउ/, advice: 'For a small cut, wash your hands, press with a clean cloth until the bleeding stops, rinse with clean water, and cover it with a clean dressing changed every day. Go to a doctor if it is deep or wide, dirty, still bleeding after 10 minutes of pressure, or becomes red, hot or has pus. Ask about a tetanus injection.' },
+]
+
+const ALL_TOPICS = [...INGREDIENTS, ...HEALTH_TOPICS, ...SKIN_TOPICS]
+
+/** The built-in answer: the pregnancy warning first when it applies, then at most two topics. */
 export function skinAdvice(question: string) {
-  return SKIN_TOPICS.find(({ test }) => test.test(question.toLowerCase()))?.advice || ''
+  const text = question.toLowerCase()
+  const found = ALL_TOPICS.filter(({ test }) => test.test(text))
+  found.sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY))
+  return found.slice(0, 2).map(({ advice }) => advice).join('\n\n')
 }
 
 /** The topics that fit this conversation are given to the AI as its reference. */
 export function skinNotes(conversation: string) {
   const text = conversation.toLowerCase()
-  return SKIN_TOPICS.filter(({ test }) => test.test(text)).slice(0, 4).map(({ advice }) => `- ${advice}`).join('\n')
+  return ALL_TOPICS.filter(({ test }) => test.test(text)).sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY)).slice(0, 7).map(({ advice }) => `- ${advice}`).join('\n')
 }
 
 export const EXPERT_RULES = `SKIN AND PRODUCT EXPERT
@@ -47,7 +90,7 @@ Act like an experienced skin care consultant with general dermatology knowledge.
 1. Understand first. If it changes your advice, ask at most 2 short questions: skin type, main concern and how long, age, pregnancy or breastfeeding, allergies, products used now.
 2. Explain simply what the problem could be ("this can be...", never a certain diagnosis) and what helps.
 3. Give a morning and night routine when useful: cleanser, treatment, moisturizer, sunscreen. Say how often to use each, and how long until results.
-4. Choose products from CATALOGUE RESULTS for each step and say why each one fits.
+4. When products would help, choose them from CATALOGUE RESULTS and say why each one fits.
 5. Say what to avoid, and when to see a doctor.
 Safety knowledge:
 - Start one new active at a time; patch-test for 2-3 days. Retinoids and exfoliating acids (AHA, BHA) go on different nights at first. Benzoyl peroxide bleaches cloth. Any active needs daily SPF 30+.

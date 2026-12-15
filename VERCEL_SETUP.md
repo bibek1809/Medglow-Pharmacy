@@ -3,20 +3,27 @@
 Orders go straight to the shop's WhatsApp (+977 9763259854). No Meta payment method or token is needed.
 
 ## 1. Supabase
-SQL Editor -> New query -> paste each file -> Run:
+Quick way: SQL Editor -> New query -> paste all of `supabase/medglow-all.sql` -> Run. It contains every file below.
+
+Or run them one by one:
 1. `supabase/migrations/20261215000000_create_catalog_products.sql` (only if it was not run before)
 2. `supabase/migrations/20261216000000_orders_whatsapp_and_rls.sql`
 
 Until the second file is run, orders still reach WhatsApp, but they have no order number and do not show in `/admin/orders` or `/track`.
 
-Recommended: Authentication -> turn off "Allow new users to sign up".
+3. `supabase/migrations/20261217000000_customer_accounts.sql` (saved carts for customers who sign in)
+4. `supabase/migrations/20261218000000_camps.sql` (camp dates and camp bookings)
+
+Keep Authentication -> Providers -> Email -> **Confirm email** switched ON. Admin access is given by email address, so nobody may be able to register an address they do not own.
 
 ## 2. Vercel variables
 Settings -> Environment Variables -> Import .env -> choose `vercel-import.env` (in the "MedGlow website files" folder, next to this project). Tick Production and Preview, then save.
 
 Keep everything already in Vercel: the Supabase variables, `BLOB_READ_WRITE_TOKEN` and the chatbot keys.
 
-Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API_KEY` or `CHAT_GPT_TOKEN` if set. `CHAT_MODEL` changes the gateway model. If no AI service answers, it still replies from the catalogue and built-in answers.
+Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API_KEY` or `CHAT_GPT_TOKEN` if set. `CHAT_MODEL` changes the gateway model. If no AI service answers, it still replies from the catalogue and the built-in answers in `lib/skin-guide.ts`, but it cannot hold a free conversation.
+
+**Check this one:** on 15 December 2026 the live chat answered with `"source":"fallback"`, so no AI service was working. Either switch on the AI Gateway for the project in Vercel, or create a free key in Google AI Studio and add it in Vercel as `GEMINI_API_KEY`. Then redeploy, open the chat and ask "Can I use niacinamide with vitamin C?".
 
 ## 3. Deploy
 1. Push the branch and wait for the Vercel **preview** build to pass.
@@ -25,23 +32,62 @@ Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API
 4. Settings -> Domains: make `medglowpharmacy.com.np` the main domain and redirect any others to it.
 
 ## 4. Product photos
-1. Log in at `/#admin` -> Catalogue tab.
-2. If the list is empty, press **Load bundled 839 products**.
-3. Press **Link photos from Blob**. It copies the 23 bundled photos to the private Blob store and links them.
-4. To add many photos: name each one as listed in `photos-still-needed.csv` (for example `aiwibi-shampoo-300-ml.jpg`). In Vercel Blob, upload them into a folder named exactly `products`, then press **Link photos from Blob** again. JPG, PNG and WebP work.
-   Or skip Blob: press **Upload many photos** in the Catalogue tab and choose the same files.
-5. To add one photo: Edit a product -> choose a photo -> Save product.
+1. Log in at `/admin` -> Products.
+2. If the list is empty, press **Add the MedGlow product list**.
+3. Open **Change many products at once** -> **Find photos in storage**. It copies the 36 photos from `public/products_uploaded` to the private Blob store and links them.
+4. To add many photos: name each one as listed in `photos-still-needed.csv` (for example `aiwibi-shampoo-300-ml.jpg`). Press **Upload many photos** and choose them. Or upload them in Vercel Blob into a folder named exactly `products`, then press **Find photos in storage**. JPG, PNG and WebP work.
+5. To add one photo: press Edit on a product -> Choose photo -> Save product.
 
-Do not press **Load bundled 839 products** again after adding photos: it resets the photo links. The store is private, so the site serves photos itself at `/product-photo/...`.
+**Reload MedGlow list** replaces your own changes and photo links, so use it only to start again. The store is private, so the site serves photos itself at `/product-photo/...`.
+
+## 5. Google
+1. Open Google Search Console and add `medglowpharmacy.com.np`.
+2. Verify with the DNS record. Or choose "HTML tag", copy only the `content` value into a Vercel variable named `GOOGLE_SITE_VERIFICATION`, and redeploy.
+3. Sitemaps -> add `https://medglowpharmacy.com.np/sitemap.xml`.
+4. Keep the Google Business Profile up to date: same name, address, phone and hours as `lib/site-config.ts`.
+
+## 6. Google sign-in for customers
+It stays hidden until step 4. Ordering works without it.
+1. Google Cloud Console -> new project "MedGlow" -> Google Auth Platform: fill in the app name, support email and `medglowpharmacy.com.np`, and choose **External**. Then Clients -> Create client -> **Web application**.
+   - Authorised JavaScript origin: `https://medglowpharmacy.com.np`
+   - Authorised redirect URI: the **Callback URL** shown in Supabase -> Authentication -> Providers -> Google (`https://<project>.supabase.co/auth/v1/callback`)
+2. Supabase -> Authentication -> Providers -> Google: switch on and paste the client ID and client secret. "Allow new users to sign up" must be on.
+3. Supabase -> Authentication -> URL Configuration. Site URL: `https://medglowpharmacy.com.np`. Redirect URLs: add `https://medglowpharmacy.com.np/auth/callback**` and, to test previews, `https://*.vercel.app/auth/callback**`.
+4. Vercel -> Environment Variables: `GOOGLE_LOGIN` = `on`, then redeploy.
+5. Google Auth Platform -> Audience -> **Publish app**. Until then only listed test users can sign in.
+
+Customers can always choose "Continue without signing in" for an order. Booking a camp needs this sign-in; until it is on, `/camps` offers WhatsApp only. Google blocks its sign-in page inside the TikTok and Instagram apps, so people who open the site there order as guests.
+
+## 7. Health camps
+1. Run the SQL file from step 1 and switch on Google sign-in (step 6).
+2. Admin -> Camps: set the date, time and place of each camp. Without a date the page says "Date coming soon". A camp closes by itself the day after its date, or when you untick **People can book**.
+3. Each booking is saved, then WhatsApp opens with the details typed, the same as an order. The customer presses Send. The booking is in Admin -> Camps even if they do not.
+4. With `WHATSAPP_TOKEN` set, all staff also get an automatic alert with the Accept button.
+
+## 8. Team members in Admin
+Anyone on the list can handle orders and camp bookings. For each person: Supabase -> Authentication -> Users -> Add user (email and password), then add the email to `ADMIN_EMAILS` in Vercel (separate emails with commas) and redeploy. They log in at `/admin` and can also see products and reports.
 
 ## Later: automatic staff alerts with the "Accept order" button
 When there is a payment method in Meta:
 1. Add it under Business settings -> WhatsApp accounts -> Medglow's Business.
 2. Add `WHATSAPP_TOKEN` (System users -> Employee -> Generate token) and `META_APP_SECRET` (App settings -> Basic) in Vercel, then redeploy.
 3. In the Meta app, go to WhatsApp -> Configuration. Set the webhook to `https://medglowpharmacy.com.np/api/whatsapp/webhook`, use the `WHATSAPP_WEBHOOK_VERIFY_TOKEN` value as the verify token, and subscribe to **messages**.
-4. Open `/admin/whatsapp` and press Check connection, Subscribe, then Send test alert.
+4. Open `/admin/whatsapp` and press Check, Connect, then Send test.
 
 ## What changed in the code
+- **Look:** the real logo (`public/logo-mark.webp`, `icon-*.png`), navy and gold from the logo, and slate grey from the shop shelves. The shelf on the home page (`components/ShelfWalk.tsx`) shows real product photos with live prices. It moves by itself and can be dragged; touching a product takes it off the shelf and opens it in a pop-up with Add to cart. Choose its products in `lib/shelf.ts`; a product that is out of stock leaves the shelf by itself. The 3D store animation is an original render in `public/scenes/` (`components/SceneVideo.tsx`), on the home and contact pages. TikTok videos on `/videos` are listed in `lib/videos.ts` and open on TikTok.
+- **One page for each thing:** `/routine`, `/camps`, `/services`, `/videos`, `/how-to-order`, `/contact`, `/career`. Old addresses such as `/#store` and `/careers` go to the new page.
+- **Camps:** `app/camps`, `components/CampBooking.tsx`, `app/api/camps`, `lib/camps.ts`, `lib/camp-bookings.ts`, and Admin -> Camps.
+- **Find my routine:** `lib/routine.ts` builds a full morning and night plan from products in stock. It does not need AI.
+- **GlowMaya:** explains first and adds products only when they help. Skin, ingredient and everyday health answers are in `lib/skin-guide.ts`. Please let the pharmacist read that file.
+- **Career:** `/career` writes a job application email to the address in `lib/site-config.ts`. Change the jobs in `lib/careers.ts`; set `open` to `false` to hide one.
+- **Notices:** active notices from Admin -> Notices show in the top line and in a pop-up, once a day per visitor and again when something new is posted.
+- **Accounts:** `app/auth/*`, `app/api/account`, `components/AccountMenu.tsx`, `lib/account.ts`. The login is kept in a cookie that scripts cannot read, and each customer can only reach their own cart.
+- **One design:** colours and shared styles are in `app/globals.css`. The header, menu and footer are in `components/SiteShell.tsx`. Shop phone, address and hours are in `lib/site-config.ts`.
+- **Admin:** everything is at `/admin` (Today, Orders, Camps, Messages, Products, Notices, Brands, Reports, WhatsApp alerts). The old `/#admin` link goes there. Every admin API uses the same check in `lib/admin-auth.ts`, and the login cookie cannot be read by scripts.
+- **SEO:** pages for product types (`/shop/sunscreen`) and brands (`/brands/cerave`), one title, description and canonical address per page, structured data, and a sitemap. Admin and order tracking pages are set to noindex.
+
+Earlier changes:
 - **Security:**
   - Deleted `app/api/create-admin`, which held the hard-coded admin password.
   - Admin checks use `app_metadata` (only Supabase can set it) or the e-mail allow-list, never `user_metadata`.
@@ -51,11 +97,11 @@ When there is a payment method in Meta:
   - Every API request that changes data must come from this website (checked in `middleware.ts`).
   - A Content Security Policy limits where code, styles and connections may come from. If something new from another site does not load, add it in `middleware.ts`.
   - Public pages and login no longer show raw database errors.
-- **Home page:** "Available Listing" is removed. "In stock at our store" shows 8 catalogue products. Old listing rows stay unused in `brand_listing`.
+- **Home page:** "Available Listing" is removed. "In stock now" shows catalogue products. Old listing rows stay unused in `brand_listing`.
 - **Chatbot:** finds the exact product (also with spelling mistakes), shows its link, replies in English or Nepali, and gives fixed answers for emergencies and for babies with fever. Skin care advice is in `lib/skin-guide.ts`: ask the pharmacist to review it. Retinoids and hydroquinone are not suggested when pregnancy or breastfeeding is mentioned.
 - **Domain:** `siteConfig.url`, canonical URLs, structured data and the sitemap now use `https://medglowpharmacy.com.np`.
 - **Products:**
-  - 23 clean white-background product photos were added in `public/products/` and linked in `data/products.json`.
+  - 36 clean white-background product photos are in `public/products_uploaded/` and linked in `data/products.json`.
   - Products already in the database without a photo fall back to these.
   - Product pages show the CC BY-SA photo credit.
 - **Orders:**
@@ -66,6 +112,6 @@ When there is a payment method in Meta:
   - `lib/whatsapp.ts` and `lib/orders.ts` send `order_alert_accept` to all staff. This stays off until `WHATSAPP_TOKEN` is set.
   - The first person to tap **Accept order** wins, atomically, and gets the customer details; the others get `order_taken_notice`.
 - **Admin:**
-  - `/admin/orders`: list, status updates, resend alert, assign or release, CSV export, auto-refresh every 30 s. There is a "Website orders" link in the old admin tabs.
+  - `/admin/orders`: list, status updates, resend alert, assign or release, CSV export, auto-refresh every 30 s.
   - `/admin/whatsapp`: setup checks and test alert.
-- **Pages:** `/track` order tracking. `robots.txt` now blocks `/admin` and `/track`.
+- **Pages:** `/track` order tracking.

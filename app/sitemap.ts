@@ -1,14 +1,22 @@
 import type { MetadataRoute } from 'next'
-import { siteConfig } from '@/lib/site-config'
+import { getBrandCollections, getCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
+import { siteConfig } from '@/lib/site-config'
+
+export const revalidate = 3600
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = await getProducts()
+  const page = (path: string, images?: string[]) => ({ url: `${siteConfig.url}${path}`, ...(images?.length ? { images } : {}) })
   return [
-    { url: siteConfig.url, lastModified: new Date(), changeFrequency: 'weekly', priority: 1 },
-    { url: `${siteConfig.url}/shop`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },
-    { url: `${siteConfig.url}/terms`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
-    { url: `${siteConfig.url}/privacy-policy`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
-    ...products.map((product) => ({ url: `${siteConfig.url}/products/${product.slug}`, lastModified: new Date(), changeFrequency: 'weekly' as const, priority: 0.7 })),
+    page(''),
+    page('/shop'),
+    page('/brands'),
+    ...getCollections(products).map((item) => page(item.path)),
+    ...getBrandCollections(products).map((item) => page(item.path)),
+    ...products.map((product) => page(`/products/${product.slug}`, product.image ? [new URL(product.image, siteConfig.url).toString().replace(/&/g, '&amp;')] : undefined)),
+    ...['/camps', '/routine', '/services', '/videos', '/how-to-order', '/contact', '/career'].map((path) => page(path)),
+    page('/terms'),
+    page('/privacy-policy'),
   ]
 }

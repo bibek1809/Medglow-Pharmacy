@@ -1,22 +1,13 @@
 import { after } from 'next/server'
 import { getProducts } from '@/lib/products'
-import { createAdminClient } from '@/lib/supabase/server'
+import { isGoogleLoginOn } from '@/lib/account'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { customerWhatsAppLink, dispatchOrderAlerts, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
+import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { isWhatsAppConfigured } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
-
-function text(value: unknown, max: number) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
-}
-
-function normalizePhone(value: unknown) {
-  const digits = String(value ?? '').replace(/\D/g, '')
-  if (/^9[78]\d{8}$/.test(digits)) return `977${digits}`
-  if (/^9779[78]\d{8}$/.test(digits)) return digits
-  return null
-}
 
 export async function POST(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Please place the order from the MedGlow website.' }, { status: 403 })
@@ -41,9 +32,11 @@ export async function POST(request: Request) {
   // Prices always come from the catalogue on the server, never from the browser.
   const catalogue = await getProducts()
   const byId = new Map(catalogue.map((product) => [product.id, product]))
+  // Product ids change when the list is loaded into the database, so an older cart is matched by slug.
+  const bySlug = new Map(catalogue.map((product) => [product.slug, product]))
   const items: OrderItem[] = []
   for (const entry of requested) {
-    const product = byId.get(String(entry?.id ?? ''))
+    const product = byId.get(String(entry?.id ?? '')) || bySlug.get(String(entry?.slug ?? ''))
     const quantity = Math.floor(Number(entry?.quantity))
     if (!product || !product.inStock || product.price === null || !Number.isFinite(quantity) || quantity < 1 || quantity > 20) continue
     items.push({ id: product.id, slug: product.slug, name: product.name, size: product.size, price: product.price, quantity })
@@ -53,6 +46,10 @@ export async function POST(request: Request) {
 
   // WhatsApp is how the team receives orders, so a database problem must never lose one:
   // the customer is still handed over to WhatsApp, just without an order number.
+  let userId: string | null = null
+  if (isGoogleLoginOn()) {
+    try { userId = (await (await createClient()).auth.getUser()).data.user?.id ?? null } catch { /* order as a guest */ }
+  }
   let saved: OrderRow | null = null
   try {
     const db = createAdminClient()
@@ -69,8 +66,10 @@ export async function POST(request: Request) {
         items,
         subtotal,
         status_history: [{ status: 'received', at: now }],
+        ...(userId ? { user_id: userId } : {}),
       }).select('*').single()
       if (!error) saved = data as OrderRow
+      else if (userId && /user_id/.test(error.message)) userId = null // the accounts SQL file was not run yet
       else if (error.code !== '23505') {
         console.error('Order insert failed', error.code, error.message)
         break

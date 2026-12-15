@@ -1,5 +1,6 @@
+import { cache } from 'react'
 import sourceProducts from '@/data/products.json'
-import { needsPhotoCredit } from '@/lib/product-photos'
+import { isBundledPhoto, needsPhotoCredit } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 
 export type { Product, ProductDepartment } from '@/lib/product-types'
@@ -81,7 +82,7 @@ function fromDatabase(item: Record<string, unknown>): Product {
   const fallback = fileProductsByKey.get(text(item.external_id)) || fileProductsByKey.get(String(item.slug))
   const savedImage = text(item.image)
   // Ignore links to photos that were taken out of the website (old bundled files, and open photos without a credit source).
-  const removed = (savedImage.startsWith('/products/') && savedImage !== fallback?.image) || (needsPhotoCredit(savedImage) && !fallback?.imageSource)
+  const removed = (isBundledPhoto(savedImage) && savedImage !== fallback?.image) || (needsPhotoCredit(savedImage) && !fallback?.imageSource)
   const dbImage = removed ? '' : savedImage
   return {
     id: String(item.id),
@@ -105,19 +106,29 @@ function fromDatabase(item: Record<string, unknown>): Product {
   }
 }
 
-export async function getProducts(): Promise<Product[]> {
+/** The live product list. One page asks for it several times, so it is read once per visit. */
+export const getProducts = cache(async (): Promise<Product[]> => {
   try {
     const { createAdminClient } = await import('@/lib/supabase/server')
-    const { data, error } = await createAdminClient()
-      .from('catalog_products')
-      .select('id,external_id,slug,name,brand,category,subcategory,key_ingredients,size,description,how_to_use,image,price,currency,in_stock,pos_codes,featured')
-      .order('name')
-    if (error || !data?.length) return products
-    return data.map((item) => fromDatabase(item as Record<string, unknown>))
+    const db = createAdminClient()
+    const rows: Record<string, unknown>[] = []
+    // Supabase returns at most 1000 rows at a time.
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db
+        .from('catalog_products')
+        .select('id,external_id,slug,name,brand,category,subcategory,key_ingredients,size,description,how_to_use,image,price,currency,in_stock,pos_codes,featured')
+        .order('name')
+        .order('id')
+        .range(from, from + 999)
+      if (error) return products
+      rows.push(...((data || []) as Record<string, unknown>[]))
+      if (!data || data.length < 1000) break
+    }
+    return rows.length ? rows.map(fromDatabase) : products
   } catch {
     return products
   }
-}
+})
 
 export async function getProductBySlug(slug: string) {
   return (await getProducts()).find((product) => product.slug === slug)

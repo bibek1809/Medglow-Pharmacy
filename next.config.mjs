@@ -24,6 +24,9 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [{ source: '/careers', destination: '/career', permanent: true }]
+  },
   // Security headers are set in middleware.ts.
   poweredByHeader: false,
 }

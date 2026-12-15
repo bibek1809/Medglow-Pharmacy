@@ -1,7 +1,8 @@
 import { list, put } from '@vercel/blob'
 import { getAdminUser } from '@/lib/admin-auth'
-import { isBlobConfigured, isPhotoPath, OPEN_PHOTO_SUFFIX, parsePhotoName, photoUrl } from '@/lib/product-photos'
+import { isBlobConfigured, isBundledPhoto, isPhotoPath, OPEN_PHOTO_SUFFIX, parsePhotoName, photoUrl } from '@/lib/product-photos'
 import { products } from '@/lib/products'
+import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   const db = createAdminClient()
   const { data: rows, error } = await db.from('catalog_products').select('id,slug,image')
   if (error) return Response.json({ error: 'Could not read the catalogue.' }, { status: 503 })
-  if (!rows?.length) return Response.json({ error: 'The catalogue is empty. Press "Load bundled 839 products" first.' }, { status: 409 })
+  if (!rows?.length) return Response.json({ error: 'The catalogue is empty. Press "Add the MedGlow product list" first.' }, { status: 409 })
 
   const photos = new Map<string, Photo>()
   const unmatched: string[] = []
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
   const failed: string[] = []
   let uploaded = 0
   for (const product of products) {
-    if (!product.image.startsWith('/products/') || !slugs.has(product.slug) || photos.has(product.slug)) continue
+    if (!isBundledPhoto(product.image) || !slugs.has(product.slug) || photos.has(product.slug)) continue
     try {
       const file = await fetch(`${origin}${product.image}`, { cache: 'no-store' })
       if (!file.ok || !file.headers.get('content-type')?.startsWith('image/')) throw new Error(`HTTP ${file.status}`)
@@ -71,11 +72,11 @@ export async function POST(request: Request) {
     const current = String(row.image || '')
     if (!photo) {
       // The photo was deleted from Blob or from the website: clear the old link.
-      if (current.startsWith('/products/') || current.startsWith('/product-photo/products/')) changes.push({ id: String(row.id), slug: String(row.slug), image: '' })
+      if (isBundledPhoto(current) || current.startsWith('/product-photo/products/')) changes.push({ id: String(row.id), slug: String(row.slug), image: '' })
       continue
     }
     // Keep a photo that was chosen for this product in the admin panel.
-    if (current && !current.startsWith('/products/') && !current.startsWith('/product-photo/products/')) continue
+    if (current && !isBundledPhoto(current) && !current.startsWith('/product-photo/products/')) continue
     const image = photoUrl(photo.pathname, photo.etag)
     if (image !== current) changes.push({ id: String(row.id), slug: String(row.slug), image })
   }
@@ -88,5 +89,6 @@ export async function POST(request: Request) {
     }))
   }
 
+  refreshWebsite()
   return Response.json({ uploaded, linked, photos: photos.size, failed, unmatched })
 }

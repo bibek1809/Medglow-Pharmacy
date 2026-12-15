@@ -21,11 +21,40 @@ export type Product = {
   featured?: boolean
 }
 
+/** The small part of a product that cards, the cart and the shop filters need. Keeps pages light. */
+export type CardProduct = Pick<Product, 'id' | 'slug' | 'name' | 'brand' | 'department' | 'category' | 'size' | 'image' | 'price' | 'currency' | 'inStock'> & { search: string }
+
+// Words customers search for that are only written in the description.
+const SEARCH_WORDS = ['acne', 'pimple', 'oily', 'dry', 'sensitive', 'pigmentation', 'dark spot', 'brighten', 'glow', 'hydrat', 'soothing', 'ageing', 'aging', 'dandruff', 'rash', 'tan', 'pores', 'barrier']
+
+export function toCard(product: Product): CardProduct {
+  const details = `${product.description} ${product.howToUse}`.toLowerCase()
+  return {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    brand: product.brand,
+    department: product.department,
+    category: product.category,
+    size: product.size,
+    image: product.image,
+    price: product.price,
+    currency: product.currency,
+    inStock: product.inStock,
+    search: [product.keyIngredients, ...SEARCH_WORDS.filter((word) => details.includes(word))].filter(Boolean).join(' ').toLowerCase().slice(0, 200),
+  }
+}
+
+export function canOrder(product: Pick<Product, 'inStock' | 'price'>) {
+  return product.inStock && product.price !== null
+}
+
+export function departmentLabel(department: ProductDepartment) {
+  return department === 'baby-care' ? 'Baby care' : 'Skin care'
+}
+
 export function formatNPR(price: number | null, currency = 'NPR') {
   if (price === null) return 'Ask for price'
-  try {
-    return new Intl.NumberFormat('en-NP', { style: 'currency', currency, maximumFractionDigits: 0 }).format(price)
-  } catch {
-    return `${currency} ${new Intl.NumberFormat('en-NP', { maximumFractionDigits: 0 }).format(price)}`
-  }
+  const amount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(price)
+  return currency === 'NPR' ? `Rs. ${amount}` : `${currency} ${amount}`
 }

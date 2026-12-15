@@ -1,13 +1,12 @@
-import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { getAdminUser } from '@/lib/admin-auth'
+import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
+import { createAdminClient } from '@/lib/supabase/server'
 
-const ADMIN_EMAIL = process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com'
 const departments = new Set(['skincare', 'baby-care'])
 
 async function isAdmin() {
-  const { data, error } = await (await createClient()).auth.getUser()
-  const user = data.user
-  return !error && !!user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true)
+  return Boolean(await getAdminUser())
 }
 
 function text(value: unknown, maxLength: number) {
@@ -92,9 +91,15 @@ function serializeProduct(row: Record<string, unknown>) {
 
 export async function GET() {
   if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
-  const { data, error } = await createAdminClient().from('catalog_products').select('*').order('name')
-  if (error) return Response.json({ error: 'Unable to load catalogue' }, { status: 503 })
-  return Response.json({ products: (data || []).map((row) => serializeProduct(row as Record<string, unknown>)) })
+  // Supabase returns at most 1000 rows at a time.
+  const data: unknown[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data: rows, error } = await createAdminClient().from('catalog_products').select('*').order('name').order('id').range(from, from + 999)
+    if (error) return Response.json({ error: 'Unable to load products. Has the product table been created in Supabase?' }, { status: 503 })
+    data.push(...(rows || []))
+    if (!rows || rows.length < 1000) break
+  }
+  return Response.json({ products: data.map((row) => serializeProduct(row as Record<string, unknown>)) })
 }
 
 export async function POST(request: Request) {
@@ -104,6 +109,7 @@ export async function POST(request: Request) {
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { data, error } = await createAdminClient().from('catalog_products').insert(product).select('*').single()
   if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to save product.' }, { status: error.code === '23505' ? 409 : 503 })
+  refreshWebsite()
   return Response.json({ product: serializeProduct(data as Record<string, unknown>) }, { status: 201 })
 }
 
@@ -116,6 +122,7 @@ export async function PATCH(request: Request) {
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id)
   if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to update product.' }, { status: error.code === '23505' ? 409 : 503 })
+  refreshWebsite()
   return Response.json({ success: true })
 }
 
@@ -126,5 +133,6 @@ export async function DELETE(request: Request) {
   if (!body || typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid product id.' }, { status: 400 })
   const { error } = await createAdminClient().from('catalog_products').delete().eq('id', body.id)
   if (error) return Response.json({ error: 'Unable to delete product.' }, { status: 503 })
+  refreshWebsite()
   return Response.json({ success: true })
 }

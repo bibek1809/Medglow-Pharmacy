@@ -1,16 +1,8 @@
-import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { getAdminUser as requireAdmin } from '@/lib/admin-auth'
+import { createAdminClient } from '@/lib/supabase/server'
 import { adToBs, parseReportDate } from '@/lib/nepali-date'
 import { ensureAdminReportsTable } from '@/lib/admin-reports-schema'
 
-const ADMIN_EMAIL = process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com'
-
-async function requireAdmin() {
-  const session = await createClient()
-  const { data } = await session.auth.getUser()
-  const user = data.user
-  const allowed = user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true)
-  return allowed ? user : null
-}
 
 const numericFields = ['total_sales','total_customers','offline_customers','online_customers','offline_sales','tiktok_customers','tiktok_sales','instagram_customers','instagram_sales','whatsapp_customers','whatsapp_sales','expenses'] as const
 
@@ -35,7 +27,7 @@ export async function GET() {
     return Response.json({ error: 'Reports database is unavailable. Run the deployment migration or configure the database connection.' }, { status: 503 })
   }
   const { data, error } = await createAdminClient().from('admin_reports').select('*').order('report_date', { ascending: false })
-  if (error) return Response.json({ error: error.message }, { status: 500 })
+  if (error) return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   const reports = (data ?? []).map((report) => ({ ...report, bs_date: adToBs(report.report_date) }))
   return Response.json({ reports })
 }
@@ -54,15 +46,13 @@ export async function POST(req: Request) {
     await ensureAdminReportsTable()
   } catch (error) {
     console.error('[v0] Report schema bootstrap failed before save', error)
-    const detail = error instanceof Error ? error.message : 'Unknown database bootstrap error'
-    const safeDetail = detail.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, 'postgres://[redacted]')
-    return Response.json({ error: `Report database setup failed: ${safeDetail}` }, { status: 503 })
+    return Response.json({ error: 'The reports table is not ready. Run the reports migration in Supabase.' }, { status: 503 })
   }
 
   const { data, error } = await createAdminClient().from('admin_reports').upsert({ ...values, created_by: user.id, updated_at: new Date().toISOString() }, { onConflict: 'report_date' }).select().single()
   if (error) {
     console.error('[v0] Report upsert failed after schema bootstrap', error)
-    return Response.json({ error: `Report save failed: ${error.message}` }, { status: 500 })
+    return Response.json({ error: 'The report was not saved. Please try again.' }, { status: 500 })
   }
   return Response.json({ report: data })
 }
@@ -78,7 +68,7 @@ export async function DELETE(req: Request) {
   const { id } = await req.json().catch(() => ({}))
   if (typeof id !== 'string') return Response.json({ error: 'Report id is required' }, { status: 400 })
   const { error } = await createAdminClient().from('admin_reports').delete().eq('id', id)
-  if (error) return Response.json({ error: error.message }, { status: 500 })
+  if (error) return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   return Response.json({ success: true })
 }
 

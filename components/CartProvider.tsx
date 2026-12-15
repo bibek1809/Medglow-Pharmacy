@@ -1,0 +1,155 @@
+'use client'
+
+import { usePathname } from 'next/navigation'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ShoppingBag } from 'lucide-react'
+import CheckoutDrawer from '@/components/CheckoutDrawer'
+import { canOrder, formatNPR, type CardProduct } from '@/lib/product-types'
+
+export type CartLine = { product: CardProduct; quantity: number }
+export type Customer = { id: string; name: string; email: string }
+type Cart = {
+  loginOn: boolean
+  user: Customer | null
+  signOut: () => void
+  lines: CartLine[]
+  count: number
+  add: (product: CardProduct) => void
+  setQuantity: (id: string, quantity: number) => void
+  clear: () => void
+  openCart: () => void
+}
+
+const STORAGE_KEY = 'medglow-cart-v2'
+const OWNER_KEY = 'medglow-cart-owner' // whose saved cart this browser holds
+const UNSAVED_KEY = 'medglow-cart-unsaved' // '1' while a change has not reached the account yet
+const MAX_QUANTITY = 20
+const store = {
+  get(key: string) { try { return localStorage.getItem(key) } catch { return null } },
+  set(key: string, value: string | null) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* storage is off */ } },
+}
+
+/** Both carts together, for someone who filled a cart before signing in. */
+function mergeCarts(first: CartLine[], second: CartLine[]) {
+  const merged = new Map(first.map((line) => [line.product.slug, line]))
+  for (const line of second) {
+    const same = merged.get(line.product.slug)
+    merged.set(line.product.slug, same ? { product: same.product, quantity: Math.max(same.quantity, line.quantity) } : line)
+  }
+  return [...merged.values()].slice(0, 50)
+}
+const CartContext = createContext<Cart | null>(null)
+
+export function useCart() {
+  const cart = useContext(CartContext)
+  if (!cart) throw new Error('useCart must be used inside CartProvider')
+  return cart
+}
+
+function readSaved(): CartLine[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    if (!Array.isArray(saved)) return []
+    return saved.filter((line) => line && typeof line.product?.id === 'string' && typeof line.product?.name === 'string' && typeof line.product?.price === 'number' && Number.isInteger(line.quantity) && line.quantity > 0).slice(0, 50)
+  } catch {
+    return []
+  }
+}
+
+/** One cart for the whole website. Final prices always come from the server when the order is sent. */
+export default function CartProvider({ children, loginOn = false }: { children: ReactNode; loginOn?: boolean }) {
+  const [lines, setLines] = useState<CartLine[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [user, setUser] = useState<Customer | null>(null)
+  const [loginFailed, setLoginFailed] = useState(false)
+  const syncing = useRef(false)
+  const isAdmin = usePathname()?.startsWith('/admin')
+
+  useEffect(() => {
+    setLines(readSaved()); setLoaded(true)
+    // After signing in from the checkout, the customer returns to the open cart.
+    const url = new URL(window.location.href)
+    const checkout = url.searchParams.has('checkout')
+    const failed = url.searchParams.get('login') === 'failed'
+    if (!checkout && !failed) return
+    if (checkout) setOpen(true)
+    if (failed) setLoginFailed(true)
+    url.searchParams.delete('checkout'); url.searchParams.delete('login')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [])
+
+  // Signed in: bring the saved cart to this device.
+  useEffect(() => {
+    if (!loginOn || isAdmin || user) return
+    let stopped = false
+    fetch('/api/account', { cache: 'no-store' }).then((response) => response.json()).then((data: { user: Customer | null; cart: CartLine[] | null }) => {
+      if (stopped || !data?.user) return
+      const saved = data.cart
+      if (Array.isArray(saved)) {
+        const sameOwner = store.get(OWNER_KEY) === data.user.id
+        if (!sameOwner) { setLines((here) => mergeCarts(here, saved)); store.set(UNSAVED_KEY, '1') }
+        else if (store.get(UNSAVED_KEY) !== '1') setLines(saved)
+        store.set(OWNER_KEY, data.user.id)
+        syncing.current = true
+      }
+      setUser(data.user)
+    }).catch(() => { /* the cart still works on this device */ })
+    return () => { stopped = true }
+  }, [loginOn, isAdmin, user])
+
+  // Every later change is saved to the account, shortly after the last click.
+  useEffect(() => {
+    if (!user || !syncing.current) return
+    store.set(UNSAVED_KEY, '1')
+    const timer = window.setTimeout(() => {
+      fetch('/api/account', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: lines.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }) })
+        .then((response) => { if (response.ok) store.set(UNSAVED_KEY, null) })
+        .catch(() => { /* saved with the next change */ })
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [lines, user])
+  useEffect(() => {
+    if (!loaded) return
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lines)) } catch { /* storage is off */ }
+  }, [lines, loaded])
+
+  const setQuantity = useCallback((id: string, quantity: number) => setLines((current) => quantity <= 0
+    ? current.filter((line) => line.product.id !== id)
+    : current.map((line) => (line.product.id === id ? { ...line, quantity: Math.min(MAX_QUANTITY, quantity) } : line))), [])
+  const add = useCallback((product: CardProduct) => {
+    if (!canOrder(product)) return
+    setLines((current) => current.some((line) => line.product.id === product.id)
+      ? current.map((line) => (line.product.id === product.id ? { product, quantity: Math.min(MAX_QUANTITY, line.quantity + 1) } : line))
+      : [...current, { product, quantity: 1 }])
+  }, [])
+  const clear = useCallback(() => setLines([]), [])
+  // The cart stays in the account, and leaves this device, which other people may use.
+  const signOut = useCallback(async () => {
+    await fetch('/api/account', { method: 'DELETE' }).catch(() => {})
+    syncing.current = false
+    for (const key of [STORAGE_KEY, OWNER_KEY, UNSAVED_KEY, 'medglow-checkout-details']) store.set(key, null)
+    window.location.assign('/')
+  }, [])
+  const openCart = useCallback(() => setOpen(true), [])
+
+  const count = lines.reduce((total, line) => total + line.quantity, 0)
+  const subtotal = lines.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
+  const value = useMemo(() => ({ loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart }), [loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart])
+
+  return (
+    <CartContext.Provider value={value}>
+      {children}
+      {loginFailed && <div role="alert" className="fixed inset-x-4 top-20 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 text-sm shadow-xl"><p>Google sign-in did not finish. Please try again, or order without signing in.</p><button type="button" onClick={() => setLoginFailed(false)} className="btn btn-outline btn-small">Close</button></div>}
+      {!isAdmin && count > 0 && !open && (
+        <aside aria-label="Your cart" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 py-3 backdrop-blur">
+          <div className="wrap flex items-center justify-between gap-3 pr-24 sm:pr-28">
+            <p className="text-sm" aria-live="polite"><strong>{count} item{count === 1 ? '' : 's'}</strong><span className="block whitespace-nowrap text-muted-foreground">{formatNPR(subtotal)}</span></p>
+            <button type="button" onClick={openCart} className="btn btn-primary"><ShoppingBag className="size-4" aria-hidden="true" />Order now</button>
+          </div>
+        </aside>
+      )}
+      {!isAdmin && open && <CheckoutDrawer lines={lines} onQuantity={setQuantity} onClose={() => setOpen(false)} onOrdered={clear} />}
+    </CartContext.Provider>
+  )
+}

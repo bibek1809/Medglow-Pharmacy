@@ -1,21 +1,21 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { ImageResponse } from 'next/og'
 
-export const alt = 'MedGlow Pharmacy — trusted care for skin, baby and wellbeing'
+export const alt = 'MedGlow Pharmacy, skin care and baby care in Dadhikot, Bhaktapur'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), 'public/icon-512.png'))).toString('base64')}`
   return new ImageResponse(
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '72px', background: '#0f172a', color: '#f8fafc', fontFamily: 'Arial, sans-serif' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-        <div style={{ display: 'flex', width: '54px', height: '54px', borderRadius: '16px', alignItems: 'center', justifyContent: 'center', background: '#fbbf24', color: '#0f172a', fontSize: '27px', fontWeight: 800 }}>M</div>
-        <div style={{ display: 'flex', fontSize: '25px', fontWeight: 700 }}>MedGlow Pharmacy</div>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '72px', background: '#46575e', color: '#ffffff' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+        <img src={logo} width={104} height={104} style={{ borderRadius: '22px' }} alt="" />
+        <div style={{ display: 'flex', fontSize: '42px', fontWeight: 700 }}>MedGlow Pharmacy</div>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', maxWidth: '940px' }}>
-        <div style={{ display: 'flex', color: '#fbbf24', fontSize: '20px', fontWeight: 700, letterSpacing: '5px', textTransform: 'uppercase' }}>Dadhikot · Suryabinayak</div>
-        <div style={{ display: 'flex', marginTop: '20px', fontSize: '66px', lineHeight: 1.08, fontWeight: 750, letterSpacing: '-2px' }}>Trusted care for skin, baby and wellbeing</div>
-      </div>
-      <div style={{ display: 'flex', fontSize: '22px', color: '#cbd5e1' }}>Thoughtful pharmacy guidance · Trusted everyday essentials</div>
+      <div style={{ display: 'flex', fontSize: '70px', lineHeight: 1.1, fontWeight: 700, letterSpacing: '-2px', maxWidth: '980px' }}>Skin care and baby care you can trust, in Bhaktapur</div>
+      <div style={{ display: 'flex', fontSize: '28px', color: '#f3dcab' }}>Order on WhatsApp: +977 976-3259854</div>
     </div>,
     { ...size },
   )

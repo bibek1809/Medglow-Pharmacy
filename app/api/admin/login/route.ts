@@ -1,3 +1,4 @@
+import { isAdminUser } from '@/lib/admin-auth'
 import { createClient } from '@/lib/supabase/server'
 
 export async function POST(req: Request) {
@@ -21,8 +22,14 @@ export async function POST(req: Request) {
   }
 
   if (!data?.session?.access_token) {
-    return Response.json({ error: 'Auth succeeded but Supabase returned no session token' }, { status: 401 })
+    return Response.json({ error: 'Could not log in. Please try again.' }, { status: 401 })
   }
 
-  return Response.json({ success: true, user: data.user?.email })
+  // A customer account must never end up inside the admin area.
+  if (!isAdminUser(data.user)) {
+    await supabase.auth.signOut({ scope: 'local' })
+    return Response.json({ error: 'Wrong email or password.' }, { status: 401 })
+  }
+
+  return Response.json({ success: true })
 }

@@ -1,9 +1,9 @@
 import { read, utils } from 'xlsx'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
+import { getAdminUser as requireAdmin } from '@/lib/admin-auth'
+import { createAdminClient } from '@/lib/supabase/server'
 import { bsToAd } from '@/lib/nepali-date'
 import { ensureAdminReportsTable } from '@/lib/admin-reports-schema'
 
-const ADMIN_EMAIL = process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com'
 const numericFields = {
   'Total Sales': 'total_sales',
   'Total': 'total_sales',
@@ -32,12 +32,6 @@ const numericFields = {
   Expenses: 'expenses',
 } as const
 
-async function requireAdmin() {
-  const { data } = await (await createClient()).auth.getUser()
-  const user = data.user
-  return user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true) ? user : null
-}
-
 function parseBsCell(value: unknown) {
   if (value instanceof Date) {
     throw new Error('The Date column must be a Bikram Sambat date such as 2083-05-01, not an Excel Gregorian date.')
@@ -61,6 +55,7 @@ export async function POST(request: Request) {
   const formData = await request.formData()
   const file = formData.get('file')
   if (!(file instanceof File)) return Response.json({ error: 'Attach an .xlsx or .csv report file' }, { status: 400 })
+  if (file.size > 4 * 1024 * 1024) return Response.json({ error: 'The file is too big. Use a file up to 4 MB.' }, { status: 400 })
   const fileName = file.name.toLowerCase()
   if (!fileName.endsWith('.xlsx') && !fileName.endsWith('.csv')) return Response.json({ error: 'Only .xlsx and .csv files are supported' }, { status: 400 })
 

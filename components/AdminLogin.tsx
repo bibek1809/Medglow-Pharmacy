@@ -1,0 +1,47 @@
+'use client'
+
+import Link from 'next/link'
+import { useState, type FormEvent } from 'react'
+import { LogoMark } from '@/components/BrandIcons'
+
+export default function AdminLogin() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true); setError('')
+    try {
+      const response = await fetch('/api/admin/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+      const data = await response.json().catch(() => ({}))
+      if (response.status === 429) throw new Error('Too many tries. Please wait 15 minutes.')
+      if (!response.ok) throw new Error(data.error || 'Could not log in.')
+      window.location.reload()
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Could not log in.'); setBusy(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-secondary px-4 py-10">
+      <div className="w-full max-w-sm">
+        <form onSubmit={submit} className="rounded-3xl bg-card p-7 shadow-xl shadow-primary/10 sm:p-8">
+          <LogoMark className="size-12" />
+          <h1 className="mt-5 text-2xl font-bold tracking-tight">MedGlow admin</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Log in to manage orders and products.</p>
+          <div className="mt-6 space-y-4">
+            <label className="label">Email<input required type="email" autoComplete="username" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="field" /></label>
+            <label className="label">Password<input required type={show ? 'text' : 'password'} autoComplete="current-password" maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} className="field" /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={(event) => setShow(event.target.checked)} className="size-4 accent-primary" />Show password</label>
+            {error && <p role="alert" className="note-error">{error}</p>}
+            <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? 'Logging in…' : 'Log in'}</button>
+          </div>
+        </form>
+        <p className="mt-5 text-center text-sm"><Link href="/" className="text-link">Back to the website</Link></p>
+      </div>
+    </main>
+  )
+}

@@ -1,3 +1,4 @@
+import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 
@@ -8,6 +9,9 @@ const RATE_LIMIT_RULES = [
   { matcher: /^\/api\/orders$/, limit: 5, windowMs: 60_000 },
   { matcher: /^\/api\/orders\/track$/, limit: 10, windowMs: 60_000 },
   { matcher: /^\/api\/chat$/, limit: 20, windowMs: 60_000 },
+  { matcher: /^\/api\/account$/, limit: 90, windowMs: 60_000 },
+  { matcher: /^\/api\/camps$/, limit: 20, windowMs: 60_000 },
+  { matcher: /^\/auth\//, limit: 20, windowMs: 60_000 },
   { matcher: /^\/api\//, limit: 40, windowMs: 60_000 },
 ]
 
@@ -42,18 +46,14 @@ function cleanupStore() {
   lastCleanup = now
 }
 
-function supabaseOrigin() {
-  try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').origin } catch { return '' }
-}
-
 // Only code, styles and connections from these places may run on the site.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com https://vercel.live${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
-  "font-src 'self' data: https://cdnjs.cloudflare.com https://vercel.live",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data: https://vercel.live",
   "img-src 'self' data: blob: https:",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co ${supabaseOrigin()} https://vercel.live${process.env.NODE_ENV === 'development' ? ' ws:' : ''}`,
+  `connect-src 'self' https://vercel.live${process.env.NODE_ENV === 'development' ? ' ws:' : ''}`,
   "frame-src 'self' https://vercel.live",
   "frame-ancestors 'none'",
   "object-src 'none'",
@@ -97,7 +97,29 @@ function tooManyRequestsResponse(limit: number, resetSeconds: number) {
   return applyHeaders(response)
 }
 
-export function middleware(request: NextRequest) {
+/** Renews the admin login before an admin page opens, because pages themselves cannot save cookies. */
+async function renewAdminLogin(request: NextRequest) {
+  const url = process.env.SUPABASE_URL_2 ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_ANON_KEY_2 ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY
+  let response = NextResponse.next({ request })
+  if (!url || !key || !request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))) return response
+  try {
+    const supabase = createServerClient(url, key, {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(list) {
+          list.forEach(({ name, value }) => request.cookies.set(name, value))
+          response = NextResponse.next({ request })
+          list.forEach(({ name, value, options }) => response.cookies.set(name, value, { ...options, httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' }))
+        },
+      },
+    })
+    await supabase.auth.getUser()
+  } catch { /* the page shows the login form */ }
+  return response
+}
+
+export async function middleware(request: NextRequest) {
   cleanupStore()
 
   const pathname = request.nextUrl.pathname
@@ -126,8 +148,12 @@ export function middleware(request: NextRequest) {
     return applyHeaders(NextResponse.json({ error: 'Please use the MedGlow website for this.' }, { status: 403 }))
   }
 
-  const response = applyHeaders(NextResponse.next())
-  if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) response.headers.set('Cache-Control', 'private, no-store')
+  const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/')
+  const response = applyHeaders(isAdminPage ? await renewAdminLogin(request) : NextResponse.next())
+  if (isAdminPage || pathname.startsWith('/api/admin/')) {
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+  }
   return response
 }
 

@@ -25,8 +25,13 @@ export function parsePhotoName(pathname: string) {
   return { slug: open ? name.slice(0, -OPEN_PHOTO_SUFFIX.length) : name, open }
 }
 
+/** Photos that are part of the website files, not of the Blob store. */
+export function isBundledPhoto(image: string) {
+  return image.startsWith('/products/') || image.startsWith('/products_uploaded/')
+}
+
 export function needsPhotoCredit(image: string) {
-  return image.startsWith('/products/') || image.includes(`${OPEN_PHOTO_SUFFIX}.`)
+  return isBundledPhoto(image) || image.includes(`${OPEN_PHOTO_SUFFIX}.`)
 }
 
 export function isBlobConfigured() {

@@ -1,27 +1,6 @@
-import { createClient, createAdminClient } from '@/lib/supabase/server'
-
-const ADMIN_EMAILS = [
-  process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com',
-]
-
-function isAdminUser(user: any) {
-  return (
-    (user.app_metadata as any)?.is_admin === true ||
-    ADMIN_EMAILS.includes(user.email || '')
-  )
-}
-
-async function requireAdmin(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data, error } = await supabase.auth.getUser()
-  if (error) {
-    return { error }
-  }
-  const user = data?.user
-  if (!user || !isAdminUser(user)) {
-    return { error: new Error('Admin access denied') }
-  }
-  return { user }
-}
+import { getAdminUser } from '@/lib/admin-auth'
+import { refreshWebsite } from '@/lib/refresh-website'
+import { createAdminClient } from '@/lib/supabase/server'
 
 function isValidTitle(title: unknown) {
   return typeof title === 'string' && title.trim().length > 0 && title.trim().length <= 500
@@ -29,10 +8,10 @@ function isValidTitle(title: unknown) {
 
 function isValidUrl(url: unknown) {
   if (typeof url !== 'string' || url.length === 0 || url.length > 2000) return false
-  if (url.startsWith('/')) return true
+  if (url.startsWith('/')) return !url.startsWith('//') && !url.includes('..')
   try {
     const u = new URL(url)
-    return u.protocol === 'https:' || u.protocol === 'http:'
+    return u.protocol === 'https:'
   } catch {
     return false
   }
@@ -43,11 +22,7 @@ function isValidHeadline(headline: unknown) {
 }
 
 export async function GET() {
-  const sessionClient = await createClient()
-  const { error } = await requireAdmin(sessionClient)
-  if (error) {
-    return Response.json({ error: error.message }, { status: 403 })
-  }
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const adminClient = createAdminClient()
   const { data, error: queryError } = await adminClient
@@ -56,18 +31,15 @@ export async function GET() {
     .order('created_at', { ascending: false })
 
   if (queryError) {
-    return Response.json({ error: queryError.message }, { status: 500 })
+    console.error('Admin data request failed', queryError.code, queryError.message)
+    return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   }
 
   return Response.json({ news: data })
 }
 
 export async function POST(req: Request) {
-  const sessionClient = await createClient()
-  const { error } = await requireAdmin(sessionClient)
-  if (error) {
-    return Response.json({ error: error.message }, { status: 403 })
-  }
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const body = await req.json().catch(() => null)
   const { news_title, picture_link, headline, is_active } = body || {}
@@ -97,18 +69,16 @@ export async function POST(req: Request) {
     .single()
 
   if (insertError) {
-    return Response.json({ error: insertError.message }, { status: 500 })
+    console.error('Admin data request failed', insertError.code, insertError.message)
+    return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   }
 
+  refreshWebsite()
   return Response.json({ news: data })
 }
 
 export async function PATCH(req: Request) {
-  const sessionClient = await createClient()
-  const { error } = await requireAdmin(sessionClient)
-  if (error) {
-    return Response.json({ error: error.message }, { status: 403 })
-  }
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const body = await req.json().catch(() => null)
   const { id, news_title, picture_link, headline, is_active } = body || {}
@@ -141,18 +111,16 @@ export async function PATCH(req: Request) {
     .single()
 
   if (updateError) {
-    return Response.json({ error: updateError.message }, { status: 500 })
+    console.error('Admin data request failed', updateError.code, updateError.message)
+    return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   }
 
+  refreshWebsite()
   return Response.json({ news: data })
 }
 
 export async function DELETE(req: Request) {
-  const sessionClient = await createClient()
-  const { error } = await requireAdmin(sessionClient)
-  if (error) {
-    return Response.json({ error: error.message }, { status: 403 })
-  }
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const body = await req.json().catch(() => null)
   const { id } = body || {}
@@ -165,8 +133,10 @@ export async function DELETE(req: Request) {
   const { error: deleteError } = await adminClient.from('news').delete().eq('id', id)
 
   if (deleteError) {
-    return Response.json({ error: deleteError.message }, { status: 500 })
+    console.error('Admin data request failed', deleteError.code, deleteError.message)
+    return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   }
 
+  refreshWebsite()
   return Response.json({ success: true })
 }
