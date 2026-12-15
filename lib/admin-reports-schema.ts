@@ -56,13 +56,7 @@ notify pgrst, 'reload schema';
 `
 
 const connectionEnvNames = [
-  // The report API uses SUPABASE_URL_2/SUPABASE_SERVICE_ROLE_KEY_2. Keep the
-  // bootstrap on that same project first; otherwise CREATE TABLE can succeed
-  // in one Supabase project while the REST insert targets another project.
-  'POSTGRES_URL_NON_POOLING_2',
-  'POSTGRES_URL_2',
-  'POSTGRES_URL_NON_POOLING_3',
-  'POSTGRES_URL_3',
+  // The same Supabase project as lib/supabase/env.ts. The _2 and _3 sets belong to other databases.
   'POSTGRES_URL_NON_POOLING',
   'POSTGRES_URL',
 ] as const
@@ -109,7 +103,7 @@ async function bootstrapWithAvailableConnection() {
 
 /**
  * Runs immediately before report writes. It is intentionally idempotent and
- * retries every injected Postgres connection so one stale project variable
+ * tries both Postgres connections of the project so one broken variable
  * cannot prevent the Save daily summary action from initializing the schema.
  */
 export function ensureAdminReportsTable() {

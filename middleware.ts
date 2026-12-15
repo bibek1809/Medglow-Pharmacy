@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
+import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
 const RATE_LIMIT_RULES = [
   { matcher: /^\/api\/admin\/login$/, limit: 8, windowMs: 15 * 60_000 },
@@ -99,8 +100,8 @@ function tooManyRequestsResponse(limit: number, resetSeconds: number) {
 
 /** Renews the admin login before an admin page opens, because pages themselves cannot save cookies. */
 async function renewAdminLogin(request: NextRequest) {
-  const url = process.env.SUPABASE_URL_2 ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL
-  const key = process.env.SUPABASE_ANON_KEY_2 ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_ANON_KEY
+  const url = supabaseUrl
+  const key = supabaseAnonKey
   let response = NextResponse.next({ request })
   if (!url || !key || !request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))) return response
   try {

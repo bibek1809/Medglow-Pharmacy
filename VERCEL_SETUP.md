@@ -14,6 +14,10 @@ Until the second file is run, orders still reach WhatsApp, but they have no orde
 3. `supabase/migrations/20261217000000_customer_accounts.sql` (saved carts for customers who sign in)
 4. `supabase/migrations/20261218000000_camps.sql` (camp dates and camp bookings)
 
+5. `supabase/migrations/20261219000000_news_brands_inquiries.sql` (notices, brand logos, contact messages)
+
+**Use the right project:** the website uses only the Supabase project connected in Vercel -> Storage (`supabase-amber-jacket`, ref `nfynzpepzjisizshjjnj`), set in `lib/supabase/env.ts`. Vercel also holds older variables ending in `_2` and `_3` for other databases; the code no longer reads them. Until December 2026 the live website used the `_2` database: notices, messages, logos and daily reports from before are still there.
+
 Keep Authentication -> Providers -> Email -> **Confirm email** switched ON. Admin access is given by email address, so nobody may be able to register an address they do not own.
 
 ## 2. Vercel variables
