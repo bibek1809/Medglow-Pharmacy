@@ -389,7 +389,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
     <ul className="flex h-full shrink-0" aria-hidden={copy || undefined}>
       {bays.map((bay, bayIndex) => (
         <li key={bayIndex} data-bay className="relative aspect-video h-full shrink-0 bg-cover" style={{ backgroundImage: 'url(/shelf/shelf.webp)' }}>
-          <Link href={bay.href} tabIndex={copy ? -1 : undefined} draggable={false} onClick={(event) => { if (dragged.current) event.preventDefault() }} className="absolute left-1/2 top-[1.2%] -translate-x-1/2 rounded-md bg-white px-3 py-0.5 text-xs font-semibold text-night shadow-sm hover:underline sm:px-4 sm:text-sm">{bay.title}</Link>
+          <Link href={bay.href} tabIndex={copy ? -1 : undefined} draggable={false} onClick={(event) => { if (dragged.current) event.preventDefault() }} className="absolute left-1/2 top-[1.2%] -translate-x-1/2 rounded-[5px] bg-white px-3 py-0.5 text-[0.7rem] font-semibold uppercase tracking-wide text-night shadow-sm hover:underline sm:px-4 sm:text-sm">{bay.title}</Link>
           {bay.rows.map((row, rowIndex) => (
             <ul key={rowIndex} className="absolute inset-x-[2.5%] flex items-end justify-evenly" style={{ bottom: ROW_BOTTOM[rowIndex] }}>
               {row.map((pack, packIndex) => (
@@ -423,6 +423,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
         </div>
       </div>
       <div ref={view} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={(event) => { if (event.pointerType === 'mouse') walk.current.hover = true }} onPointerLeave={() => { walk.current.hover = false }} onBlur={() => { walk.current.hold = false }} onContextMenu={(event) => { if (hand.current.touch) event.preventDefault() }} className="relative cursor-grab [-webkit-touch-callout:none] touch-pan-y select-none overflow-hidden active:cursor-grabbing">
+        <div aria-hidden="true" className="h-9 bg-[radial-gradient(90%_130%_at_50%_100%,#f3a24a_0%,#a96b34_32%,transparent_78%)] opacity-80 sm:h-12" />
         <div ref={track} className="flex h-[var(--shelf)] w-max [will-change:transform]">{strip(false)}{strip(true)}</div>
       </div>
       {held && <HeldProduct picked={held} hand={hand} onDone={putDown} />}
