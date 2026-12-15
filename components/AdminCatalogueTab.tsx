@@ -82,6 +82,12 @@ export default function AdminCatalogueTab() {
     return `${result.imported} products added or updated.${result.rejected ? ` ${result.rejected} rows had a mistake and were skipped.` : ''}`
   })
 
+  const updateWebsite = () => run('Updating the website…', async () => {
+    await adminFetch('/api/admin/refresh', { method: 'POST' })
+    await refresh()
+    return 'The website now shows the newest prices and products on every page.'
+  })
+
   const linkPhotos = () => run('Looking for photos in storage…', async () => {
     const result = await adminFetch<SyncResult>('/api/admin/catalog-products/sync-images', { method: 'POST' })
     await refresh()
@@ -116,6 +122,7 @@ export default function AdminCatalogueTab() {
   return (
     <>
       <AdminHeading title="Products" text={products ? `${products.length} products in your shop` : 'Loading products…'}>
+        <button type="button" onClick={updateWebsite} disabled={busy} className="btn btn-outline">Update website now</button>
         <button type="button" onClick={startNew} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</button>
       </AdminHeading>
       {!open && error && <p role="alert" className="note-error mb-4">{error}</p>}
@@ -151,7 +158,7 @@ export default function AdminCatalogueTab() {
           <button type="button" onClick={linkPhotos} disabled={busy} className="btn btn-outline btn-small">Find photos in storage</button>
           <label className="btn btn-outline btn-small cursor-pointer">Import Excel or CSV<input className="sr-only" type="file" accept=".csv,.xlsx" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) importList(file); event.currentTarget.value = '' }} /></label>
           <button type="button" onClick={exportCsv} className="btn btn-outline btn-small">Download list</button>
-          <button type="button" disabled={busy} onClick={() => { if (window.confirm('Load the MedGlow product list again? Changes you made to those products will be replaced.')) importList() }} className="btn btn-outline btn-small">Reload MedGlow list</button>
+          <button type="button" disabled={busy} onClick={() => { if (window.confirm('Load the MedGlow product list again? Prices and other changes you made to those products will be replaced.')) importList() }} className="btn btn-outline btn-small">Reload MedGlow list</button>
         </div>
       </details>
 

@@ -37,7 +37,7 @@ export function isBundledPhoto(image: string) {
 }
 
 export function needsPhotoCredit(image: string) {
-  return isBundledPhoto(image) || image.includes(`${OPEN_PHOTO_SUFFIX}.`)
+  return image.includes(`${OPEN_PHOTO_SUFFIX}.`)
 }
 
 export function isBlobConfigured() {

@@ -1,7 +1,7 @@
 import { list, put } from '@vercel/blob'
 import { isRetiredPhoto } from '@/lib/blob-photos'
 import { getAdminUser } from '@/lib/admin-auth'
-import { isBlobConfigured, isBundledPhoto, isPhotoPath, OPEN_PHOTO_SUFFIX, parsePhotoName, photoKey, photoUrl } from '@/lib/product-photos'
+import { isBlobConfigured, isBundledPhoto, isPhotoPath, needsPhotoCredit, OPEN_PHOTO_SUFFIX, parsePhotoName, photoKey, photoUrl } from '@/lib/product-photos'
 import { products } from '@/lib/products'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     try {
       const file = await fetch(`${origin}${product.image}`, { cache: 'no-store' })
       if (!file.ok || !file.headers.get('content-type')?.startsWith('image/')) throw new Error(`HTTP ${file.status}`)
-      const blob = await put(`products/${product.slug}${OPEN_PHOTO_SUFFIX}.jpg`, await file.arrayBuffer(), { access: 'private', contentType: 'image/jpeg', addRandomSuffix: false, allowOverwrite: true })
+      const blob = await put(`products/${product.slug}${needsPhotoCredit(product.image) ? OPEN_PHOTO_SUFFIX : ''}.jpg`, await file.arrayBuffer(), { access: 'private', contentType: 'image/jpeg', addRandomSuffix: false, allowOverwrite: true })
       remember(blob.pathname, blob.etag)
       uploaded += 1
     } catch (uploadError) {

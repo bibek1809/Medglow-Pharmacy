@@ -118,6 +118,28 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(lines)) } catch { /* storage is off */ }
   }, [lines, loaded])
 
+  // Prices can change while products wait in the cart: check them on every visit and when the cart opens.
+  const latest = useRef(lines)
+  latest.current = lines
+  const hasLines = lines.length > 0
+  useEffect(() => {
+    if (!loaded || isAdmin || !hasLines) return
+    let stopped = false
+    const items = latest.current.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity }))
+    fetch('/api/cart-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) }).then((response) => (response.ok ? response.json() : null)).then((data: { products: CardProduct[] } | null) => {
+      if (stopped || !data?.products?.length) return
+      const today = new Map(data.products.map((product) => [product.slug, product]))
+      setLines((current) => {
+        const next = current.map((line) => {
+          const product = today.get(line.product.slug)
+          return product && product.price !== null && product.price !== line.product.price ? { ...line, product: { ...line.product, price: product.price } } : line
+        })
+        return next.some((line, index) => line !== current[index]) ? next : current
+      })
+    }).catch(() => { /* the order itself always uses the live price */ })
+    return () => { stopped = true }
+  }, [loaded, isAdmin, hasLines, open])
+
   const setQuantity = useCallback((id: string, quantity: number) => setLines((current) => quantity <= 0
     ? current.filter((line) => line.product.id !== id)
     : current.map((line) => (line.product.id === id ? { ...line, quantity: Math.min(MAX_QUANTITY, quantity) } : line))), [])

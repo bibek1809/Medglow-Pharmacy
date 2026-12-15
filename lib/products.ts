@@ -35,7 +35,8 @@ function normalizeDepartment(value: unknown): ProductDepartment {
 function normalizePrice(value: unknown) {
   if (value === null || value === undefined || value === '') return null
   const price = typeof value === 'number' ? value : Number(String(value).replace(/,/g, ''))
-  return Number.isFinite(price) && price >= 0 ? price : null
+  // Whole rupees, so that the price on the page, the cart total and the order always agree.
+  return Number.isFinite(price) && price >= 0 ? Math.round(price) : null
 }
 
 function normalizeSourceProduct(value: SourceProduct): Product | null {
@@ -124,6 +125,9 @@ async function withBlobPhotos(list: Product[]) {
 /** The live product list. One page asks for it several times, so it is read once per visit. */
 export const getProducts = cache(async (): Promise<Product[]> => withBlobPhotos(await readProducts()))
 
+/** The last list that came from the database. If the database does not answer, this is better than the built-in list, which can have older prices. */
+let lastGood: Product[] | null = null
+
 async function readProducts(): Promise<Product[]> {
   try {
     const { createAdminClient } = await import('@/lib/supabase/server')
@@ -137,13 +141,16 @@ async function readProducts(): Promise<Product[]> {
         .order('name')
         .order('id')
         .range(from, from + 999)
-      if (error) return products
+      if (error) throw new Error(error.message)
       rows.push(...((data || []) as Record<string, unknown>[]))
       if (!data || data.length < 1000) break
     }
-    return rows.length ? rows.map(fromDatabase) : products
-  } catch {
-    return products
+    if (!rows.length) return products
+    lastGood = rows.map(fromDatabase)
+    return lastGood
+  } catch (error) {
+    console.error('Products could not be read from the database', error instanceof Error ? error.message : 'unknown error')
+    return lastGood || products
   }
 }
 

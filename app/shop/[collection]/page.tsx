@@ -5,7 +5,7 @@ import { getCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
 import { pageMetadata } from '@/lib/seo'
 
-export const revalidate = 300
+export const revalidate = 60
 
 type Props = { params: Promise<{ collection: string }> }
 

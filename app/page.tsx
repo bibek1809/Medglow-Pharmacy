@@ -18,7 +18,7 @@ import { photoKey } from '@/lib/product-photos'
 import { getBrandLogos } from '@/lib/site-content'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 300
+export const revalidate = 60
 
 export const metadata = {
   ...pageMetadata({

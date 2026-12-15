@@ -13,7 +13,7 @@ import { getProductBySlug, getProducts } from '@/lib/products'
 import { breadcrumbSchema, pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 300
+export const revalidate = 60
 
 type Props = { params: Promise<{ slug: string }> }
 
