@@ -13,6 +13,7 @@ export type Product = {
   description: string
   howToUse: string
   image: string
+  imageSource?: string
   price: number | null
   currency: string
   inStock: boolean

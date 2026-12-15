@@ -35,7 +35,7 @@ const numericFields = {
 async function requireAdmin() {
   const { data } = await (await createClient()).auth.getUser()
   const user = data.user
-  return user && (user.email === ADMIN_EMAIL || user.user_metadata?.is_admin === true) ? user : null
+  return user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true) ? user : null
 }
 
 function parseBsCell(value: unknown) {

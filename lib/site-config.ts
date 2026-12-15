@@ -1,6 +1,6 @@
 export const siteConfig = {
   name: 'MedGlow Pharmacy',
-  url: 'https://medglowpharmacy.com',
+  url: 'https://medglowpharmacy.com.np',
   phone: '+9779763259854',
   whatsapp: 'https://wa.me/9779763259854',
   instagram: 'https://www.instagram.com/medglow.pharmacy.skincare',

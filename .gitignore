@@ -14,3 +14,12 @@ node_modules
 .next/
 .DS_Store
 .vercel
+
+# Private MedGlow files: never commit
+.env
+.env.*
+*.env
+*.env.txt
+website-data/
+whatsapp-bot/
+Medglow_Product_Catalog.xlsx

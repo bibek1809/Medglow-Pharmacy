@@ -50,7 +50,7 @@ function isValidUUID(id: unknown) {
 
 function isAdminUser(user: any) {
   return (
-    (user.user_metadata as any)?.is_admin === true ||
+    (user.app_metadata as any)?.is_admin === true ||
     ADMIN_EMAILS.includes(user.email || '')
   )
 }

@@ -8,7 +8,7 @@ async function requireAdmin() {
   const session = await createClient()
   const { data } = await session.auth.getUser()
   const user = data.user
-  const allowed = user && (user.email === ADMIN_EMAIL || user.user_metadata?.is_admin === true)
+  const allowed = user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true)
   return allowed ? user : null
 }
 

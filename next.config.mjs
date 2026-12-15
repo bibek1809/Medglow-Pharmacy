@@ -24,19 +24,8 @@ const nextConfig = {
       },
     ],
   },
-  async headers() {
-    return [
-      {
-        source: '/:path*',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'no-referrer-when-downgrade',
-          },
-        ],
-      },
-    ]
-  },
+  // Security headers are set in middleware.ts.
+  poweredByHeader: false,
 }
 
 export default nextConfig

@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import CheckoutDrawer from '@/components/CheckoutDrawer'
+import ProductCardArt from '@/components/ProductCardArt'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 import { formatNPR } from '@/lib/product-types'
 import { siteConfig } from '@/lib/site-config'
@@ -28,6 +30,32 @@ export default function ShopCatalogue({ products, initialBrand = 'all' }: { prod
   const [query, setQuery] = useState('')
   const [cart, setCart] = useState<Record<string, number>>({})
   const [visibleCount, setVisibleCount] = useState(24)
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [cartLoaded, setCartLoaded] = useState(false)
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('medglow-cart') || '{}')
+      if (saved && typeof saved === 'object') setCart(Object.fromEntries(Object.entries(saved).filter(([, count]) => typeof count === 'number' && count > 0)) as Record<string, number>)
+    } catch {}
+    const params = new URLSearchParams(window.location.search)
+    const q = params.get('q')
+    if (q) setQuery(q)
+    const dept = params.get('dept')
+    if (dept === 'skincare' || dept === 'baby-care') setDepartment(dept)
+    setCartLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    if (cartLoaded) localStorage.setItem('medglow-cart', JSON.stringify(cart))
+  }, [cart, cartLoaded])
+
+  const setQuantity = (id: string, quantity: number) => setCart((value) => {
+    const next = { ...value }
+    if (quantity <= 0) delete next[id]
+    else next[id] = quantity
+    return next
+  })
   const brands = useMemo(() => [...new Set(products.map((product) => product.brand.trim()).filter(Boolean))].sort(), [products])
   const subcategories = useMemo(() => [...new Set(products.filter((product) => department === 'all' || product.department === department).map((product) => product.category).filter(Boolean))].sort(), [products, department])
   const filtered = products.filter((product) =>
@@ -76,14 +104,15 @@ export default function ShopCatalogue({ products, initialBrand = 'all' }: { prod
         <p className="mb-4 text-sm text-muted-foreground" aria-live="polite">Showing {visibleProducts.length} of {filtered.length} matching products · {products.length} total</p>
         {filtered.length ? <><div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 lg:gap-6">{visibleProducts.map((product) => <article key={product.id} className="overflow-hidden rounded-2xl border border-border bg-card">
           <Link href={`/products/${product.slug}`} className="group block">
-            <div className="flex aspect-square items-center justify-center overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.name} loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="flex size-full flex-col items-center justify-center gap-2 p-4 text-center"><span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{product.category || departmentLabel(product.department)}</span><span className="text-sm text-muted-foreground">Product photo unavailable</span></div>}</div>
+            <div className="flex aspect-square items-center justify-center overflow-hidden bg-muted">{product.image ? <img src={product.image} alt={product.name} loading="lazy" className="size-full bg-white object-contain transition duration-300 group-hover:scale-[1.03]" /> : <ProductCardArt product={product} />}</div>
             <div className="p-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{product.brand || 'MedGlow selection'}</p><h2 className="mt-1 line-clamp-2 min-h-10 font-semibold leading-snug">{product.name}</h2><p className="mt-3 text-sm font-semibold">{formatNPR(product.price, product.currency)}</p><p className="mt-1 text-xs text-muted-foreground">{product.inStock ? 'Confirm stock on WhatsApp' : 'Currently unavailable'}</p><p className="mt-1 text-xs text-muted-foreground">{product.size}</p></div>
           </Link>
-          <div className="flex items-center gap-2 px-4 pb-4"><button type="button" aria-label={`Add ${product.name} to order`} disabled={!product.inStock} onClick={() => setCart((value) => ({ ...value, [product.id]: (value[product.id] || 0) + 1 }))} className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"><span className="sm:hidden">Add</span><span className="hidden sm:inline">Add to order</span></button><Link href={`/products/${product.slug}`} className="rounded-lg border border-border px-3 py-2 text-sm">Details</Link></div>
+          <div className="flex items-center gap-2 px-4 pb-4"><button type="button" aria-label={`Add ${product.name} to order`} disabled={!product.inStock || product.price === null} onClick={() => setCart((value) => ({ ...value, [product.id]: (value[product.id] || 0) + 1 }))} className="flex-1 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"><span className="sm:hidden">Add</span><span className="hidden sm:inline">Add to order</span></button><Link href={`/products/${product.slug}`} className="rounded-lg border border-border px-3 py-2 text-sm">Details</Link></div>
         </article>)}</div>{visibleProducts.length < filtered.length && <div className="mt-10 text-center"><button type="button" onClick={() => setVisibleCount((count) => Math.min(count + 24, filtered.length))} className="rounded-lg border border-border bg-card px-5 py-3 text-sm font-semibold hover:bg-muted">Show more products</button></div>}</> : <div className="rounded-2xl border border-dashed border-border px-6 py-16 text-center"><h2 className="text-xl font-semibold">No products match those filters</h2><p className="mt-2 text-sm text-muted-foreground">Try another search, brand, or category.</p></div>}
       </section>
-      {cartItems.length > 0 && <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 p-4 shadow-xl backdrop-blur" aria-label="Order summary"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 pl-16 pr-24"><p className="text-sm font-medium"><span className="sm:hidden">{cartCount} item{cartCount === 1 ? '' : 's'}</span><span className="hidden sm:inline">Order list · {cartCount} item{cartCount === 1 ? '' : 's'}</span></p><a target="_blank" rel="noreferrer" href={makeWhatsAppLink(cartItems, cart)} className="rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"><span className="sm:hidden">WhatsApp</span><span className="hidden sm:inline">Continue on WhatsApp</span></a></div></aside>}
-      <footer className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">Orders are confirmed by MedGlow Pharmacy. Prescription medicines are not available for online ordering. <Link href="/terms" className="underline underline-offset-4">Terms</Link> · <Link href="/privacy-policy" className="underline underline-offset-4">Privacy</Link></footer>
+      {cartItems.length > 0 && <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 p-4 shadow-xl backdrop-blur" aria-label="Order summary"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 pl-16 pr-24"><p className="text-sm font-medium"><span className="sm:hidden">{cartCount} item{cartCount === 1 ? '' : 's'}</span><span className="hidden sm:inline">Order list · {cartCount} item{cartCount === 1 ? '' : 's'}</span></p><div className="flex items-center gap-2"><a target="_blank" rel="noreferrer" href={makeWhatsAppLink(cartItems, cart)} className="hidden rounded-lg border border-border px-4 py-3 text-sm font-semibold sm:inline-flex">Ask on WhatsApp</a><button type="button" onClick={() => setCheckoutOpen(true)} className="rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">Checkout</button></div></div></aside>}
+      {checkoutOpen && <CheckoutDrawer items={cartItems} quantities={cart} onQuantity={setQuantity} onClose={() => setCheckoutOpen(false)} onOrdered={() => setCart({})} />}
+      <footer className="border-t border-border px-4 py-8 text-center text-sm text-muted-foreground">Orders are confirmed by MedGlow Pharmacy. Prescription medicines are not available for online ordering. <Link href="/terms" className="underline underline-offset-4">Terms</Link> · <Link href="/privacy-policy" className="underline underline-offset-4">Privacy</Link> · <Link href="/track" className="underline underline-offset-4">Track order</Link><p className="mt-2 text-xs">Some product photos: Open Beauty Facts contributors, CC BY-SA 3.0.</p></footer>
     </main>
   )
 }

@@ -30,6 +30,11 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
   const { name, email, phone, message, product_interest } = body || {}
 
+  const tooLong = (value: unknown, max: number) => typeof value !== 'string' || value.length > max
+  if (tooLong(name, 60) || tooLong(phone, 25) || tooLong(message, 2000) || tooLong(product_interest, 200) || (email && tooLong(email, 254))) {
+    return Response.json({ error: 'Please check the form and try again.' }, { status: 400 })
+  }
+
   if (!name || !phone || !message || !product_interest) {
     return Response.json({ error: 'Missing inquiry fields' }, { status: 400 })
   }
@@ -56,7 +61,8 @@ export async function POST(req: Request) {
     .eq('phone', trimmedPhone)
 
   if (existingError) {
-    return Response.json({ error: existingError.message }, { status: 500 })
+    console.error('Inquiry check failed', existingError.code, existingError.message)
+    return Response.json({ error: 'Could not send your message. Please use WhatsApp.' }, { status: 500 })
   }
 
   if (existingInquiries && existingInquiries.length > 0) {
@@ -82,7 +88,7 @@ export async function POST(req: Request) {
       hint: error.hint,
       code: error.code
     })
-    return Response.json({ error: error.message }, { status: 500 })
+    return Response.json({ error: 'Could not send your message. Please use WhatsApp.' }, { status: 500 })
   }
 
   // Set cookie to prevent session from submitting again

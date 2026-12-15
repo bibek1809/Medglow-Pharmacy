@@ -20,7 +20,7 @@ type Product = {
 
 const INQUIRY_STATUSES = ['Inquiry received', 'Contacted', 'Ordered', 'Call back', 'Closed'] as const
 
-export default function HomePageClient({ featuredProducts }: { featuredProducts: ReactNode }) {
+export default function HomePageClient({ inStockProducts }: { inStockProducts: ReactNode }) {
   const [showAdmin, setShowAdmin] = useState(false)
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
@@ -28,10 +28,8 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
   const [inquiries, setInquiries] = useState<any[]>([])
   const [brand_listing, setBrand_listing] = useState<Product[]>([])
   const [carouselIndex, setCarouselIndex] = useState(0)
-  const [listingIndex, setListingIndex] = useState(0)
   const [loading, setLoading] = useState(false)
   const [adminTab, setAdminTab] = useState('inquiries')
-  const [productTab, setProductTab] = useState<'brands' | 'listing'>('brands')
   const [newProduct, setNewProduct] = useState({ name: '', logo_url: '' })
   const [editingProduct, setEditingProduct] = useState<any>(null)
   const [formData, setFormData] = useState({
@@ -195,7 +193,6 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
   }, [supabase, showAdmin, isLoggedIn, adminTab])
 
   const brandProducts = brand_listing.filter((product) => (product.type ?? 'brand') === 'brand')
-  const listingProducts = brand_listing.filter((product) => product.type === 'listing')
 
   useEffect(() => {
     if (carouselIndex >= brandProducts.length) {
@@ -203,19 +200,10 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
     }
   }, [brandProducts.length, carouselIndex])
 
-  useEffect(() => {
-    if (listingIndex >= listingProducts.length) {
-      setListingIndex(Math.max(0, listingProducts.length - 3))
-    }
-  }, [listingProducts.length, listingIndex])
-
   const hasPrevBrand = carouselIndex > 0
   const hasNextBrand = carouselIndex + 3 < brandProducts.length
-  const hasPrevListing = listingIndex > 0
-  const hasNextListing = listingIndex + 3 < listingProducts.length
 
   const visibleBrandProducts = brandProducts.slice(carouselIndex, carouselIndex + 3)
-  const visibleListingProducts = listingProducts.slice(listingIndex, listingIndex + 3)
 
   const prevBrand = () => {
     if (hasPrevBrand) {
@@ -226,18 +214,6 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
   const nextBrand = () => {
     if (hasNextBrand) {
       setCarouselIndex(carouselIndex + 1)
-    }
-  }
-
-  const prevListing = () => {
-    if (hasPrevListing) {
-      setListingIndex(Math.max(0, listingIndex - 1))
-    }
-  }
-
-  const nextListing = () => {
-    if (hasNextListing) {
-      setListingIndex(listingIndex + 1)
     }
   }
 
@@ -404,7 +380,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
         body: JSON.stringify({
           name: newProduct.name,
           logo_url: newProduct.logo_url,
-          type: productTab === 'listing' ? 'listing' : 'brand',
+          type: 'brand',
         }),
       })
       await parseAdminResponse(response, 'Error adding product')
@@ -437,7 +413,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
           id: editingProduct.id,
           name: editingProduct.name,
           logo_url: editingProduct.logo_url,
-          type: editingProduct.type || (productTab === 'listing' ? 'listing' : 'brand'),
+          type: 'brand',
         }),
       })
       await parseAdminResponse(response, 'Error updating product')
@@ -664,6 +640,9 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
 
           {/* Tabs */}
           <div className="flex space-x-4 mb-8 border-b border-slate-700">
+            <a href="/admin/orders" className="px-6 py-3 font-medium text-emerald-400 hover:text-emerald-300">
+              Website orders ↗
+            </a>
             <button
               onClick={() => setAdminTab('inquiries')}
               className={`px-6 py-3 font-medium transition ${adminTab === 'inquiries'
@@ -680,7 +659,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
                 : 'text-slate-400 hover:text-slate-200'
                 }`}
             >
-              Brand Listing ({brand_listing.length})
+              Brands ({brandProducts.length})
             </button>
             <button
               onClick={() => setAdminTab('catalogue')}
@@ -875,27 +854,8 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
           {/* Add New Product */}
           <div className="bg-slate-800 rounded-lg p-6 border border-slate-700">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-              <h2 className="text-2xl font-bold">Add New Product</h2>
-              <div className="inline-flex rounded-full bg-slate-900/80 p-1 border border-slate-700">
-                <button
-                  type="button"
-                  onClick={() => setProductTab('brands')}
-                  className={`px-4 py-2 rounded-full transition ${productTab === 'brands' ? 'bg-amber-400 text-slate-900' : 'text-slate-300 hover:text-white'}`}
-                >
-                  Brand
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProductTab('listing')}
-                  className={`px-4 py-2 rounded-full transition ${productTab === 'listing' ? 'bg-amber-400 text-slate-900' : 'text-slate-300 hover:text-white'}`}
-                >
-                  Listing
-                </button>
-              </div>
+              <h2 className="text-2xl font-bold">Add a brand</h2>
             </div>
-            <p className="text-sm text-slate-400 mb-4">
-              Adding a {productTab === 'brands' ? 'brand product' : 'available listing product'} entry.
-            </p>
                 <form onSubmit={handleAddProduct} className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <input
@@ -917,7 +877,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
                     type="submit"
                     className="bg-emerald-600 hover:bg-emerald-700 px-6 py-2 rounded-lg font-medium transition"
                   >
-                    Add {productTab === 'brands' ? 'Brand' : 'Listing'}
+                    Add brand
                   </button>
                 </form>
               </div>
@@ -935,8 +895,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
                     </tr>
                   </thead>
                   <tbody>
-                    {brand_listing
-                      .filter((product) => (product.type ?? 'brand') === (productTab === 'brands' ? 'brand' : 'listing'))
+                    {brandProducts
                       .map((product) => (
                         <tr key={product.id} className="border-t border-slate-700 hover:bg-slate-700/50">
                           <td className="px-6 py-3 font-medium">{product.name}</td>
@@ -956,14 +915,11 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
                             )}
                           </td>
                           <td className="px-6 py-3 text-sm text-slate-400">{product.logo_url}</td>
-                          <td className="px-6 py-3 text-slate-300 text-sm capitalize">{(product.type ?? 'brand') === 'listing' ? 'Listing' : 'Brand'}</td>
+                          <td className="px-6 py-3 text-slate-300 text-sm">Brand</td>
                           <td className="px-6 py-3">
                             <div className="flex space-x-2">
                               <button
-                                onClick={() => {
-                                  setProductTab(product.type === 'listing' ? 'listing' : 'brands')
-                                  setEditingProduct(product)
-                                }}
+                                onClick={() => setEditingProduct(product)}
                                 className="bg-blue-600 hover:bg-blue-700 px-3 py-1 rounded text-sm transition"
                               >
                                 Edit
@@ -1006,28 +962,6 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
                         }
                         className="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-amber-400"
                       />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProductTab('brands')
-                            setEditingProduct((prev: any) => prev ? { ...prev, type: 'brand' } : prev)
-                          }}
-                          className={`px-4 py-2 rounded-lg transition ${productTab === 'brands' ? 'bg-amber-400 text-slate-900' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`}
-                        >
-                          Brand
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProductTab('listing')
-                            setEditingProduct((prev: any) => prev ? { ...prev, type: 'listing' } : prev)
-                          }}
-                          className={`px-4 py-2 rounded-lg transition ${productTab === 'listing' ? 'bg-amber-400 text-slate-900' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`}
-                        >
-                          Listing
-                        </button>
-                      </div>
                       <div className="flex space-x-2">
                         <button
                           type="submit"
@@ -1063,7 +997,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
             '@context': 'https://schema.org',
             '@type': 'Pharmacy',
             name: 'MedGlow Pharmacy',
-            url: 'https://medglowpharmacy.com',
+            url: siteConfig.url,
             logo: new URL(siteConfig.logo, siteConfig.url).toString(),
             hasMap: 'https://maps.app.goo.gl/PgU5XyrT5geDbR3p9',
             telephone: '+977-9763259854',
@@ -1141,9 +1075,6 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
             </a>
             <a href="/shop" className="hover:text-amber-400 transition">
               Shop
-            </a>
-            <a href="#listing" className="hover:text-amber-400 transition">
-              Available Listing
             </a>
             <a href="#order" className="hover:text-amber-400 transition">
               How To Order
@@ -1240,8 +1171,6 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
           </div>
         </div>
       </header>
-
-      {featuredProducts}
 
       {/* Services Section */}
       <section id="services" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1345,76 +1274,7 @@ export default function HomePageClient({ featuredProducts }: { featuredProducts:
         </div>
       </section>
 
-      {/* Product Available Listing Section */}
-      <section id="listing" className="py-20 bg-slate-100 border-t border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start mb-12">
-            <div className="lg:col-span-4 space-y-4 text-center lg:text-left">
-              <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl text-balance">
-                Products available right now
-              </h2>
-              <p className="text-slate-600 font-light text-sm leading-relaxed">
-                See what’s currently in stock and ready for quick pickup or delivery. We keep this list fresh so you can order with confidence.
-              </p>
-              <span className="text-xs inline-block bg-slate-200 text-slate-900 px-3 py-1 rounded-md border border-slate-300 font-medium">
-                Updated daily
-              </span>
-            </div>
-
-            <div className="lg:col-span-8">
-              <div className="flex items-center justify-between mb-6 gap-4">
-                <button
-                  type="button"
-                  onClick={prevListing}
-                  disabled={!hasPrevListing}
-                  className="h-12 w-12 rounded-full border border-slate-300 bg-white text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed hover:border-amber-400 transition"
-                >
-                  &lt;
-                </button>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
-                  {visibleListingProducts.length > 0 ? (
-                    visibleListingProducts.map((product) => (
-                      <div
-                        key={product.id}
-                        className="bg-white border border-slate-200 p-4 rounded-3xl flex items-center justify-center text-center shadow-sm hover:shadow-md transition h-52"
-                      >
-                        {failedImages.has(product.logo_url) ? (
-                          <div className="h-28 w-full flex items-center justify-center text-slate-300 mb-3">
-                            <i className="fas fa-box text-4xl opacity-25"></i>
-                          </div>
-                        ) : (
-                          <img
-                            src={product.logo_url}
-                            alt={product.name || 'product image'}
-                            className="h-28 w-auto object-contain max-w-full"
-                            loading="lazy"
-                            onLoad={() => handleImageLoad(product.logo_url)}
-                            onError={() => handleImageError(product.logo_url)}
-                          />
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <div className="col-span-1 sm:col-span-3 bg-white border border-slate-200 p-6 rounded-3xl text-slate-500 text-center">
-                      No available listings yet.
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={nextListing}
-                  disabled={!hasNextListing}
-                  className="h-12 w-12 rounded-full border border-slate-300 bg-white text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed hover:border-amber-400 transition"
-                >
-                  &gt;
-                </button>
-              </div>
-
-              <div className="text-xs text-slate-500 text-right">Showing {Math.min(3, visibleListingProducts.length)} of {listingProducts.length} available products</div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {inStockProducts}
 
       {/* Order Section */}
       <section id="order" className="py-16 px-4 sm:px-6 lg:px-8">

@@ -9,7 +9,8 @@ export async function GET() {
     .order('created_at', { ascending: false })
 
   if (error) {
-    return Response.json({ error: error.message }, { status: 500 })
+    console.error('News could not load', error.code, error.message)
+    return Response.json({ error: 'News could not load.' }, { status: 500 })
   }
 
   return Response.json({ news: data })

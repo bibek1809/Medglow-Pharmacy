@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   return Response.json(
-    { products: await getProducts() },
+    { products: (await getProducts()).map((product) => ({ ...product, posCodes: '' })) },
     { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } },
   )
 }

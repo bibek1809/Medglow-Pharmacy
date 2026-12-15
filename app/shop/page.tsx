@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 export default async function ShopPage({ searchParams }: { searchParams: Promise<{ brand?: string }> }) {
   const [catalogue, params] = await Promise.all([getProducts(), searchParams])
   const brand = catalogue.some((product) => product.brand === params.brand) ? params.brand : 'all'
-  return <ShopCatalogue products={catalogue} initialBrand={brand} />
+  return <ShopCatalogue products={catalogue.map((product) => ({ ...product, posCodes: '' }))} initialBrand={brand} />
 }

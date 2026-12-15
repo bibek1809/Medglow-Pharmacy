@@ -1,4 +1,5 @@
 import sourceProducts from '@/data/products.json'
+import { needsPhotoCredit } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 
 export type { Product, ProductDepartment } from '@/lib/product-types'
@@ -18,6 +19,7 @@ type SourceProduct = {
   description?: unknown
   howToUse?: unknown
   image?: unknown
+  imageSource?: unknown
   posCodes?: unknown
 }
 
@@ -56,6 +58,7 @@ function normalizeSourceProduct(value: SourceProduct): Product | null {
     description: text(value.description),
     howToUse: text(value.howToUse),
     image: text(value.image),
+    imageSource: text(value.imageSource) || undefined,
     posCodes: text(value.posCodes),
     featured: false,
   }
@@ -65,9 +68,21 @@ export const products = (sourceProducts as SourceProduct[])
   .map(normalizeSourceProduct)
   .filter((product): product is Product => product !== null)
 
+const fileProductsByKey = new Map<string, Product>()
+for (const product of products) {
+  fileProductsByKey.set(product.slug, product)
+  if (product.externalId) fileProductsByKey.set(product.externalId, product)
+}
+
 function fromDatabase(item: Record<string, unknown>): Product {
   const department = item.category === 'baby-care' ? 'baby-care' : 'skincare'
   const price = normalizePrice(item.price)
+  // Products imported before photos existed have no image in the database: use the bundled photo.
+  const fallback = fileProductsByKey.get(text(item.external_id)) || fileProductsByKey.get(String(item.slug))
+  const savedImage = text(item.image)
+  // Ignore links to photos that were taken out of the website (old bundled files, and open photos without a credit source).
+  const removed = (savedImage.startsWith('/products/') && savedImage !== fallback?.image) || (needsPhotoCredit(savedImage) && !fallback?.imageSource)
+  const dbImage = removed ? '' : savedImage
   return {
     id: String(item.id),
     externalId: text(item.external_id) || undefined,
@@ -80,7 +95,8 @@ function fromDatabase(item: Record<string, unknown>): Product {
     size: text(item.size),
     description: text(item.description),
     howToUse: text(item.how_to_use),
-    image: text(item.image),
+    image: dbImage || fallback?.image || '',
+    imageSource: !dbImage || needsPhotoCredit(dbImage) ? fallback?.imageSource : undefined,
     price,
     currency: text(item.currency) || 'NPR',
     inStock: item.in_stock === true,

@@ -1,19 +1,137 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { X, Send, MapPin, Truck, Sparkles, Minimize2, Maximize2, Bot } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Baby, Maximize2, MessageCircle, Minimize2, RotateCcw, Send, Sparkles, Sun, Truck, X } from 'lucide-react'
+import { siteConfig } from '@/lib/site-config'
 
-type Message = { id: string; text: string; isBot: boolean; source?: 'gemini' | 'chatgpt' | 'fallback' }
-type ApiMessage = { role: 'user' | 'assistant'; content: string }
+type ChatProduct = { slug: string; name: string; price: string; image: string; inStock: boolean }
+type Message = { id: string; text: string; isBot: boolean; products?: ChatProduct[] }
+
 const PHONE = '+977 9763259854'
-const INITIAL_MESSAGE: Message = { id: 'welcome', isBot: true, source: 'fallback', text: `Hi! I’m GlowMaya, MedGlow Pharmacy’s robot assistant. Ask me about our pharmacy, products, ordering, delivery, or skincare.` }
-function getFallbackResponse(query: string) { const q = query.toLowerCase(); if (q.includes('location') || q.includes('where') || q.includes('address')) return 'MedGlow Pharmacy is at Suryabinayak-4, Dadhikot, Harsha Chowk, Nepal 44800. WhatsApp: ' + PHONE; if (q.includes('hour') || q.includes('open')) return 'We are open every day from 8:00 AM to 8:00 PM.'; if (q.includes('delivery')) return 'We deliver across Nepal in 1–3 business days. Orders above NPR 20,000 qualify for free delivery.'; if (q.includes('skin') || q.includes('routine')) return 'A simple routine is cleanser, treatment serum for your concern, moisturizer, and SPF 30+ in the morning. Tell me your skin type and main concern for tailored guidance.'; return 'I can help with MedGlow Pharmacy, skincare education, medicines, services, ordering, delivery, payment, hours, and contact. For exact stock or pricing, WhatsApp ' + PHONE + '.' }
+const STORAGE_KEY = 'medglow-chat'
+const WELCOME: Message = { id: 'welcome', isBot: true, text: 'Namaste! I’m GlowMaya. Tell me your skin concern or the product you are looking for, in English or Nepali. I will suggest a routine and send you the product link.' }
+const QUICK = [
+  { icon: Sparkles, text: 'Help me build a skincare routine' },
+  { icon: Sun, text: 'Show me sunscreens under 1500' },
+  { icon: Baby, text: 'What baby care products do you have?' },
+  { icon: Truck, text: 'How does delivery work?' },
+]
+
+let counter = 0
+function newId() { counter += 1; return `${Date.now()}-${counter}` }
+
+// Only our own pages and these sites become links; any other address stays plain text.
+const LINK = /(https:\/\/(?:wa\.me|maps\.app\.goo\.gl|www\.instagram\.com|www\.tiktok\.com)\/[^\s)]+|\/(?:shop(?:\?dept=(?:skincare|baby-care))?|track|#(?:in-stock|services|brands|order))(?![\w/-]))/g
+function withLinks(text: string): ReactNode[] {
+  return text.split(LINK).map((part, index) => {
+    if (index % 2 === 0) return part
+    const external = part.startsWith('https://')
+    return <a key={index} href={part} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="break-all font-medium text-blue-700 underline">{part}</a>
+  })
+}
+
 export default function GlowMayaChatbot() {
-  const [isOpen, setIsOpen] = useState(false), [isMinimized, setIsMinimized] = useState(false), [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]), [inputValue, setInputValue] = useState(''), [isTyping, setIsTyping] = useState(false)
+  const [isOpen, setIsOpen] = useState(false)
+  const [isMinimized, setIsMinimized] = useState(false)
+  const [messages, setMessages] = useState<Message[]>([WELCOME])
+  const [inputValue, setInputValue] = useState('')
+  const [isTyping, setIsTyping] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
-  const handleSend = async () => { const text = inputValue.trim(); if (!text || isTyping) return; const history: ApiMessage[] = messages.map((m) => ({ role: m.isBot ? 'assistant' : 'user', content: m.text })); setMessages((p) => [...p, { id: crypto.randomUUID(), text, isBot: false }]); setInputValue(''); setIsTyping(true); try { const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, history }) }); const data = await res.json(); setMessages((p) => [...p, { id: crypto.randomUUID(), text: data.reply || getFallbackResponse(text), isBot: true, source: data.source || 'fallback' }]) } catch { setMessages((p) => [...p, { id: crypto.randomUUID(), text: getFallbackResponse(text), isBot: true, source: 'fallback' }]) } finally { setIsTyping(false) } }
-  const keyDown = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); handleSend() } }
-  const quick = [{ icon: MapPin, text: 'Where are you located?' }, { icon: Truck, text: 'How does delivery work?' }, { icon: Sparkles, text: 'Help me build a skincare routine' }]
-  return <><button onClick={() => setIsOpen((p) => !p)} className="fixed bottom-6 right-6 z-50 size-16 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-950 shadow-xl shadow-amber-400/30 transition hover:scale-105 focus:outline-none focus:ring-4 focus:ring-amber-400/50" aria-label="Chat with GlowMaya robot"><img src="/glowmaya-robot.png" alt="GlowMaya robot" className="size-full object-cover" /></button>{isOpen && <div className={`fixed bottom-24 right-6 z-50 flex w-[min(94vw,360px)] ${isMinimized ? 'h-16' : 'h-[480px]'} flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl`}><header className="flex items-center justify-between bg-amber-400 p-4 text-slate-950"><div className="flex min-w-0 items-center gap-3"><img src="/glowmaya-robot.png" alt="" className="size-11 rounded-full bg-slate-950 object-cover" /><div><h3 className="font-bold">GlowMaya Robot</h3><p className="text-[11px]">MedGlow pharmacy assistant</p></div></div><div className="flex gap-1"><button onClick={() => setIsMinimized((p) => !p)} className="p-1" aria-label={isMinimized ? 'Maximize chat' : 'Minimize chat'}>{isMinimized ? <Maximize2 /> : <Minimize2 />}</button><button onClick={() => setIsOpen(false)} className="p-1" aria-label="Close chat"><X /></button></div></header>{!isMinimized && <><div className="flex-1 overflow-y-auto bg-slate-50 p-4"><div className="flex flex-col gap-3">{messages.map((m) => <div key={m.id} className={`flex ${m.isBot ? 'justify-start' : 'justify-end'}`}><div className={`max-w-[88%] rounded-2xl p-3 text-sm leading-relaxed whitespace-pre-line ${m.isBot ? 'rounded-tl-none border border-slate-200 bg-white text-slate-800' : 'rounded-tr-none bg-amber-400 text-slate-950'}`}>{m.isBot && <Bot className="mb-1 inline size-4" />}{m.text}</div></div>)}{isTyping && <div className="text-sm italic text-slate-500">GlowMaya is thinking...</div>}{messages.length === 1 && <div className="flex flex-col gap-2"><p className="text-xs font-semibold text-slate-600">Try asking:</p>{quick.map(({ icon: Icon, text }) => <button key={text} onClick={() => { setInputValue(text); setTimeout(handleSend, 0) }} className="flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-800 hover:bg-slate-100"><Icon className="size-3" />{text}</button>)}</div>}<div ref={endRef} /></div></div><div className="border-t border-slate-200 bg-white p-4"><div className="flex gap-2"><input value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyDown={keyDown} placeholder="Ask the pharmacy robot..." className="min-w-0 flex-1 rounded-full border border-slate-300 px-4 py-2.5 text-sm text-slate-900 focus:border-amber-400 focus:outline-none" /><button onClick={handleSend} disabled={!inputValue.trim() || isTyping} className="flex size-10 items-center justify-center rounded-full bg-amber-400 text-slate-950 disabled:opacity-50" aria-label="Send message"><Send className="size-4" /></button></div><p className="mt-2 text-center text-[10px] text-slate-400">AI guidance only — contact a pharmacist for medical decisions.</p></div></>}</div>}</>
+
+  // Keep the conversation while the customer moves between pages of this visit.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null')
+      if (Array.isArray(saved) && saved.length && saved.every((item) => item && typeof item.text === 'string')) setMessages(saved)
+    } catch { /* start fresh */ }
+  }, [])
+  useEffect(() => {
+    if (messages.length > 1) { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-30))) } catch { /* storage is off */ } }
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, isTyping, isOpen])
+
+  const send = async (value: string) => {
+    const text = value.trim().slice(0, 1000)
+    if (!text || isTyping) return
+    const history = messages.filter((item) => item.id !== 'welcome').slice(-10).map((item) => ({
+      role: item.isBot ? 'assistant' : 'user',
+      content: item.products?.length ? `${item.text}\nProducts shown: ${item.products.map((product) => `${product.name} (${product.price})`).join('; ')}` : item.text,
+    }))
+    setMessages((previous) => [...previous, { id: newId(), text, isBot: false }])
+    setInputValue('')
+    setIsTyping(true)
+    let answer: Message
+    try {
+      const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, history, page: window.location.pathname }) })
+      const data = await response.json().catch(() => ({}))
+      if (response.status === 429) answer = { id: newId(), isBot: true, text: 'You are sending messages very quickly. Please wait a minute and try again.' }
+      else if (!response.ok || typeof data.reply !== 'string') throw new Error('No reply')
+      else answer = { id: newId(), isBot: true, text: data.reply, products: Array.isArray(data.products) ? data.products : [] }
+    } catch {
+      answer = { id: newId(), isBot: true, text: `I can’t connect right now. Please message us on WhatsApp: ${PHONE}` }
+    }
+    setMessages((previous) => [...previous, answer])
+    setIsTyping(false)
+  }
+
+  const submit = (event: FormEvent) => { event.preventDefault(); send(inputValue) }
+  const restart = () => { try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* storage is off */ } setMessages([WELCOME]) }
+
+  return (
+    <>
+      <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label="Chat with GlowMaya" className="fixed bottom-6 right-6 z-50 size-16 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-950 shadow-xl shadow-amber-400/30 transition hover:scale-105 focus:outline-none focus:ring-4 focus:ring-amber-400/50">
+        <img src="/glowmaya-robot.png" alt="" className="size-full object-cover" />
+      </button>
+      {isOpen && (
+        <section aria-label="GlowMaya chat" className={`fixed bottom-24 right-3 z-50 flex w-[min(94vw,380px)] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl sm:right-6 ${isMinimized ? 'h-auto' : 'h-[min(560px,calc(100dvh-7rem))]'}`}>
+          <header className="flex items-center justify-between bg-amber-400 p-4 text-slate-950">
+            <div className="flex min-w-0 items-center gap-3">
+              <img src="/glowmaya-robot.png" alt="" className="size-11 rounded-full bg-slate-950 object-cover" />
+              <div><h2 className="font-bold">GlowMaya</h2><p className="text-xs">MedGlow Pharmacy assistant</p></div>
+            </div>
+            <div className="flex gap-1">
+              {messages.length > 1 && <button type="button" onClick={restart} disabled={isTyping} className="p-2 disabled:opacity-40" aria-label="Start a new chat"><RotateCcw className="size-5" /></button>}
+              <button type="button" onClick={() => setIsMinimized((value) => !value)} className="p-2" aria-label={isMinimized ? 'Maximize chat' : 'Minimize chat'}>{isMinimized ? <Maximize2 className="size-5" /> : <Minimize2 className="size-5" />}</button>
+              <button type="button" onClick={() => setIsOpen(false)} className="p-2" aria-label="Close chat"><X className="size-5" /></button>
+            </div>
+          </header>
+          {!isMinimized && (
+            <>
+              <div className="flex-1 overflow-y-auto bg-slate-50 p-4">
+                <div className="flex flex-col gap-3" role="log" aria-live="polite">
+                  {messages.map((message) => (
+                    <div key={message.id} className={`flex flex-col gap-2 ${message.isBot ? 'items-start' : 'items-end'}`}>
+                      <div className={`max-w-[88%] whitespace-pre-line break-words rounded-2xl p-3 text-sm leading-relaxed ${message.isBot ? 'rounded-tl-none border border-slate-200 bg-white text-slate-800' : 'rounded-tr-none bg-amber-400 text-slate-950'}`}>{message.isBot ? withLinks(message.text) : message.text}</div>
+                      {!!message.products?.length && (
+                        <ul className="flex w-full flex-col gap-2">
+                          {message.products.map((product) => (
+                            <li key={product.slug}>
+                              <a href={`/products/${encodeURIComponent(product.slug)}`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-slate-900 hover:border-amber-400">
+                                {product.image ? <img src={product.image} alt="" loading="lazy" className="size-14 shrink-0 rounded-lg bg-white object-contain" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><Sparkles className="size-5" aria-hidden="true" /></span>}
+                                <span className="min-w-0"><span className="line-clamp-2 text-sm font-medium">{product.name}</span><span className="text-xs text-slate-600">{product.price}{product.inStock ? '' : ' · Out of stock'}</span><span className="mt-0.5 block break-all text-xs font-medium text-blue-700 underline">{siteConfig.url.replace('https://', '')}/products/{product.slug}</span></span>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                  {isTyping && <p className="text-sm italic text-slate-500">GlowMaya is typing…</p>}
+                  {messages.length === 1 && !isTyping && QUICK.map(({ icon: Icon, text }) => <button type="button" key={text} onClick={() => send(text)} className="flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-100"><Icon className="size-4 shrink-0" aria-hidden="true" />{text}</button>)}
+                  <div ref={endRef} />
+                </div>
+              </div>
+              <div className="border-t border-slate-200 bg-white p-4">
+                <form onSubmit={submit} className="flex gap-2">
+                  <input value={inputValue} onChange={(event) => setInputValue(event.target.value)} maxLength={1000} aria-label="Your message" placeholder="Ask about a product or your skin…" className="min-w-0 flex-1 rounded-full border border-slate-300 px-4 py-2.5 text-base text-slate-900 focus:border-amber-400 focus:outline-none sm:text-sm" />
+                  <button type="submit" disabled={!inputValue.trim() || isTyping} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950 disabled:opacity-50" aria-label="Send message"><Send className="size-4" /></button>
+                </form>
+                <p className="mt-2 text-center text-xs text-slate-500">AI guidance, not a doctor. <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-slate-700 underline"><MessageCircle className="size-3" aria-hidden="true" />Talk to our team</a></p>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </>
+  )
 }
