@@ -1,4 +1,5 @@
 import { cleanItems } from '@/lib/account'
+import { isAdminUser } from '@/lib/admin-auth'
 import { getCustomer } from '@/lib/customer'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard, type CardProduct } from '@/lib/product-types'
@@ -25,7 +26,7 @@ export async function GET() {
         return product && canOrder(product) ? [{ product: toCard(product), quantity: item.quantity }] : []
       })
     }
-    return Response.json({ user: { id: user.id, name, email: user.email || '' }, cart }, PRIVATE)
+    return Response.json({ user: { id: user.id, name, email: user.email || '', admin: isAdminUser(user) }, cart }, PRIVATE)
   } catch (error) {
     console.error('Account could not be read', error instanceof Error ? error.message : 'unknown error')
     return Response.json({ user: null, cart: null }, PRIVATE)

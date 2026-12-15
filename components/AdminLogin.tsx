@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { useState, type FormEvent } from 'react'
+import { GoogleButton } from '@/components/AccountMenu'
 import { LogoMark } from '@/components/BrandIcons'
 
-export default function AdminLogin() {
+export default function AdminLogin({ googleOn = false }: { googleOn?: boolean }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -32,7 +33,8 @@ export default function AdminLogin() {
           <LogoMark className="size-12" />
           <h1 className="mt-5 text-2xl font-bold tracking-tight">MedGlow admin</h1>
           <p className="mt-1 text-sm text-muted-foreground">Log in to manage orders and products.</p>
-          <div className="mt-6 space-y-4">
+          {googleOn && <><GoogleButton className="mt-6 w-full" /><p className="mt-2 text-center text-xs text-muted-foreground">For emails on the admin list only.</p><p className="mt-4 text-center text-sm text-muted-foreground">or use your password</p></>}
+          <div className="mt-4 space-y-4">
             <label className="label">Email<input required type="email" autoComplete="username" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="field" /></label>
             <label className="label">Password<input required type={show ? 'text' : 'password'} autoComplete="current-password" maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} className="field" /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={show} onChange={(event) => setShow(event.target.checked)} className="size-4 accent-primary" />Show password</label>

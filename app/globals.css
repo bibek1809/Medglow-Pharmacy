@@ -241,6 +241,19 @@
     stroke-dashoffset: 1;
   }
 }
+/* GlowMaya says hello beside the chat button. */
+@media (prefers-reduced-motion: no-preference) {
+  .pop-hello {
+    transform-origin: bottom right;
+    animation: pop-hello 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  }
+}
+@keyframes pop-hello {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.85);
+  }
+}
 /* The notice pop-up rises gently when it opens. */
 .notice[open] {
   animation: notice 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);

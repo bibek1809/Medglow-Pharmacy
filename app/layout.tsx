@@ -28,8 +28,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" className={`${geistSans.variable} ${montserrat.variable}`}>
       <body className="font-sans antialiased">
-        <CartProvider loginOn={await isGoogleLoginOn()}>{children}</CartProvider>
-        <CustomerExtras />
+        <CartProvider loginOn={await isGoogleLoginOn()}>{children}<CustomerExtras /></CartProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

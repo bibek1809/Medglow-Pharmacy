@@ -1,7 +1,7 @@
 import { generateText } from 'ai'
 import { currentBsDate, bsToAd } from '@/lib/nepali-date'
 import { getCachedProducts, searchProducts, searchRoutine, type ProductMatch } from '@/lib/product-search'
-import { formatNPR, type Product } from '@/lib/product-types'
+import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
 import { EXPERT_RULES, HEALTH_TOPICS, isUnsafeFor, skinAdvice, skinNotes } from '@/lib/skin-guide'
@@ -202,9 +202,6 @@ function finishReply(text: string, catalogue: Product[], named?: Product) {
   return { reply: reply || 'Here is what I found:', products }
 }
 
-function card(product: Product) {
-  return { slug: product.slug, name: product.name, price: formatNPR(product.price, product.currency), image: product.image, inStock: product.inStock }
-}
 
 export async function GET() {
   return Response.json({ service: 'GlowMaya', pharmacy: siteConfig.name, status: 'ok' })

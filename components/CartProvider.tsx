@@ -7,7 +7,7 @@ import CheckoutDrawer from '@/components/CheckoutDrawer'
 import { canOrder, formatNPR, type CardProduct } from '@/lib/product-types'
 
 export type CartLine = { product: CardProduct; quantity: number }
-export type Customer = { id: string; name: string; email: string }
+export type Customer = { id: string; name: string; email: string; admin?: boolean }
 type Cart = {
   loginOn: boolean
   user: Customer | null
@@ -19,6 +19,9 @@ type Cart = {
   clear: () => void
   openCart: () => void
 }
+
+/** Sent before signing out. A listener can add a promise to the list to finish saving first. */
+export const BEFORE_SIGN_OUT = 'medglow-before-sign-out'
 
 const STORAGE_KEY = 'medglow-cart-v2'
 const OWNER_KEY = 'medglow-cart-owner' // whose saved cart this browser holds
@@ -126,9 +129,13 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   const clear = useCallback(() => setLines([]), [])
   // The cart stays in the account, and leaves this device, which other people may use.
   const signOut = useCallback(async () => {
+    const saving: Promise<unknown>[] = []
+    window.dispatchEvent(new CustomEvent(BEFORE_SIGN_OUT, { detail: saving }))
+    await Promise.allSettled(saving)
     await fetch('/api/account', { method: 'DELETE' }).catch(() => {})
     syncing.current = false
     for (const key of [STORAGE_KEY, OWNER_KEY, UNSAVED_KEY, 'medglow-checkout-details']) store.set(key, null)
+    try { for (const key of ['medglow-chat', 'medglow-chat-owner', 'medglow-hello']) sessionStorage.removeItem(key) } catch { /* storage is off */ }
     window.location.assign('/')
   }, [])
   const openCart = useCallback(() => setOpen(true), [])

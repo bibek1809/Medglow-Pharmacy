@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { LogOut, Package } from 'lucide-react'
+import { LayoutDashboard, LogOut, Package } from 'lucide-react'
 import { GoogleIcon } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
 
@@ -35,6 +35,7 @@ export default function AccountMenu() {
         {user ? <>
           <p className="font-semibold">{user.name || 'Signed in'}</p><p className="break-all text-muted-foreground">{user.email}</p>
           <p className="mt-3 text-muted-foreground">Your cart is saved. You will see it on any phone or computer where you sign in.</p>
+          {user.admin && <a href="/admin" className="btn btn-primary mt-4 w-full"><LayoutDashboard className="size-4" aria-hidden="true" />Admin portal</a>}
           <Link href="/account" className="btn btn-primary mt-4 w-full"><Package className="size-4" aria-hidden="true" />My orders and bookings</Link>
           <button type="button" onClick={signOut} className="btn btn-outline mt-2 w-full"><LogOut className="size-4" aria-hidden="true" />Sign out</button>
         </> : <>

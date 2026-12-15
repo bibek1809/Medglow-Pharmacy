@@ -37,6 +37,18 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   }, [])
 
   useEffect(() => { if (isInsideSocialApp()) setGuest(true) }, [])
+  // On a new phone or computer, the delivery details used last time come from the account.
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId) return
+    try { if (localStorage.getItem(DETAILS_KEY)) return } catch { /* storage is off */ }
+    let stopped = false
+    fetch('/api/account/cache?part=delivery', { cache: 'no-store' }).then((response) => (response.ok ? response.json() : null)).then((data) => {
+      const saved = data?.delivery
+      if (!stopped && saved) setDetails((value) => ({ ...value, name: value.name || saved.name, phone: value.phone || saved.phone, location: value.location || saved.location, landmark: value.landmark || saved.landmark }))
+    }).catch(() => { /* the customer types them */ })
+    return () => { stopped = true }
+  }, [userId])
   useEffect(() => { if (user?.name) setDetails((value) => (value.name ? value : { ...value, name: user.name })) }, [user])
 
   async function submit(event: FormEvent) {
@@ -52,7 +64,10 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Could not place the order.')
-      try { localStorage.setItem(DETAILS_KEY, JSON.stringify({ name: details.name, phone: details.phone, location: details.location, landmark: details.landmark })) } catch { /* storage is off */ }
+      const delivery = { name: details.name, phone: details.phone, location: details.location, landmark: details.landmark }
+      let known = false
+      try { known = localStorage.getItem(DETAILS_KEY) === JSON.stringify(delivery); localStorage.setItem(DETAILS_KEY, JSON.stringify(delivery)) } catch { /* storage is off */ }
+      if (user && !known) fetch('/api/account/cache?part=delivery', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: delivery }) }).catch(() => { /* only a convenience */ })
       setResult(data)
       onOrdered()
       // Hand over to WhatsApp after a moment, so the emptied cart is saved first.

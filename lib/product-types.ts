@@ -45,6 +45,11 @@ export function toCard(product: Product): CardProduct {
   }
 }
 
+/** The small product card inside the GlowMaya chat. */
+export function chatCard(product: Product) {
+  return { slug: product.slug, name: product.name, price: formatNPR(product.price, product.currency), image: product.image, inStock: product.inStock }
+}
+
 export function canOrder(product: Pick<Product, 'inStock' | 'price'>) {
   return product.inStock && product.price !== null
 }

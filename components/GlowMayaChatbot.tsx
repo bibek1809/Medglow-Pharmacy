@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Baby, Maximize2, MessageCircle, Minimize2, RotateCcw, Send, Sparkles, Sun, Truck, X } from 'lucide-react'
+import { GoogleButton, isInsideSocialApp } from '@/components/AccountMenu'
+import { BEFORE_SIGN_OUT, useCart } from '@/components/CartProvider'
 import { ASK_GLOWMAYA, type GlowMayaRequest } from '@/components/RoutineFinder'
 import { siteConfig } from '@/lib/site-config'
 
@@ -10,6 +12,8 @@ type Message = { id: string; text: string; isBot: boolean; products?: ChatProduc
 
 const PHONE = '+977 9763259854'
 const STORAGE_KEY = 'medglow-chat'
+const OWNER_KEY = 'medglow-chat-owner' // whose saved chat this tab holds
+const HELLO_KEY = 'medglow-hello' // the greeting pops up once per visit
 const WELCOME: Message = { id: 'welcome', isBot: true, text: 'Namaste! I’m GlowMaya, the AI assistant at MedGlow. Ask me anything about skin, baby care, products or everyday health, in English or Nepali. I will explain it simply and show products that fit.' }
 const QUICK = [
   { icon: Sparkles, text: 'Help me build a skincare routine' },
@@ -18,6 +22,17 @@ const QUICK = [
   { icon: Truck, text: 'How does delivery work?' },
   { icon: MessageCircle, text: 'Can I use niacinamide with vitamin C?' },
 ]
+
+const CACHE_URL = '/api/account/cache?part=chat'
+const session = {
+  get(key: string) { try { return sessionStorage.getItem(key) } catch { return null } },
+  set(key: string, value: string) { try { sessionStorage.setItem(key, value) } catch { /* storage is off */ } },
+}
+
+/** The same cards are not stored twice: only the product names go into the saved chat. */
+function toSave(messages: Message[]) {
+  return messages.filter((item) => item.id !== 'welcome').slice(-30).map(({ id, text, isBot, products }) => ({ id, text, isBot, slugs: products?.map((product) => product.slug) || [] }))
+}
 
 let counter = 0
 function newId() { counter += 1; return `${Date.now()}-${counter}` }
@@ -38,7 +53,13 @@ export default function GlowMayaChatbot() {
   const [messages, setMessages] = useState<Message[]>([WELCOME])
   const [inputValue, setInputValue] = useState('')
   const [isTyping, setIsTyping] = useState(false)
+  const [hello, setHello] = useState(false)
+  const [canSignIn, setCanSignIn] = useState(false)
   const logRef = useRef<HTMLDivElement>(null)
+  const { user, loginOn, count } = useCart()
+  const firstName = (user?.name || '').trim().split(/\s+/)[0].slice(0, 30)
+  const greeting = firstName ? `Hi ${firstName}! How may I help you?` : 'Hi! How may I help you?'
+  const welcome = user ? `${greeting}\n\nI’m GlowMaya, the AI assistant at MedGlow. Ask me about skin, baby care, products or everyday health, in English or Nepali.` : WELCOME.text
 
   // Keep the conversation while the customer moves between pages of this visit.
   useEffect(() => {
@@ -54,6 +75,55 @@ export default function GlowMayaChatbot() {
     const last = box?.querySelector<HTMLElement>('[data-message]:last-of-type')
     if (box) box.scrollTo({ top: isTyping || !last ? box.scrollHeight : last.offsetTop - 64, behavior: 'smooth' })
   }, [messages, isTyping, isOpen])
+
+  useEffect(() => { setCanSignIn(loginOn && !user && !isInsideSocialApp()) }, [loginOn, user])
+
+  // The chat of a signed-in customer is saved when they leave the page, not after every message:
+  // the Blob plan allows a limited number of saves each month.
+  const userId = user?.id
+  const latest = useRef(messages)
+  latest.current = messages
+  const savedChat = useRef<string | null>(null)
+  useEffect(() => {
+    if (!userId) return
+    let stopped = false
+    const owner = session.get(OWNER_KEY)
+    if (owner === userId) savedChat.current = session.get(`${STORAGE_KEY}-saved`) || '[]'
+    else {
+      fetch(CACHE_URL, { cache: 'no-store' }).then((response) => (response.ok ? response.json() : null)).then((data) => {
+        if (stopped || !data) return
+        const before: Message[] = Array.isArray(data.chat) ? data.chat : []
+        savedChat.current = JSON.stringify(toSave(before))
+        session.set(`${STORAGE_KEY}-saved`, savedChat.current)
+        session.set(OWNER_KEY, userId)
+        // A chat typed before signing in is kept. A chat of another account is not.
+        setMessages((here) => [...before, WELCOME, ...(owner ? [] : here.filter((item) => item.id !== 'welcome'))])
+      }).catch(() => { /* the chat still works in this tab */ })
+    }
+    const save = () => {
+      const list = toSave(latest.current)
+      const body = JSON.stringify(list)
+      if (savedChat.current === null || !list.length || body === savedChat.current) return null
+      savedChat.current = body
+      session.set(`${STORAGE_KEY}-saved`, body)
+      const request = JSON.stringify({ value: list })
+      return fetch(CACHE_URL, { method: 'PUT', keepalive: request.length < 20_000, headers: { 'Content-Type': 'application/json' }, body: request }).catch(() => { savedChat.current = '[]' })
+    }
+    const onHide = () => { if (document.visibilityState === 'hidden') save() }
+    const onSignOut = (event: Event) => { const saving = save(); if (saving) (event as CustomEvent<Promise<unknown>[]>).detail.push(saving) }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener(BEFORE_SIGN_OUT, onSignOut)
+    return () => { stopped = true; document.removeEventListener('visibilitychange', onHide); window.removeEventListener(BEFORE_SIGN_OUT, onSignOut) }
+  }, [userId])
+
+  // "Hi Bibek! How may I help you?" pops up beside the chat button, once per visit.
+  useEffect(() => {
+    if (!userId || session.get(HELLO_KEY) === userId) return
+    const show = window.setTimeout(() => { setHello(true); session.set(HELLO_KEY, userId) }, 1500)
+    const hide = window.setTimeout(() => setHello(false), 16_000)
+    return () => { window.clearTimeout(show); window.clearTimeout(hide) }
+  }, [userId])
+  useEffect(() => { if (isOpen) setHello(false) }, [isOpen])
 
   const send = async (value: string, routine?: GlowMayaRequest['routine']) => {
     const text = value.trim().slice(0, 1000)
@@ -93,13 +163,28 @@ export default function GlowMayaChatbot() {
   }, [])
 
   const submit = (event: FormEvent) => { event.preventDefault(); send(inputValue) }
-  const restart = () => { try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* storage is off */ } setMessages([WELCOME]) }
+  const restart = () => {
+    if (user && savedChat.current !== null) {
+      const hadSaved = savedChat.current !== '[]'
+      savedChat.current = '[]'
+      session.set(`${STORAGE_KEY}-saved`, '[]')
+      if (hadSaved) fetch(CACHE_URL, { method: 'DELETE' }).catch(() => { /* replaced by the next chat */ })
+    }
+    try { sessionStorage.removeItem(STORAGE_KEY) } catch { /* storage is off */ }
+    setMessages([WELCOME])
+  }
 
   return (
     <>
       <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-label="Chat with GlowMaya" className="fixed bottom-4 right-4 z-50 size-16 sm:right-6 overflow-hidden rounded-full border-4 border-white bg-secondary shadow-xl shadow-primary/30 transition-transform hover:scale-105 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <img src="/glowmaya.webp" alt="" className="size-full object-cover" />
       </button>
+      {hello && !isOpen && (
+        <div role="status" className={`pop-hello fixed right-4 z-50 flex max-w-[min(17rem,calc(100vw-2rem))] items-start gap-1 rounded-2xl rounded-br-md border border-border bg-card py-2 pl-4 pr-1 shadow-xl sm:right-6 ${count > 0 ? 'bottom-[6.25rem]' : 'bottom-24'}`}>
+          <button type="button" onClick={() => setIsOpen(true)} className="min-h-11 py-1 text-left text-sm font-semibold leading-snug">{greeting}</button>
+          <button type="button" onClick={() => setHello(false)} aria-label="Close greeting" className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary"><X className="size-4" /></button>
+        </div>
+      )}
       {isOpen && (
         <section aria-label="GlowMaya chat" className={`fixed bottom-24 right-3 z-50 flex w-[min(94vw,400px)] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl sm:right-6 ${isMinimized ? 'h-auto' : 'h-[min(620px,calc(100dvh-7rem))]'}`}>
           <header className="flex items-center justify-between bg-primary p-4 text-primary-foreground">
@@ -119,7 +204,7 @@ export default function GlowMayaChatbot() {
                 <div className="flex flex-col gap-3" role="log" aria-live="polite">
                   {messages.map((message) => (
                     <div key={message.id} data-message className={`flex flex-col gap-2 ${message.isBot ? 'items-start' : 'items-end'}`}>
-                      <div className={`max-w-[88%] whitespace-pre-line break-words rounded-2xl p-3 text-sm leading-relaxed ${message.isBot ? 'rounded-tl-none border border-border bg-card' : 'rounded-tr-none bg-primary text-primary-foreground'}`}>{message.isBot ? withLinks(message.text) : message.text}</div>
+                      <div className={`max-w-[88%] whitespace-pre-line break-words rounded-2xl p-3 text-sm leading-relaxed ${message.isBot ? 'rounded-tl-none border border-border bg-card' : 'rounded-tr-none bg-primary text-primary-foreground'}`}>{message.id === 'welcome' ? welcome : message.isBot ? withLinks(message.text) : message.text}</div>
                       {!!message.products?.length && (
                         <ul className="flex w-full flex-col gap-2">
                           {message.products.map((product) => (
@@ -134,6 +219,7 @@ export default function GlowMayaChatbot() {
                       )}
                     </div>
                   ))}
+                  {canSignIn && messages.length === 1 && <div className="rounded-2xl border border-border bg-card p-3 text-sm"><p>Sign in and I will greet you by name and remember our chat.</p><GoogleButton className="mt-3 w-full" /></div>}
                   {isTyping && <p className="text-sm text-muted-foreground">GlowMaya is typing…</p>}
                   {messages.length === 1 && !isTyping && QUICK.map(({ icon: Icon, text }) => <button type="button" key={text} onClick={() => send(text)} className="flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2.5 text-left text-sm hover:border-primary hover:bg-secondary"><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />{text}</button>)}
                 </div>
