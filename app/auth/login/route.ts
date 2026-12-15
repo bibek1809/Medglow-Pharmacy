@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { isGoogleLoginOn, isGoogleReady, signInTarget } from '@/lib/account'
+import { ATTEMPT_COOKIE, ATTEMPT_COOKIE_OPTIONS, isOwnDomain, isWwwDomain, startGoogleSignIn } from '@/lib/google-sign-in'
+import { siteConfig } from '@/lib/site-config'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -18,6 +20,16 @@ export async function GET(request: NextRequest) {
     console.error('Google sign-in is switched off in Supabase: Authentication -> Providers -> Google')
     return back(request, next, 'unavailable')
   }
+  const host = request.nextUrl.host
+  // The sign-in cookie belongs to one address, so www visitors continue on the main one.
+  if (isWwwDomain(host)) return NextResponse.redirect(new URL(`/auth/login?next=${encodeURIComponent(next)}`, siteConfig.url))
+  if (isOwnDomain(host)) {
+    const { url, cookie } = startGoogleSignIn(next)
+    const response = NextResponse.redirect(url)
+    response.cookies.set(ATTEMPT_COOKIE, cookie, ATTEMPT_COOKIE_OPTIONS)
+    return response
+  }
+  // Previews: Google answers through Supabase.
   try {
     const callback = new URL('/auth/callback', request.nextUrl.origin)
     callback.searchParams.set('next', next)

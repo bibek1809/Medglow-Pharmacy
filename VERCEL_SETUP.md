@@ -58,11 +58,13 @@ Photos in Blob are used by themselves: a file in `products/` named like the prod
 The "Sign in" button appears by itself within about 5 minutes after step 2 is done. Ordering works without it.
 1. Google Cloud Console -> new project "MedGlow" -> Google Auth Platform: fill in the app name, support email and `medglowpharmacy.com.np`, and choose **External**. Then Clients -> Create client -> **Web application**.
    - Authorised JavaScript origin: `https://medglowpharmacy.com.np`
-   - Authorised redirect URI: the **Callback URL** shown in Supabase -> Authentication -> Providers -> Google (`https://<project>.supabase.co/auth/v1/callback`)
+   - Authorised redirect URI 1: `https://medglowpharmacy.com.np/auth/google/callback` (the live website; without it Google shows "redirect_uri_mismatch")
+   - Authorised redirect URI 2, for previews: the **Callback URL** shown in Supabase -> Authentication -> Providers -> Google (`https://<project>.supabase.co/auth/v1/callback`)
 2. Supabase -> Authentication -> Providers -> Google: switch on and paste the client ID and client secret. "Allow new users to sign up" must be on.
 3. Supabase -> Authentication -> URL Configuration. Site URL: `https://medglowpharmacy.com.np`. Redirect URLs: add `https://medglowpharmacy.com.np/auth/callback**` and, to test previews, `https://*.vercel.app/auth/callback**`.
 4. Nothing is needed in Vercel. Optional: `GOOGLE_LOGIN` = `on` always shows the button, `off` always hides it (redeploy after a change).
 5. Google Auth Platform -> Audience -> **Publish app**. Until then only listed test users can sign in.
+6. The name on Google's page: the live website shows `medglowpharmacy.com.np`. To show **MedGlow Pharmacy** instead, verify the domain in Search Console (step 5 above) and press Branding -> **Verify branding**. Previews show the Supabase address. If the Google client is ever replaced, put the new ID in Supabase and in a Vercel variable named `GOOGLE_CLIENT_ID`.
 
 Customers can always choose "Continue without signing in" for an order. Signed-in customers see their orders and camp bookings at `/account` and can order again there. Booking a camp needs this sign-in; until it is on, `/camps` offers WhatsApp only. Google blocks its sign-in page inside the TikTok and Instagram apps, so people who open the site there order as guests.
 
