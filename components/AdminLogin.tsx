@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { GoogleButton } from '@/components/AccountMenu'
 import { LogoMark } from '@/components/BrandIcons'
 
@@ -11,6 +11,14 @@ export default function AdminLogin({ googleOn = false }: { googleOn?: boolean })
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // Back from Google without reaching the admin area: say why.
+  useEffect(() => {
+    const reason = new URL(window.location.href).searchParams.get('login')
+    if (!reason) return
+    setError(reason === 'not-admin' ? 'This Google account is not on the admin list. Choose another account, or ask the owner to add your email.' : reason === 'unavailable' ? 'Google sign-in is not ready yet. Please use your password.' : 'Google sign-in did not finish. Please try again.')
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()

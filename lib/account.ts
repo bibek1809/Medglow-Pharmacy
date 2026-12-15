@@ -32,6 +32,11 @@ export function safeNextPath(value: string | null) {
   } catch { return '/' }
 }
 
+/** Like safeNextPath, but a sign-in that started on the admin login page returns there. */
+export function signInTarget(value: string | null) {
+  return value && /^\/admin(\/|\?|$)/.test(value) ? '/admin' : safeNextPath(value)
+}
+
 export type SavedItem = { id: string; slug: string; quantity: number }
 
 /** Keeps only what a cart may hold: product, slug and an amount from 1 to 20. Prices are never taken from the browser. */

@@ -67,6 +67,22 @@ Customers can always choose "Continue without signing in" for an order. Signed-i
 ## 8. Team members in Admin
 Anyone on the list can handle orders and camp bookings. For each person: Supabase -> Authentication -> Users -> Add user (email and password), then add the email to `ADMIN_EMAILS` in Vercel (separate emails with commas) and redeploy. They log in at `/admin` and can also see products and reports.
 
+With Google: anyone whose Google email is in `ADMIN_EMAILS` goes straight to `/admin` after "Continue with Google". No Supabase user or password is needed for them. `pharmacymedglow@gmail.com` is on the list unless `SUPABASE_ADMIN_EMAIL` says another address; any other address must be added. Everyone else returns to the shop as a customer.
+
+## 9. Emails from "Ask us anything"
+Each question on `/contact` is saved in Admin -> Messages and also sent to the shop by email. The email needs a free Resend account (100 emails a day, 3,000 a month):
+1. Sign up at resend.com **with `pharmacymedglow@gmail.com`**. Until a domain is verified, Resend only delivers to the email address that owns the account.
+2. API Keys -> Create API key (Sending access). Add it in Vercel as `RESEND_API_KEY` and redeploy.
+3. Send a test question on `/contact` and check the inbox and the spam folder.
+
+Optional: verify `medglowpharmacy.com.np` in Resend -> Domains, then set `MAIL_FROM` (for example `MedGlow website <website@medglowpharmacy.com.np>`) and `MAIL_TO` (one or more addresses, separated by commas). Without the key, questions are still saved in Admin -> Messages. The code is in `lib/mail.ts`.
+
+## 10. What is saved for signed-in customers
+- Cart: Supabase, table `customer_carts`.
+- Last GlowMaya chat and delivery details: the private Blob store that also holds the product photos, in `customers/<customer id>/`. Only that customer's login can read them through the website. To remove a customer, also delete this folder.
+
+**Blob limit:** the Vercel Hobby plan allows 2,000 saves and 1 GB a month, shared with photo uploads. Over the limit, Vercel blocks the store, **product photos included**, until 30 days have passed. So a chat is saved only when the customer leaves the page or signs out, and only if it changed. Look at Vercel -> Storage now and then. To stop saving chats and details, set `CUSTOMER_CACHE` to `off` and redeploy.
+
 ## Later: automatic staff alerts with the "Accept order" button
 When there is a payment method in Meta:
 1. Add it under Business settings -> WhatsApp accounts -> Medglow's Business.

@@ -1,3 +1,6 @@
+import { after } from 'next/server'
+import { sendShopMail } from '@/lib/mail'
+import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 
 const text = (value: unknown, max: number) => (typeof value === 'string' && value.trim().length <= max ? value.trim() : '')
@@ -27,5 +30,10 @@ export async function POST(request: Request) {
   const now = new Date().toISOString()
   const { error } = await db.from('inquiries').insert({ name, email: null, phone: digits, message, product_interest: interest, created_at: now, updated_at: now })
   if (error) { console.error('Inquiry insert failed', error.code, error.message); return failed() }
+  // The message is already safe in Admin -> Messages, so the visitor does not wait for the email.
+  after(() => sendShopMail({
+    subject: `New question from ${name}: ${interest}`,
+    text: `${message}\n\nName: ${name}\nPhone: ${digits}\nTopic: ${interest}\n\nAnswer by phone or WhatsApp. All messages: ${siteConfig.url}/admin/messages`,
+  }))
   return Response.json({ success: true })
 }

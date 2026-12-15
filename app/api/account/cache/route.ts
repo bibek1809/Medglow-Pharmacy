@@ -18,7 +18,7 @@ async function open(request: Request) {
   if (!CACHE_PARTS.includes(part)) return { problem: answer({ error: 'Unknown part.' }, 400) }
   const session = await getCustomer()
   if (!session) return { problem: answer({ error: 'Please sign in first.' }, 401) }
-  if (!isBlobConfigured()) return { problem: answer({ error: 'Saving is not available.' }, 503) }
+  if (!isBlobConfigured() || process.env.CUSTOMER_CACHE === 'off') return { problem: answer({ error: 'Saving is not available.' }, 503) }
   return { part, id: session.user.id }
 }
 

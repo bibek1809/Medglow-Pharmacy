@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { isGoogleLoginOn, isGoogleReady, safeNextPath } from '@/lib/account'
+import { isGoogleLoginOn, isGoogleReady, signInTarget } from '@/lib/account'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,7 @@ function back(request: NextRequest, next: string, reason: 'failed' | 'unavailabl
 
 /** Sends the customer to Google. The secret part of the login stays in a cookie that scripts cannot read. */
 export async function GET(request: NextRequest) {
-  const next = safeNextPath(request.nextUrl.searchParams.get('next'))
+  const next = signInTarget(request.nextUrl.searchParams.get('next'))
   if (!(await isGoogleLoginOn())) return back(request, next, 'unavailable')
   if ((await isGoogleReady()) === false) {
     console.error('Google sign-in is switched off in Supabase: Authentication -> Providers -> Google')

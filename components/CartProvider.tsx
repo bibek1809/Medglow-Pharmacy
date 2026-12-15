@@ -71,6 +71,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
 
   useEffect(() => {
     setLines(readSaved()); setLoaded(true)
+    if (window.location.pathname.startsWith('/admin')) return // the admin login shows its own messages
     // After signing in from the checkout, the customer returns to the open cart.
     const url = new URL(window.location.href)
     const checkout = url.searchParams.has('checkout')
@@ -135,7 +136,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     await fetch('/api/account', { method: 'DELETE' }).catch(() => {})
     syncing.current = false
     for (const key of [STORAGE_KEY, OWNER_KEY, UNSAVED_KEY, 'medglow-checkout-details']) store.set(key, null)
-    try { for (const key of ['medglow-chat', 'medglow-chat-owner', 'medglow-hello']) sessionStorage.removeItem(key) } catch { /* storage is off */ }
+    try { for (const key of ['medglow-chat', 'medglow-chat-saved', 'medglow-chat-owner', 'medglow-hello']) sessionStorage.removeItem(key) } catch { /* storage is off */ }
     window.location.assign('/')
   }, [])
   const openCart = useCallback(() => setOpen(true), [])

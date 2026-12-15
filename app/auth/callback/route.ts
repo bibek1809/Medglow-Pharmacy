@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { safeNextPath } from '@/lib/account'
+import { signInTarget } from '@/lib/account'
 import { isAdminUser } from '@/lib/admin-auth'
 import { createClient } from '@/lib/supabase/server'
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
  * People on the admin list go to the admin portal, customers return to the page they came from.
  */
 export async function GET(request: NextRequest) {
-  const url = new URL(safeNextPath(request.nextUrl.searchParams.get('next')), request.nextUrl.origin)
+  const url = new URL(signInTarget(request.nextUrl.searchParams.get('next')), request.nextUrl.origin)
   const code = request.nextUrl.searchParams.get('code')
   let signedIn = false
   if (code) {
@@ -25,5 +25,6 @@ export async function GET(request: NextRequest) {
     }
   }
   if (!signedIn) url.searchParams.set('login', 'failed')
+  else if (url.pathname === '/admin') url.searchParams.set('login', 'not-admin')
   return NextResponse.redirect(url)
 }
