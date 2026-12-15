@@ -2,7 +2,7 @@ import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 
 const ADMIN_EMAIL = process.env.SUPABASE_ADMIN_EMAIL ?? 'pharmacymedglow@gmail.com'
-const categories = new Set(['skincare', 'baby-care', 'wellness', 'personal-care'])
+const departments = new Set(['skincare', 'baby-care'])
 
 async function isAdmin() {
   const { data, error } = await (await createClient()).auth.getUser()
@@ -10,49 +10,101 @@ async function isAdmin() {
   return !error && !!user && (user.email === ADMIN_EMAIL || user.app_metadata?.is_admin === true)
 }
 
+function text(value: unknown, maxLength: number) {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+}
+
+function isAllowedImage(image: string) {
+  if (!image) return true
+  if (image.startsWith('/')) return !image.startsWith('//') && !image.includes('..')
+  try {
+    const url = new URL(image)
+    const configuredHosts = (process.env.BLOB_HOSTS || '').split(',').map((host) => host.trim()).filter(Boolean)
+    return url.protocol === 'https:' && (url.hostname === 'cdn.corenexis.com' || url.hostname.endsWith('.public.blob.vercel-storage.com') || configuredHosts.includes(url.hostname))
+  } catch {
+    return false
+  }
+}
+
 function validateProduct(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const input = value as Record<string, unknown>
-  const name = typeof input.name === 'string' ? input.name.trim() : ''
-  const brand = typeof input.brand === 'string' ? input.brand.trim() : ''
-  const slug = typeof input.slug === 'string' ? input.slug.trim().toLowerCase() : ''
-  const description = typeof input.description === 'string' ? input.description.trim() : ''
-  const image = typeof input.image === 'string' ? input.image.trim() : ''
-  const category = input.category
+  const name = text(input.name, 200)
+  const brand = text(input.brand, 120)
+  const slug = text(input.slug, 180).toLowerCase()
+  const department = String(input.department || '').trim()
+  const category = text(input.category, 180)
+  const description = text(input.description, 4000)
+  const keyIngredients = text(input.keyIngredients, 2000)
+  const size = text(input.size, 120)
+  const howToUse = text(input.howToUse, 2000)
+  const image = text(input.image, 1000)
+  const currency = text(input.currency || 'NPR', 3).toUpperCase()
+  const externalId = text(input.externalId, 120) || null
+  const posCodes = text(input.posCodes, 1000)
   const price = input.price === '' || input.price === null || input.price === undefined ? null : Number(input.price)
-  const compareAtPrice = input.compareAtPrice === '' || input.compareAtPrice === null || input.compareAtPrice === undefined ? null : Number(input.compareAtPrice)
   const tags = Array.isArray(input.tags) ? input.tags.filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 20) : []
-  if (!name || name.length > 200 || !brand || brand.length > 120 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 180 || !categories.has(String(category)) || description.length > 4000 || image.length > 1000 || (price !== null && (!Number.isFinite(price) || price < 0)) || (compareAtPrice !== null && (!Number.isFinite(compareAtPrice) || compareAtPrice < 0))) return null
-  if (image && image.startsWith('/') && (image.startsWith('//') || image.includes('..'))) return null
-  if (image && !image.startsWith('/')) {
-    try {
-      const parsed = new URL(image)
-      const configuredHosts = (process.env.BLOB_HOSTS || '').split(',').map((host) => host.trim()).filter(Boolean)
-      const trustedImageHost = parsed.hostname === 'cdn.corenexis.com' || parsed.hostname.endsWith('.public.blob.vercel-storage.com') || configuredHosts.includes(parsed.hostname)
-      if (parsed.protocol !== 'https:' || !trustedImageHost) return null
-    } catch {
-      return null
-    }
+
+  if (!name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !departments.has(department) || category.length > 180 || !/^[A-Z]{3}$/.test(currency) || !isAllowedImage(image) || (price !== null && (!Number.isFinite(price) || price < 0))) return null
+
+  return {
+    external_id: externalId,
+    slug,
+    name,
+    brand,
+    category: department,
+    subcategory: category,
+    key_ingredients: keyIngredients,
+    size,
+    description,
+    how_to_use: howToUse,
+    image,
+    price,
+    currency,
+    in_stock: input.inStock !== false,
+    pos_codes: posCodes,
+    featured: input.featured === true,
+    tags,
   }
-  return { slug, name, brand, category, description, image, price, compare_at_price: compareAtPrice, in_stock: input.inStock !== false, featured: input.featured === true, tags }
+}
+
+function serializeProduct(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    externalId: row.external_id || '',
+    slug: row.slug,
+    name: row.name,
+    brand: row.brand,
+    department: row.category,
+    category: row.subcategory,
+    keyIngredients: row.key_ingredients,
+    size: row.size,
+    description: row.description,
+    howToUse: row.how_to_use,
+    image: row.image,
+    price: row.price === null ? null : Number(row.price),
+    currency: row.currency,
+    inStock: row.in_stock,
+    posCodes: row.pos_codes,
+    featured: row.featured,
+  }
 }
 
 export async function GET() {
   if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const { data, error } = await createAdminClient().from('catalog_products').select('*').order('name')
   if (error) return Response.json({ error: 'Unable to load catalogue' }, { status: 503 })
-  return Response.json({ products: data })
+  return Response.json({ products: (data || []).map((row) => serializeProduct(row as Record<string, unknown>)) })
 }
 
 export async function POST(request: Request) {
   if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
-  const body = await request.json().catch(() => null)
-  const product = validateProduct(body)
-  if (!product) return Response.json({ error: 'Check the product name, brand, slug, category, price and image URL.' }, { status: 400 })
+  const product = validateProduct(await request.json().catch(() => null))
+  if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { data, error } = await createAdminClient().from('catalog_products').insert(product).select('*').single()
-  if (error) return Response.json({ error: error.code === '23505' ? 'That product slug is already in use.' : 'Unable to save product.' }, { status: error.code === '23505' ? 409 : 503 })
-  return Response.json({ product: data }, { status: 201 })
+  if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to save product.' }, { status: error.code === '23505' ? 409 : 503 })
+  return Response.json({ product: serializeProduct(data as Record<string, unknown>) }, { status: 201 })
 }
 
 export async function PATCH(request: Request) {
@@ -61,9 +113,9 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null)
   if (!body || typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid product id.' }, { status: 400 })
   const product = validateProduct(body)
-  if (!product) return Response.json({ error: 'Check the product name, brand, slug, category, price and image URL.' }, { status: 400 })
+  if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id)
-  if (error) return Response.json({ error: error.code === '23505' ? 'That product slug is already in use.' : 'Unable to update product.' }, { status: error.code === '23505' ? 409 : 503 })
+  if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to update product.' }, { status: error.code === '23505' ? 409 : 503 })
   return Response.json({ success: true })
 }
 

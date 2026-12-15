@@ -1,20 +1,30 @@
-export type ProductCategory = 'skincare' | 'baby-care' | 'wellness' | 'personal-care'
+export type ProductDepartment = 'skincare' | 'baby-care'
 
 export type Product = {
   id: string
+  externalId?: string
   slug: string
   name: string
   brand: string
-  category: ProductCategory
+  department: ProductDepartment
+  category: string
+  keyIngredients: string
+  size: string
   description: string
+  howToUse: string
   image: string
   price: number | null
-  compareAtPrice?: number | null
+  currency: string
   inStock: boolean
+  posCodes: string
   featured?: boolean
-  tags?: string[]
 }
 
-export function formatNPR(price: number | null) {
-  return price === null ? 'Ask for price' : new Intl.NumberFormat('en-NP', { style: 'currency', currency: 'NPR', maximumFractionDigits: 0 }).format(price)
+export function formatNPR(price: number | null, currency = 'NPR') {
+  if (price === null) return 'Ask for price'
+  try {
+    return new Intl.NumberFormat('en-NP', { style: 'currency', currency, maximumFractionDigits: 0 }).format(price)
+  } catch {
+    return `${currency} ${new Intl.NumberFormat('en-NP', { maximumFractionDigits: 0 }).format(price)}`
+  }
 }
