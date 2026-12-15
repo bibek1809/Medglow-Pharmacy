@@ -47,7 +47,7 @@
         "inStock":  true,
         "description":  "Baby Shampoo-100 ml Johnsons is a mild baby wash / shampoo made for gentle daily cleansing of delicate skin and hair.",
         "howToUse":  "Lather a small amount on wet skin or hair, massage gently and rinse well. Avoid contact with eyes.",
-        "image":  "/products_uploaded/baby-shampoo-100-ml-johnsons.jpg",
+        "image":  "/products/baby-shampoo-100-ml-johnsons--obf.jpg",
         "posCodes":  "17770",
         "imageSource":  "https://world.openbeautyfacts.org/product/0720212570626"
     },
@@ -82,7 +82,7 @@
         "inStock":  true,
         "description":  "Baby Shampoo-200 ML Johnsons is a mild baby wash / shampoo made for gentle daily cleansing of delicate skin and hair.",
         "howToUse":  "Lather a small amount on wet skin or hair, massage gently and rinse well. Avoid contact with eyes.",
-        "image":  "/products_uploaded/baby-shampoo-200-ml-johnsons.jpg",
+        "image":  "/products/baby-shampoo-200-ml-johnsons--obf.jpg",
         "posCodes":  "18150",
         "imageSource":  "https://world.openbeautyfacts.org/product/0720212570626"
     },
@@ -117,7 +117,7 @@
         "inStock":  true,
         "description":  "Johnson\u0027s Baby Shampoo-100 ml is a mild baby wash / shampoo made for gentle daily cleansing of delicate skin and hair.",
         "howToUse":  "Lather a small amount on wet skin or hair, massage gently and rinse well. Avoid contact with eyes.",
-        "image":  "/products_uploaded/johnsons-baby-shampoo-100-ml.jpg",
+        "image":  "/products/johnsons-baby-shampoo-100-ml--obf.jpg",
         "posCodes":  "13141",
         "imageSource":  "https://world.openbeautyfacts.org/product/0720212570626"
     },
@@ -135,7 +135,7 @@
         "inStock":  true,
         "description":  "Johnson\u0027s Baby Shampoo-200 ml is a mild baby wash / shampoo made for gentle daily cleansing of delicate skin and hair.",
         "howToUse":  "Lather a small amount on wet skin or hair, massage gently and rinse well. Avoid contact with eyes.",
-        "image":  "/products_uploaded/johnsons-baby-shampoo-200-ml.jpg",
+        "image":  "/products/johnsons-baby-shampoo-200-ml--obf.jpg",
         "posCodes":  "12718",
         "imageSource":  "https://world.openbeautyfacts.org/product/0720212570626"
     },
@@ -374,7 +374,7 @@
         "inStock":  true,
         "description":  "Johnson\u0027s Baby Oil 100 ml is a baby oil for gentle massage that helps keep baby\u0027s skin soft and nourished.",
         "howToUse":  "Warm a little oil in your palms and massage gently, ideally before bath time.",
-        "image":  "/products_uploaded/johnsons-baby-oil-100-ml.jpg",
+        "image":  "/products/johnsons-baby-oil-100-ml--obf.jpg",
         "posCodes":  "11022",
         "imageSource":  "https://world.openbeautyfacts.org/product/3574669909105"
     },
@@ -409,7 +409,7 @@
         "inStock":  true,
         "description":  "Johnson\u0027s Baby Oil 50 ml is a baby oil for gentle massage that helps keep baby\u0027s skin soft and nourished.",
         "howToUse":  "Warm a little oil in your palms and massage gently, ideally before bath time.",
-        "image":  "/products_uploaded/johnsons-baby-oil-50-ml.jpg",
+        "image":  "/products/johnsons-baby-oil-50-ml--obf.jpg",
         "posCodes":  "11021",
         "imageSource":  "https://world.openbeautyfacts.org/product/3574669909105"
     },
@@ -665,7 +665,7 @@
         "inStock":  true,
         "description":  "Johnson\u0027s Baby Powder 100 g is a soft baby powder that helps keep skin dry and fresh.",
         "howToUse":  "Shake into your hand first, then pat gently on the skin. Keep away from baby\u0027s face.",
-        "image":  "/products_uploaded/johnsons-baby-powder-100-g.jpg",
+        "image":  "/products/johnsons-baby-powder-100-g--obf.jpg",
         "posCodes":  "11019",
         "imageSource":  "https://world.openbeautyfacts.org/product/3574660026757"
     },
@@ -683,7 +683,7 @@
         "inStock":  true,
         "description":  "Kodomo Baby Powder-50 gm. is a soft baby powder that helps keep skin dry and fresh.",
         "howToUse":  "Shake into your hand first, then pat gently on the skin. Keep away from baby\u0027s face.",
-        "image":  "/products_uploaded/kodomo-baby-powder-50-gm.jpg",
+        "image":  "/products/kodomo-baby-powder-50-gm--obf.jpg",
         "posCodes":  "15398",
         "imageSource":  "https://world.openbeautyfacts.org/product/8850002006553"
     },
@@ -2095,7 +2095,7 @@
         "inStock":  true,
         "description":  "Vaseline Cocoa Body Oil-200 ML is a body moisturiser that keeps skin soft and hydrated, formulated with Petroleum Jelly. Petroleum Jelly forms a protective layer that seals in moisture.",
         "howToUse":  "Apply all over the body after bathing.",
-        "image":  "/products_uploaded/vaseline-cocoa-body-oil-200ml.jpg",
+        "image":  "/products/vaseline-cocoa-body-oil-200ml--obf.jpg",
         "posCodes":  "18084",
         "imageSource":  "https://world.openbeautyfacts.org/product/8712561485579"
     },
@@ -2249,7 +2249,7 @@
         "inStock":  true,
         "description":  "Dove Nourishing Body Wash is a body cleanser for daily bathing.",
         "howToUse":  "Lather on wet skin, massage gently and rinse off.",
-        "image":  "/products_uploaded/dove-nourishing-body-wash.jpg",
+        "image":  "/products/dove-nourishing-body-wash--obf.jpg",
         "posCodes":  "18683",
         "imageSource":  "https://world.openbeautyfacts.org/product/8717163710234"
     },
@@ -3100,7 +3100,7 @@
         "inStock":  true,
         "description":  "Cerave Foaming Cleanser-473 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cerave-foaming-cleanser-473ml.jpg",
+        "image":  "/products/cerave-foaming-cleanser-473ml--obf.jpg",
         "posCodes":  "17672",
         "imageSource":  "https://world.openbeautyfacts.org/product/0787734793087"
     },
@@ -3118,7 +3118,7 @@
         "inStock":  true,
         "description":  "Cerave Foaming Cleanser-87 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cerave-foaming-cleanser-87ml.jpg",
+        "image":  "/products/cerave-foaming-cleanser-87ml--obf.jpg",
         "posCodes":  "17670;18447",
         "imageSource":  "https://world.openbeautyfacts.org/product/0787734793087"
     },
@@ -3136,7 +3136,7 @@
         "inStock":  true,
         "description":  "Cerave Hydrating Cleanser-473 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cerave-hydrating-cleanser-473ml.jpg",
+        "image":  "/products/cerave-hydrating-cleanser-473ml--obf.jpg",
         "posCodes":  "17673",
         "imageSource":  "https://world.openbeautyfacts.org/product/3606000537675"
     },
@@ -3154,7 +3154,7 @@
         "inStock":  true,
         "description":  "Cerave Hydrating Cleanser-87 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cerave-hydrating-cleanser-87ml.jpg",
+        "image":  "/products/cerave-hydrating-cleanser-87ml--obf.jpg",
         "posCodes":  "18775;17671",
         "imageSource":  "https://world.openbeautyfacts.org/product/3606000537675"
     },
@@ -3189,7 +3189,7 @@
         "inStock":  true,
         "description":  "Cetaphil Gentle Cleanser-118 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cetaphil-gentle-cleanser-118ml.jpg",
+        "image":  "/products/cetaphil-gentle-cleanser-118ml--obf.jpg",
         "posCodes":  "18570;18350",
         "imageSource":  "https://world.openbeautyfacts.org/product/0302993921288"
     },
@@ -3207,7 +3207,7 @@
         "inStock":  true,
         "description":  "Cetaphil Oily Skin Cleanser-118 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cetaphil-oily-skin-cleanser-118ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
+        "image":  "/products/cetaphil-oily-skin-cleanser-118ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
         "posCodes":  "18569"
     },
     {
@@ -3224,7 +3224,7 @@
         "inStock":  true,
         "description":  "Cetaphil Oily Skin Cleanser-250 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cetaphil-oily-skin-cleanser-250ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
+        "image":  "/products/cetaphil-oily-skin-cleanser-250ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
         "posCodes":  "18534"
     },
     {
@@ -3241,7 +3241,7 @@
         "inStock":  true,
         "description":  "Cetaphil Os Cleanser-118 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/cetaphil-os-cleanser-118ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
+        "image":  "/products/cetaphil-os-cleanser-118ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/3499320014519",
         "posCodes":  "18254"
     },
     {
@@ -4635,7 +4635,7 @@
         "inStock":  true,
         "description":  "Simple Green Micellar 200ml is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-green-micellar-200ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
+        "image":  "/products/simple-green-micellar-200ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
         "posCodes":  "18661"
     },
     {
@@ -4652,7 +4652,7 @@
         "inStock":  true,
         "description":  "Simple Green Micellar Water is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-green-micellar-water.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
+        "image":  "/products/simple-green-micellar-water--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
         "posCodes":  "18230"
     },
     {
@@ -4669,7 +4669,7 @@
         "inStock":  true,
         "description":  "Simple Green Micellar Water-400ml is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-green-micellar-water-400ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
+        "image":  "/products/simple-green-micellar-water-400ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
         "posCodes":  "18662"
     },
     {
@@ -4686,7 +4686,7 @@
         "inStock":  true,
         "description":  "Simple Micellar Gel Face Wash-150 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-micellar-gel-face-wash-150ml.jpg",
+        "image":  "/products/simple-micellar-gel-face-wash-150ml--obf.jpg",
         "posCodes":  "18379",
         "imageSource":  "https://world.openbeautyfacts.org/product/8710908710773"
     },
@@ -4704,7 +4704,7 @@
         "inStock":  true,
         "description":  "Simple Micellar Water-200 ML is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-micellar-water-200ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
+        "image":  "/products/simple-micellar-water-200ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8710908371509",
         "posCodes":  "18397"
     },
     {
@@ -4755,7 +4755,7 @@
         "inStock":  true,
         "description":  "Simple Refreshing Face Wash is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-refreshing-face-wash.jpg",
+        "image":  "/products/simple-refreshing-face-wash--obf.jpg",
         "posCodes":  "17657",
         "imageSource":  "https://world.openbeautyfacts.org/product/50052806"
     },
@@ -4773,7 +4773,7 @@
         "inStock":  true,
         "description":  "Simple Refreshing Facial Wash is a facial cleanser that removes dirt, oil and impurities.",
         "howToUse":  "Massage onto damp face morning and night, then rinse with water.",
-        "image":  "/products_uploaded/simple-refreshing-facial-wash.jpg",
+        "image":  "/products/simple-refreshing-facial-wash--obf.jpg",
         "posCodes":  "18664",
         "imageSource":  "https://world.openbeautyfacts.org/product/50052806"
     },
@@ -5386,7 +5386,7 @@
         "inStock":  true,
         "description":  "Nivea Lip Care is a lip care product that moisturises and protects dry, chapped lips.",
         "howToUse":  "Apply on lips as often as needed, especially before going out and at bedtime.",
-        "image":  "/products_uploaded/nivea-lip-care.jpg",
+        "image":  "/products/nivea-lip-care--obf.jpg",
         "posCodes":  "15200",
         "imageSource":  "https://world.openbeautyfacts.org/product/4005900567932"
     },
@@ -6169,7 +6169,7 @@
         "inStock":  true,
         "description":  "Cerave Moisturizer Cream-56 ML is a moisturiser that hydrates and protects the skin barrier.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/cerave-moisturizer-cream-56ml.jpg",
+        "image":  "/products/cerave-moisturizer-cream-56ml--obf.jpg",
         "posCodes":  "17887",
         "imageSource":  "https://world.openbeautyfacts.org/product/0065519924568"
     },
@@ -6255,7 +6255,7 @@
         "inStock":  true,
         "description":  "Cetaphil-125ml Lotion is a moisturiser that hydrates and protects the skin barrier.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/cetaphil-lotion-125ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
+        "image":  "/products/cetaphil-lotion-125ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
         "posCodes":  "16792"
     },
     {
@@ -6289,7 +6289,7 @@
         "inStock":  true,
         "description":  "Cetaphil Moisturizer Lotion-118 ML is a moisturiser that hydrates and protects the skin barrier.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/cetaphil-moisturizer-lotion-118ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
+        "image":  "/products/cetaphil-moisturizer-lotion-118ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
         "posCodes":  "18695;18330"
     },
     {
@@ -6306,7 +6306,7 @@
         "inStock":  true,
         "description":  "Cetaphil Moisturizer Lotion-236ml is a moisturiser that hydrates and protects the skin barrier.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/cetaphil-moisturizer-lotion-236ml.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
+        "image":  "/products/cetaphil-moisturizer-lotion-236ml--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8906005273000",
         "posCodes":  "18696"
     },
     {
@@ -8108,7 +8108,7 @@
         "inStock":  true,
         "description":  "Simple Light Moisturizer is a moisturiser that hydrates and protects the skin barrier.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/simple-light-moisturizer.jpg",
+        "image":  "/products/simple-light-moisturizer--obf.jpg",
         "posCodes":  "18154;18448",
         "imageSource":  "https://world.openbeautyfacts.org/product/50052790"
     },
@@ -8194,7 +8194,7 @@
         "inStock":  true,
         "description":  "Vaseline Petrolium Jelly 120ml is a moisturiser that hydrates and protects the skin barrier, formulated with Petroleum Jelly. Petroleum Jelly forms a protective layer that seals in moisture.",
         "howToUse":  "Apply on clean skin twice daily or as needed.",
-        "image":  "/products_uploaded/vaseline-petrolium-jelly-120ml.jpg",
+        "image":  "/products/vaseline-petrolium-jelly-120ml--obf.jpg",
         "posCodes":  "17510",
         "imageSource":  "https://world.openbeautyfacts.org/product/5000262128479"
     },
@@ -8552,7 +8552,7 @@
         "inStock":  true,
         "description":  "Anua Azelaic Acid Serum is a concentrated face serum, formulated with Azelaic Acid. Azelaic Acid helps with acne marks, redness and uneven tone.",
         "howToUse":  "Apply 2-3 drops on clean skin before moisturiser. Patch test before first use.",
-        "image":  "/products_uploaded/anua-azelaic-acid-serum.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809640739019",
+        "image":  "/products/anua-azelaic-acid-serum--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809640739019",
         "posCodes":  "17661"
     },
     {
@@ -8569,7 +8569,7 @@
         "inStock":  true,
         "description":  "Anua Azelaic Serum is a concentrated face serum, formulated with Azelaic Acid. Azelaic Acid helps with acne marks, redness and uneven tone.",
         "howToUse":  "Apply 2-3 drops on clean skin before moisturiser. Patch test before first use.",
-        "image":  "/products_uploaded/anua-azelaic-serum.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809640739019",
+        "image":  "/products/anua-azelaic-serum--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809640739019",
         "posCodes":  "18446"
     },
     {
@@ -8790,7 +8790,7 @@
         "inStock":  true,
         "description":  "Cosrx 6 Peptide Skin Booster is a concentrated face serum, formulated with Peptides. Peptides support firmness and elasticity.",
         "howToUse":  "Apply 2-3 drops on clean skin before moisturiser. Patch test before first use.",
-        "image":  "/products_uploaded/cosrx-6-peptide-skin-booster.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809598455658",
+        "image":  "/products/cosrx-6-peptide-skin-booster--obf.jpg","imageSource":"https://world.openbeautyfacts.org/product/8809598455658",
         "posCodes":  "18492"
     },
     {
@@ -14128,7 +14128,7 @@
         "inStock":  true,
         "description":  "Plum Rice Toner is a toner / face mist that refreshes and preps the skin, formulated with Rice Extract. Rice Extract brightens and softens the skin.",
         "howToUse":  "Apply on clean skin with a cotton pad or hands after cleansing.",
-        "image":  "/products_uploaded/plum-rice-toner.jpg",
+        "image":  "/products/plum-rice-toner--obf.jpg",
         "posCodes":  "18556;17700",
         "imageSource":  "https://world.openbeautyfacts.org/product/8906118414215"
     },

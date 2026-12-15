@@ -5,7 +5,8 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 // Shows product photos from the private Blob store. Only image files in the product folders are served.
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  const pathname = (await params).path.join('/')
+  let pathname = (await params).path.join('/')
+  try { pathname = decodeURIComponent(pathname) } catch { return new Response('Not found', { status: 404 }) }
   if (!isPhotoPath(pathname)) return new Response('Not found', { status: 404 })
   try {
     const result = await get(pathname, { access: 'private' })

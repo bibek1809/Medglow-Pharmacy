@@ -1,6 +1,7 @@
 import { list, put } from '@vercel/blob'
+import { isRetiredPhoto } from '@/lib/blob-photos'
 import { getAdminUser } from '@/lib/admin-auth'
-import { isBlobConfigured, isBundledPhoto, isPhotoPath, OPEN_PHOTO_SUFFIX, parsePhotoName, photoUrl } from '@/lib/product-photos'
+import { isBlobConfigured, isBundledPhoto, isPhotoPath, OPEN_PHOTO_SUFFIX, parsePhotoName, photoKey, photoUrl } from '@/lib/product-photos'
 import { products } from '@/lib/products'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -20,16 +21,21 @@ export async function POST(request: Request) {
   if (!isBlobConfigured()) return Response.json({ error: 'The Blob store is not connected to this project in Vercel.' }, { status: 503 })
 
   const db = createAdminClient()
-  const { data: rows, error } = await db.from('catalog_products').select('id,slug,image')
+  const { data: rows, error } = await db.from('catalog_products').select('id,slug,name,image')
   if (error) return Response.json({ error: 'Could not read the catalogue.' }, { status: 503 })
   if (!rows?.length) return Response.json({ error: 'The catalogue is empty. Press "Add the MedGlow product list" first.' }, { status: 409 })
 
   const photos = new Map<string, Photo>()
   const unmatched: string[] = []
   const slugs = new Set(rows.map((row) => String(row.slug)))
+  // A file may be named like the product instead of its web address.
+  const slugByKey = new Map<string, string>()
+  for (const row of rows) slugByKey.set(photoKey(String(row.name)), String(row.slug))
+  for (const row of rows) slugByKey.set(photoKey(String(row.slug)), String(row.slug))
   const credited = new Set(products.filter((product) => product.imageSource).map((product) => product.slug))
   const remember = (pathname: string, etag: string) => {
-    const { slug, open } = parsePhotoName(pathname)
+    const { slug: fileName, open } = parsePhotoName(pathname)
+    const slug = slugByKey.get(photoKey(fileName)) || fileName
     if (open && !credited.has(slug)) return // an open photo that is no longer used on the website
     if (!isPhotoPath(pathname) || !slugs.has(slug)) { unmatched.push(pathname); return }
     const known = photos.get(slug)
@@ -41,7 +47,7 @@ export async function POST(request: Request) {
     let cursor: string | undefined
     do {
       const page = await list({ prefix: 'products/', cursor, limit: 1000 })
-      for (const blob of page.blobs) if (!blob.pathname.endsWith('/')) remember(blob.pathname, blob.etag)
+      for (const blob of page.blobs) if (!blob.pathname.endsWith('/') && !isRetiredPhoto(blob.pathname, blob.size)) remember(blob.pathname, blob.etag)
       cursor = page.hasMore ? page.cursor : undefined
     } while (cursor)
   } catch (listError) {

@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import sourceProducts from '@/data/products.json'
-import { isBundledPhoto, needsPhotoCredit } from '@/lib/product-photos'
+import { isBundledPhoto, needsPhotoCredit, photoKey } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 
 export type { Product, ProductDepartment } from '@/lib/product-types'
@@ -106,8 +106,25 @@ function fromDatabase(item: Record<string, unknown>): Product {
   }
 }
 
+/** Uses the photo from the Blob store when there is one, unless another photo was chosen for the product in Admin. */
+async function withBlobPhotos(list: Product[]) {
+  const { getBlobPhotos } = await import('@/lib/blob-photos')
+  const photos = (await getBlobPhotos())?.products
+  if (!photos) return list
+  return list.map((product) => {
+    const linked = product.image.startsWith('/product-photo/products/')
+    if (product.image && !linked && !isBundledPhoto(product.image)) return product
+    const file = fileProductsByKey.get(product.slug) || (product.externalId ? fileProductsByKey.get(product.externalId) : undefined)
+    const photo = photos[photoKey(product.slug)] || photos[photoKey(product.name)]
+    if (photo && (!photo.open || file?.imageSource)) return { ...product, image: photo.url, imageSource: photo.open ? file?.imageSource : undefined }
+    return linked ? { ...product, image: file?.image || '', imageSource: file?.imageSource } : product
+  })
+}
+
 /** The live product list. One page asks for it several times, so it is read once per visit. */
-export const getProducts = cache(async (): Promise<Product[]> => {
+export const getProducts = cache(async (): Promise<Product[]> => withBlobPhotos(await readProducts()))
+
+async function readProducts(): Promise<Product[]> {
   try {
     const { createAdminClient } = await import('@/lib/supabase/server')
     const db = createAdminClient()
@@ -128,7 +145,7 @@ export const getProducts = cache(async (): Promise<Product[]> => {
   } catch {
     return products
   }
-})
+}
 
 export async function getProductBySlug(slug: string) {
   return (await getProducts()).find((product) => product.slug === slug)

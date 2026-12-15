@@ -34,9 +34,13 @@ Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API
 ## 4. Product photos
 1. Log in at `/admin` -> Products.
 2. If the list is empty, press **Add the MedGlow product list**.
-3. Open **Change many products at once** -> **Find photos in storage**. It copies the 36 photos from `public/products_uploaded` to the private Blob store and links them.
+3. Open **Change many products at once** -> **Find photos in storage**. It copies the 36 photos from `public/products` to the private Blob store and links them.
 4. To add many photos: name each one as listed in `photos-still-needed.csv` (for example `aiwibi-shampoo-300-ml.jpg`). Press **Upload many photos** and choose them. Or upload them in Vercel Blob into a folder named exactly `products`, then press **Find photos in storage**. JPG, PNG and WebP work.
 5. To add one photo: press Edit on a product -> Choose photo -> Save product.
+
+Photos in Blob are used by themselves: a file in `products/` named like the product (`Aiwibi Shampoo-300 ML.jpg` or `aiwibi-shampoo-300-ml.jpg`) shows on that product within 3 hours, or at once after **Find photos in storage**. A photo chosen in Admin for a product always wins. The 36 first photos (hands, shelves) are still in the store but are skipped (`data/retired-photos.json`); you can delete them in Vercel.
+
+**Brand logos** work the same way: put them in a Blob folder named `logos`, one file per brand (`cerave.png`, `dot-key.png`), or add them in Admin -> Brands. Real logos for 7 brands come with the website (`public/logos/official`, from Wikimedia Commons). Brands without a logo show their name.
 
 **Reload MedGlow list** replaces your own changes and photo links, so use it only to start again. The store is private, so the site serves photos itself at `/product-photo/...`.
 
@@ -117,7 +121,7 @@ Earlier changes:
 - **Chatbot:** finds the exact product (also with spelling mistakes), shows its link, replies in English or Nepali, and gives fixed answers for emergencies and for babies with fever. Skin care advice is in `lib/skin-guide.ts`: ask the pharmacist to review it. Retinoids and hydroquinone are not suggested when pregnancy or breastfeeding is mentioned.
 - **Domain:** `siteConfig.url`, canonical URLs, structured data and the sitemap now use `https://medglowpharmacy.com.np`.
 - **Products:**
-  - 36 clean white-background product photos are in `public/products_uploaded/` and linked in `data/products.json`.
+  - 36 clean white-background product photos are in `public/products/` and linked in `data/products.json`.
   - Products already in the database without a photo fall back to these.
   - Product pages show the CC BY-SA photo credit.
 - **Orders:**

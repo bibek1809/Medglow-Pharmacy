@@ -9,11 +9,12 @@ import ShelfWalk from '@/components/ShelfWalk'
 import SiteShell, { JsonLd } from '@/components/SiteShell'
 import { getCamps } from '@/lib/camp-bookings'
 import { campWhen } from '@/lib/camps'
-import { getBrandCollections, slugify } from '@/lib/collections'
+import { getBrandCollections } from '@/lib/collections'
 import { canOrder, toCard, type Product } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
 import { pageMetadata, pharmacySchema, websiteSchema } from '@/lib/seo'
 import { getShelfBays } from '@/lib/shelf'
+import { photoKey } from '@/lib/product-photos'
 import { getBrandLogos } from '@/lib/site-content'
 import { siteConfig } from '@/lib/site-config'
 
@@ -75,7 +76,13 @@ export default async function HomePage() {
   const inStock = products.filter(canOrder)
   const skin = pickFor(inStock.filter((product) => product.department !== 'baby-care'), 8)
   const brands = getBrandCollections(products)
-  const brandPaths = new Map(brands.map((brand) => [brand.slug.replace(/-/g, ''), brand.path]))
+  // Brands with a logo come first, then the biggest other brands by name.
+  const brandOf = new Map(brands.map((brand) => [photoKey(brand.name), brand]))
+  const withLogo = new Set(logos.map((logo) => photoKey(logo.name)))
+  const brandTiles = [
+    ...logos.map((logo) => ({ name: brandOf.get(photoKey(logo.name))?.name || logo.name, path: brandOf.get(photoKey(logo.name))?.path || `/shop?q=${encodeURIComponent(logo.name)}`, logo: logo.logo_url })),
+    ...brands.filter((brand) => !withLogo.has(photoKey(brand.name))).map((brand) => ({ name: brand.name, path: brand.path, logo: '' })),
+  ].slice(0, Math.max(18, Math.min(logos.length, 36)))
   const photoOf = (find: RegExp) => [...inStock, ...products].find((product) => product.image && find.test(product.name))?.image
   const bays = getShelfBays(products)
   const packs = new Map(bays.flatMap((bay) => bay.rows.flat()).map((pack) => [pack.product.slug, pack]))
@@ -153,9 +160,16 @@ export default async function HomePage() {
       <section className="py-14 sm:py-20" aria-labelledby="brands-title">
         <div className="wrap">
           <div className="flex flex-wrap items-end justify-between gap-4"><h2 id="brands-title" className="heading"><Rise scroll text="Shop by brand" /></h2><Link href="/brands" className="text-link">See all brands</Link></div>
-          {logos.length > 0
-            ? <ul className="mt-7 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">{logos.slice(0, 12).map((brand) => <li key={brand.id}><Link href={brandPaths.get(slugify(brand.name).replace(/-/g, '')) || `/shop?q=${encodeURIComponent(brand.name)}`} className="flex aspect-[4/3] items-center justify-center rounded-2xl border border-border bg-white p-4 transition-colors hover:border-primary"><img src={brand.logo_url} alt={`${brand.name} products`} loading="lazy" className="max-h-full max-w-full object-contain" /></Link></li>)}</ul>
-            : <ul className="mt-9 flex flex-wrap gap-x-7 gap-y-3 sm:gap-x-10 sm:gap-y-5">{brands.slice(0, 18).map((brand) => <li key={brand.slug}><Link href={brand.path} className="font-display text-lg font-semibold tracking-[-0.02em] underline-offset-8 hover:text-primary hover:underline sm:text-2xl">{brand.name}<sup className="ml-1 font-sans text-xs font-normal tracking-normal text-muted-foreground">{brand.products.length}</sup></Link></li>)}</ul>}
+          <ul className="mt-7 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {brandTiles.map((brand) => (
+              <li key={brand.name}>
+                <Link href={brand.path} className="flex aspect-[4/3] items-center justify-center rounded-2xl border border-border bg-white p-4 text-center transition-colors hover:border-primary">
+                  {brand.logo ? <img src={brand.logo} alt={`${brand.name} products`} loading="lazy" className="max-h-full max-w-full object-contain" /> : <span className="font-display font-semibold leading-tight tracking-[-0.02em] sm:text-xl">{brand.name}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-xs text-muted-foreground">Brand names and logos belong to their owners. Cetaphil and Dove logo files: Wikimedia Commons, CC BY-SA.</p>
         </div>
       </section>
 
