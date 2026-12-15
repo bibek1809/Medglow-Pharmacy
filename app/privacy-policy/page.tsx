@@ -4,7 +4,7 @@ import Link from 'next/link'
 export const metadata: Metadata = {
   title: 'Privacy Policy | MedGlow Pharmacy',
   description: 'Learn how MedGlow Pharmacy handles personal information when you contact us or use our website.',
-  alternates: { canonical: 'https://medglowpharmacy.com.np/privacy-policy' },
+  alternates: { canonical: 'https://medglowpharmacy.com/privacy-policy' },
 }
 
 const sections = [

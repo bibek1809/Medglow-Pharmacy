@@ -4,7 +4,7 @@ import Link from 'next/link'
 export const metadata: Metadata = {
   title: 'Terms of Service | MedGlow Pharmacy',
   description: 'Review the terms for using the MedGlow Pharmacy website and contacting our team.',
-  alternates: { canonical: 'https://medglowpharmacy.com.np/terms' },
+  alternates: { canonical: 'https://medglowpharmacy.com/terms' },
 }
 
 const sections = [

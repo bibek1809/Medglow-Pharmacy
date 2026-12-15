@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { generateText } from 'ai'
 import { adToBs, bsToAd, currentBsDate } from '@/lib/nepali-date'
+import { siteConfig } from '@/lib/site-config'
 
 const MEDGLOW_CONTEXT = `You are GlowMaya, the professional AI assistant for MedGlow Pharmacy in Dadhikot, Nepal.
 
@@ -10,8 +11,8 @@ MedGlow Pharmacy facts:
 - Google Maps: https://maps.app.goo.gl/PgU5XyrT5geDbR3p9
 - Phone/WhatsApp: +977 9763259854
 - Email: pharmacymedglow@gmail.com
-- Instagram: @medglow.pharmacy.skincare
-- TikTok: @medglowpharmacy.skincare
+- Instagram: ${siteConfig.instagramHandle}
+- TikTok: ${siteConfig.tiktokHandle}
 - Hours: Monday to Sunday, 8:00 AM to 8:00 PM
 - Delivery: available across Nepal, usually 1-3 business days, order through WhatsApp, Instagram, or TikTok
 - Free delivery: orders above NPR 20000
@@ -96,7 +97,7 @@ function getFallbackResponse(message: string): string {
   }
 
   if (query.includes('contact') || query.includes('phone') || query.includes('whatsapp') || query.includes('instagram') || query.includes('tiktok')) {
-    return `📞 Contact MedGlow Pharmacy: WhatsApp +977 9763259854, email pharmacymedglow@gmail.com, Instagram @medglow.pharmacy.skincare, TikTok @medglowpharmacy.skincare.`
+    return `Contact MedGlow Pharmacy: WhatsApp ${siteConfig.whatsapp}, email pharmacymedglow@gmail.com, Instagram ${siteConfig.instagram}, TikTok ${siteConfig.tiktok}.`
   }
 
   if (query.includes('eye') || query.includes('dull') || query.includes('dark circle') || query.includes('tired eyes')) {
@@ -236,8 +237,8 @@ export async function GET() {
     contact: {
       phone: '+977 9763259854',
       email: 'pharmacymedglow@gmail.com',
-      instagram: '@medglow.pharmacy.skincare',
-      tiktok: '@medglowpharmacy.skincare'
+      instagram: siteConfig.instagram,
+      tiktok: siteConfig.tiktok
     },
     capabilities: ['POST /api/chat for AI responses', 'GET /api/chat for service info']
   })

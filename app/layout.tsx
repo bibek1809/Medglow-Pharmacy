@@ -1,4 +1,6 @@
 import GlowMayaChatbot from '@/components/GlowMayaChatbot'
+import WhatsAppFloat from '@/components/WhatsAppFloat'
+import { siteConfig } from '@/lib/site-config'
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
@@ -11,7 +13,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://medglowpharmacy.com'),
+  metadataBase: new URL(siteConfig.url),
   title: 'MedGlow Pharmacy | Premium Skincare, Baby Care & Wellness - Dadhikot, Nepal',
   description: 'MedGlow Pharmacy delivers premium skincare, baby care essentials, blood tests, and trusted wellness consultation in Dadhikot. Order securely through WhatsApp, Instagram, or TikTok.',
   keywords: 'pharmacy dadhikot, skincare consultation nepal, blood test services nepal, baby care products nepal, COSRX nepal, CeraVe nepal, wellness pharmacy, WhatsApp order, TikTok pharmacy updates, Instagram pharmacy',
@@ -25,25 +27,19 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_NP',
     siteName: 'MedGlow Pharmacy',
-    images: [
-      {
-        url: 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/WhatsApp%20Image%202026-06-17%20at%207.39.47%20AM-lYqHqlYkytZWfbVVX41lI2CVnioVpJ.jpeg',
-        width: 1200,
-        height: 630,
-        alt: 'MedGlow Pharmacy logo and premium skincare services',
-      },
-    ],
+    url: siteConfig.url,
+    images: [{ url: siteConfig.socialImage, width: 1200, height: 630, alt: 'MedGlow Pharmacy — skincare, baby care and pharmacy services in Dadhikot' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'MedGlow Pharmacy | Premium Skincare & Wellness',
-    description: 'Explore authentic skincare brands, baby care essentials, blood test services, and expert pharmacy support in Dadhikot.',
-    site: '@medglowpharmacy',
-    creator: '@medglowpharmacy',
+    description: 'Shop authentic skincare, baby care and wellness essentials from MedGlow Pharmacy in Dadhikot, Nepal.',
+    images: [siteConfig.socialImage],
   },
   alternates: {
-    canonical: 'https://medglowpharmacy.com',
+    canonical: siteConfig.url,
   },
+  icons: { icon: '/icon.svg', apple: '/apple-icon.png' },
 }
 
 export const viewport: Viewport = {
@@ -64,9 +60,10 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} bg-background`}>
       <body className="font-sans antialiased">
         {children}
+        <WhatsAppFloat />
         <GlowMayaChatbot />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
