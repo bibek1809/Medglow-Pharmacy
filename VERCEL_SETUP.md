@@ -25,9 +25,7 @@ Settings -> Environment Variables -> Import .env -> choose `vercel-import.env` (
 
 Keep everything already in Vercel: the Supabase variables, `BLOB_READ_WRITE_TOKEN` and the chatbot keys.
 
-Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API_KEY` or `CHAT_GPT_TOKEN` if set. `CHAT_MODEL` changes the gateway model. If no AI service answers, it still replies from the catalogue and the built-in answers in `lib/skin-guide.ts`, but it cannot hold a free conversation.
-
-**Check this one:** on 15 December 2026 the live chat answered with `"source":"fallback"`, so no AI service was working. Either switch on the AI Gateway for the project in Vercel, or create a free key in Google AI Studio and add it in Vercel as `GEMINI_API_KEY`. Then redeploy, open the chat and ask "Can I use niacinamide with vitamin C?".
+Chatbot: it asks Google Gemini first (`GEMINI_API_KEY`, free key from Google AI Studio), then Groq (`GROQ_API_KEY`, free key from console.groq.com), then the Vercel AI Gateway, then ChatGPT (`CHAT_GPT_TOKEN`, paid). Medicine and illness questions always use the checked answers in `lib/skin-guide.ts`, because Google does not allow its AI for medical advice. After adding a key, redeploy, open the chat and ask "Can I use niacinamide with vitamin C?".
 
 ## 3. Deploy
 1. Push the branch and wait for the Vercel **preview** build to pass.

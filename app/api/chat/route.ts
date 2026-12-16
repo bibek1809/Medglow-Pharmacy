@@ -100,7 +100,7 @@ function normalizeHistory(history: unknown): ChatMessage[] {
 
 async function askGateway(instructions: string, messages: ChatMessage[]) {
   try {
-    const result = await generateText({ model: CHAT_MODEL, instructions, messages, maxOutputTokens: 1400, maxRetries: 1, abortSignal: AbortSignal.timeout(12_000) })
+    const result = await generateText({ model: CHAT_MODEL, instructions, messages, maxOutputTokens: 1400, maxRetries: 1, abortSignal: AbortSignal.timeout(9_000) })
     return result.text?.trim() || null
   } catch (error) {
     console.error('Chat: AI Gateway failed', error instanceof Error ? error.message : 'unknown error')
@@ -108,42 +108,53 @@ async function askGateway(instructions: string, messages: ChatMessage[]) {
   }
 }
 
-async function askGemini(instructions: string, messages: ChatMessage[]) {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) return null
-  try {
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instructions }] },
-        contents: messages.map((item) => ({ role: item.role === 'user' ? 'user' : 'model', parts: [{ text: item.content }] })),
-        generationConfig: { maxOutputTokens: 2500 },
-      }),
-      signal: AbortSignal.timeout(8_000),
-    })
-    if (!response.ok) return null
-    const data = await response.json()
-    return data.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || '').join('').trim() || null
-  } catch { return null }
-}
+// Google Gemini has free models. Each one has its own free limit, so the second one answers when the first is used up.
+const GEMINI_MODELS = [process.env.GEMINI_MODEL || 'gemini-flash-latest', 'gemini-3.5-flash-lite']
 
-async function askOpenAI(instructions: string, messages: ChatMessage[]) {
-  const token = process.env.CHAT_GPT_TOKEN
-  if (!token) return null
+/** Phone numbers and email addresses never go to the free AI service. */
+const withoutContacts = (text: string) => text.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/(?:\+?977[\s-]?)?\b9[78]\d[\s-]?\d{3}[\s-]?\d{4}\b/g, '[phone]')
+
+async function askGemini(instructions: string, messages: ChatMessage[]) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim()
+  if (!apiKey) return null
+  for (const [index, model] of GEMINI_MODELS.entries()) {
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: messages.map((item) => ({ role: item.role === 'user' ? 'user' : 'model', parts: [{ text: withoutContacts(item.content) }] })),
+          generationConfig: { maxOutputTokens: 4000 },
+        }),
+        signal: AbortSignal.timeout(index ? 6_000 : 12_000),
+      })
+      if (!response.ok) { console.error('Chat: Gemini failed', model, response.status); continue }
+      const data = await response.json()
+      const candidate = data.candidates?.[0]
+      const text = candidate?.content?.parts?.map((part: { text?: string; thought?: boolean }) => (part.thought ? '' : part.text || '')).join('').trim()
+      if (text && candidate.finishReason !== 'MAX_TOKENS') return text as string
+    } catch (error) { console.error('Chat: Gemini failed', model, error instanceof Error ? error.name : 'unknown error') }
+  }
+  return null
+}
+/** Services that work the same way as ChatGPT. Groq has a free plan. ChatGPT is paid. */
+async function askCompatible(url: string, key: string | undefined, model: string, instructions: string, messages: ChatMessage[]) {
+  if (!key?.trim()) return null
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: instructions }, ...messages], max_tokens: 1400 }),
+      headers: { Authorization: `Bearer ${key.trim()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, ...messages.map((item) => ({ ...item, content: withoutContacts(item.content) }))], max_completion_tokens: 2000 }),
       signal: AbortSignal.timeout(7_000),
     })
-    if (!response.ok) return null
+    if (!response.ok) { console.error('Chat: AI failed', model, response.status); return null }
     const data = await response.json()
-    return data.choices?.[0]?.message?.content?.trim() || null
+    return (data.choices?.[0]?.message?.content?.trim() || null) as string | null
   } catch { return null }
 }
-
+const askGroq = (instructions: string, messages: ChatMessage[]) => askCompatible('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, process.env.GROQ_MODEL || 'openai/gpt-oss-120b', instructions, messages)
+const askOpenAI = (instructions: string, messages: ChatMessage[]) => askCompatible('https://api.openai.com/v1/chat/completions', process.env.CHAT_GPT_TOKEN, 'gpt-4o-mini', instructions, messages)
 /** Answers without AI, so the chat still works when no AI service responds. */
 function offlineReply(message: string, matches: ProductMatch[], camps: Camp[], viewing?: Product): { reply: string; products: Product[] } {
   const query = message.toLowerCase()
@@ -259,7 +270,12 @@ export async function POST(request: Request) {
 
     const instructions = buildInstructions(matches, skinNotes(asked), camps, forChild, viewing)
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
-    for (const [source, ask] of [['ai-gateway', askGateway], ['gemini', askGemini], ['chatgpt', askOpenAI]] as const) {
+    // Illness and medicine questions keep the fixed answers from lib/skin-guide.ts: Google does not allow its AI for medical advice.
+    const isMedical = /prescription|medicine|tablet|antibiotic|\bdose|ausadhi|औषधि/i.test(message) || HEALTH_TOPICS.some(({ test }) => test.test(message.toLowerCase()))
+    const services = isMedical ? [] : ([['gemini', askGemini], ['groq', askGroq], ['ai-gateway', askGateway], ['chatgpt', askOpenAI]] as const)
+    const started = Date.now()
+    for (const [source, ask] of services) {
+      if (Date.now() - started > 18_500) break // leave time for the built-in answer
       const text = await ask(instructions, messages)
       if (text) {
         const { reply, products } = finishReply(text, allowed, matches[0]?.exact ? matches[0].product : undefined)
