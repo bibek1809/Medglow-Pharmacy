@@ -35,7 +35,7 @@ export default function ContactPage() {
               <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Message us</a>
             </div>
             <a href={`${siteConfig.tiktok}/video/${DIRECTIONS_VIDEO_ID}`} target="_blank" rel="noopener noreferrer" className="text-link mt-6 inline-flex items-center gap-2"><Play className="size-4" aria-hidden="true" />Watch the way to our shop</a>
-            <SceneVideo name="shop" width={720} height={720} label="3D animation of MedGlow Pharmacy in Harsha Chowk, moving from the street through the door and along the shelves" className="mt-8 aspect-square w-full max-w-md rounded-3xl" />
+            <SceneVideo name="shop" width={720} height={720} label="3D animation of MedGlow Pharmacy in Harsha Chowk, moving from the street through the door, past the counter and along the shelves" className="mt-8 aspect-square w-full max-w-md rounded-3xl" />
           </div>
           <InquiryForm />
         </div>
