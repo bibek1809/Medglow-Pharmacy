@@ -121,7 +121,7 @@ const GEMINI_MODELS = [process.env.GEMINI_MODEL || 'gemini-flash-latest', 'gemin
 const withoutContacts = (text: string) => text.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/(?:\+?977[\s-]?)?\b9[78]\d[\s-]?\d{3}[\s-]?\d{4}\b/g, '[phone]')
 
 async function askGemini(instructions: string, messages: ChatMessage[]) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim()
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GEMINI_KEY)?.trim()
   if (!apiKey) return null
   for (const [index, model] of GEMINI_MODELS.entries()) {
     try {
