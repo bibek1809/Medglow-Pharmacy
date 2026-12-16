@@ -2,25 +2,12 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { BookOpen, Newspaper, Scale, type LucideIcon } from 'lucide-react'
 import { BLOG_CATEGORIES, blogDate, categoryName, type BlogCard, type BlogCategory } from '@/lib/blog'
-
-const COVERS: Record<BlogCategory, { icon: LucideIcon; tone: string }> = {
-  guide: { icon: BookOpen, tone: 'bg-primary text-white' },
-  myth: { icon: Scale, tone: 'bg-accent text-accent-foreground' },
-  news: { icon: Newspaper, tone: 'bg-night text-white' },
-}
-
-/** The photo of a post, or a plain coloured cover when it has none. */
-export function BlogCover({ post, className = '' }: { post: Pick<BlogCard, 'picture' | 'category'>; className?: string }) {
-  const { icon: Icon, tone } = COVERS[post.category] || COVERS.guide
-  return <span className={`flex items-center justify-center overflow-hidden ${post.picture ? 'bg-white' : tone} ${className}`}>{post.picture ? <img src={post.picture} alt="" loading="lazy" className="size-full object-cover" /> : <Icon className="size-12" strokeWidth={1.4} aria-hidden="true" />}</span>
-}
 
 export function BlogCardItem({ post }: { post: BlogCard }) {
   return (
     <Link href={`/blog/${post.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition duration-300 hover:-translate-y-1 hover:border-primary">
-      <BlogCover post={post} className="aspect-[16/8] w-full" />
+      <span className="block aspect-[2/1] w-full overflow-hidden bg-muted"><img src={post.picture} alt="" loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" /></span>
       <span className="flex flex-1 flex-col p-5">
         <span className="text-sm text-muted-foreground">{categoryName(post.category)}</span>
         <span className="mt-1 text-xl font-semibold leading-snug group-hover:text-primary">{post.title}</span>

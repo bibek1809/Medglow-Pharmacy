@@ -29,6 +29,28 @@ export function categoryName(id: string) {
   return BLOG_CATEGORIES.find((item) => item.id === id)?.name || 'Blog'
 }
 
+/** Posts with their own photo in public/blog (free CC0 photos from StockSnap and rawpixel). */
+const POST_PHOTOS = new Set([
+  'dandruff-or-dry-scalp',
+  'how-to-choose-a-sunscreen',
+  'mercury-found-in-skin-lightening-creams',
+  'new-skin-map-eczema-psoriasis',
+  'new-sunscreen-filter-bemotrizinol',
+  'skin-care-basics-four-steps',
+  'skin-care-myths-and-the-truth',
+  'sunscreen-myths-and-the-truth',
+])
+const CATEGORY_PHOTOS: Record<BlogCategory, string> = {
+  guide: 'skin-care-basics-four-steps',
+  myth: 'skin-care-myths-and-the-truth',
+  news: 'new-skin-map-eczema-psoriasis',
+}
+
+/** The photo chosen in Admin, else the photo that belongs to the post, else the standard photo of its category. */
+export function blogPicture(post: Pick<BlogPost, 'picture' | 'slug' | 'category'>) {
+  return post.picture || `/blog/${POST_PHOTOS.has(post.slug) ? post.slug : CATEGORY_PHOTOS[post.category] || CATEGORY_PHOTOS.guide}.jpg`
+}
+
 export function blogDate(value: string) {
   return new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kathmandu' })
 }

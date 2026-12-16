@@ -6,7 +6,7 @@ import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import BlogBody from '@/components/BlogBody'
 import PhotoField from '@/components/PhotoField'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { BLOG_CATEGORIES, blogDate, categoryName, type BlogCategory, type BlogPost } from '@/lib/blog'
+import { BLOG_CATEGORIES, blogDate, blogPicture, categoryName, type BlogCategory, type BlogPost } from '@/lib/blog'
 
 type Draft = Omit<BlogPost, 'id' | 'slug' | 'published_at'> & { id?: string }
 const EMPTY: Draft = { title: '', summary: '', body: '', category: 'guide', picture: '', source_name: '', source_url: '', is_published: true }
@@ -62,7 +62,7 @@ export default function AdminBlog() {
               <ul className="mt-1.5 space-y-0.5"><li><code className="text-foreground">## </code> for a heading</li><li><code className="text-foreground">- </code> for a list</li><li><code className="text-foreground">Myth:</code> and on the next line <code className="text-foreground">Truth:</code> for a myth box</li></ul>
             </div>
           </div>
-          <PhotoField label="Photo (if you have one)" value={draft.picture} onChange={(url) => set('picture', url)} onError={setError} />
+          <PhotoField label="Photo (without one, the website shows a standard picture)" value={draft.picture} onChange={(url) => set('picture', url)} onError={setError} />
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="label">Source name<input maxLength={160} placeholder="World Health Organization" value={draft.source_name} onChange={(event) => set('source_name', event.target.value)} className="field" /></label>
             <label className="label">Source link{draft.category === 'news' ? ' (needed for news)' : ''}<input type="url" required={draft.category === 'news'} maxLength={500} placeholder="https://" value={draft.source_url} onChange={(event) => set('source_url', event.target.value)} className="field" /></label>
@@ -82,7 +82,7 @@ export default function AdminBlog() {
         <ul className="space-y-3">
           {posts.map((post) => (
             <li key={post.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4">
-              <div className="min-w-0 flex-1 basis-72"><p className="font-semibold">{post.title}</p><p className="text-sm text-muted-foreground">{categoryName(post.category)} · {post.is_published ? blogDate(post.published_at) : 'Draft, not on the website'}</p></div>
+              <img src={blogPicture(post)} alt="" loading="lazy" className="h-14 w-24 shrink-0 rounded-lg object-cover" /><div className="min-w-0 flex-1 basis-56"><p className="font-semibold">{post.title}</p><p className="text-sm text-muted-foreground">{categoryName(post.category)} · {post.is_published ? blogDate(post.published_at) : 'Draft, not on the website'}</p></div>
               <div className="flex flex-wrap gap-2">
                 {post.is_published && <a href={`/blog/${post.slug}`} target="_blank" rel="noopener" className="btn btn-outline btn-small"><ExternalLink className="size-4" aria-hidden="true" />Open</a>}
                 <button type="button" onClick={() => open(post)} className="btn btn-outline btn-small"><Pencil className="size-4" aria-hidden="true" />Change</button>

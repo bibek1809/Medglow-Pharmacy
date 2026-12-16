@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import starterPosts from '@/data/blog-posts.json'
-import { readingMinutes, type BlogCard, type BlogPost } from '@/lib/blog'
+import { blogPicture, readingMinutes, type BlogCard, type BlogPost } from '@/lib/blog'
 
 const starters = starterPosts.map((post) => ({ ...post, id: post.slug, picture: '', is_published: true })) as BlogPost[]
 
@@ -18,5 +18,5 @@ export const getBlogPosts = cache(async (): Promise<BlogPost[]> => {
 })
 
 export function toBlogCard({ body, ...post }: BlogPost): BlogCard {
-  return { ...post, minutes: readingMinutes(body) }
+  return { ...post, picture: blogPicture(post), minutes: readingMinutes(body) }
 }

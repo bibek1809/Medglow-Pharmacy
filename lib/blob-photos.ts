@@ -39,7 +39,8 @@ async function readFolder(folder: 'products/' | 'logos/') {
 
 const readStore = unstable_cache(
   async (): Promise<BlobPhotos> => ({ products: await readFolder('products/'), logos: await readFolder('logos/') }),
-  ['blob-photos-v2'],
+  // Every new version of the website looks at the store again.
+  ['blob-photos-v3', process.env.VERCEL_DEPLOYMENT_ID || ''],
   { revalidate: 3 * 60 * 60, tags: [BLOB_PHOTOS_TAG] },
 )
 
