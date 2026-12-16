@@ -1,4 +1,6 @@
-import { campDate, campTitle, mergeCamps, type BookingStatus, type Camp, type CampRow } from '@/lib/camps'
+import { cache } from 'react'
+import { campDates, readCamps, type CampRow } from '@/lib/camp-dates'
+import type { BookingStatus, Camp } from '@/lib/camps'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
@@ -7,7 +9,9 @@ export type CampBooking = {
   id: string
   booking_number: string
   camp_id: string
+  camp_title: string
   camp_date: string | null
+  camp_end: string | null
   user_id: string | null
   email: string
   full_name: string
@@ -23,27 +27,29 @@ export type CampBooking = {
   created_at: string
 }
 
-export async function getCamps(): Promise<Camp[]> {
+/** Every camp, also the ones that are over. Pages for customers leave those out. */
+export const getCamps = cache(async (): Promise<Camp[]> => {
   try {
-    const { data, error } = await createAdminClient().from('camps').select('id,camp_date,camp_time,place,is_open')
-    return mergeCamps(error || !data ? [] : (data as CampRow[]))
+    const { data, error } = await createAdminClient().from('camps').select('*')
+    return readCamps(error || !data ? null : (data as CampRow[]))
   } catch {
-    return mergeCamps([])
+    return readCamps(null)
   }
-}
+})
+export const getComingCamps = async () => (await getCamps()).filter((camp) => !camp.past)
 
 export function newBookingNumber() {
   const date = new Date(Date.now() + 345 * 60_000).toISOString().slice(2, 10).replace(/-/g, '') // Nepal time
   return `CAMP-${date}-${crypto.randomUUID().slice(0, 5).toUpperCase()}`
 }
 
-type Details = Pick<CampBooking, 'camp_id' | 'camp_date' | 'full_name' | 'phone' | 'age' | 'address' | 'preferred_time' | 'note'> & { booking_number: string | null }
+type Details = Pick<CampBooking, 'camp_title' | 'camp_date' | 'camp_end' | 'full_name' | 'phone' | 'age' | 'address' | 'preferred_time' | 'note'> & { booking_number: string | null }
 
 function bookingLines(booking: Details) {
   return [
     ...(booking.booking_number ? [`Booking: ${booking.booking_number}`] : []),
-    `Camp: ${campTitle(booking.camp_id)}`,
-    `Date: ${campDate(booking.camp_date) || 'not set yet'}`,
+    `Camp: ${booking.camp_title}`,
+    `Date: ${campDates(booking.camp_date, booking.camp_end) || 'not set yet'}`,
     `Name: ${booking.full_name}`,
     `Age: ${booking.age}`,
     `Phone: +${booking.phone}`,
@@ -68,7 +74,7 @@ export async function dispatchBookingAlerts(booking: CampBooking) {
       customerName: `${booking.full_name} (age ${booking.age})`,
       customerPhone: booking.phone,
       location: booking.address,
-      itemsText: ['CAMP BOOKING', campTitle(booking.camp_id), campDate(booking.camp_date) || 'date not set', booking.preferred_time, booking.note].filter(Boolean).join(', '),
+      itemsText: ['CAMP BOOKING', booking.camp_title, campDates(booking.camp_date, booking.camp_end) || 'date not set', booking.preferred_time, booking.note].filter(Boolean).join(', '),
       total: '0',
     }
     for (const person of getStaff()) {

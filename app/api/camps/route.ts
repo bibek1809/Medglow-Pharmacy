@@ -1,8 +1,9 @@
 import { after } from 'next/server'
 import { bookingWhatsAppLink, dispatchBookingAlerts, getCamps, newBookingNumber, type CampBooking } from '@/lib/camp-bookings'
-import { CAMP_TIMES } from '@/lib/camps'
+import { campDates } from '@/lib/camp-dates'
+import { CAMP_TIMES, canBook } from '@/lib/camps'
 import { getCustomer } from '@/lib/customer'
-import { normalizePhone, text } from '@/lib/form-input'
+import { normalizePhone, personKey, text } from '@/lib/form-input'
 import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -16,9 +17,10 @@ const signedInUser = async () => (await getCustomer())?.user ?? null
 export async function GET() {
   const user = await signedInUser()
   if (!user) return Response.json({ bookings: [] }, PRIVATE)
-  const { data, error } = await createAdminClient().from('camp_bookings').select('id,booking_number,camp_id,camp_date,full_name,status').eq('user_id', user.id).order('created_at', { ascending: false }).limit(30)
+  const { data, error } = await createAdminClient().from('camp_bookings').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(30)
   if (error) console.error('Camp bookings could not be read', error.code)
-  return Response.json({ bookings: data || [] }, PRIVATE)
+  const bookings = ((data || []) as CampBooking[]).map((item) => ({ id: item.id, booking_number: item.booking_number, camp_title: item.camp_title || 'Health camp', when: campDates(item.camp_date, item.camp_end) || 'Date coming soon', full_name: item.full_name, status: item.status }))
+  return Response.json({ bookings }, PRIVATE)
 }
 
 export async function POST(request: Request) {
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
 
   const camp = (await getCamps()).find((item) => item.id === body.camp)
   if (!camp) return fail('Please choose a camp.', 400)
-  if (!camp.open) return fail('Booking for this camp is closed.', 409)
+  if (!canBook(camp)) return fail('Booking for this camp is closed.', 409)
   const full_name = text(body.name, 80)
   const phone = normalizePhone(body.phone)
   const age = body.age === '' || body.age === null ? NaN : Number(body.age)
@@ -40,20 +42,27 @@ export async function POST(request: Request) {
   if (address.length < 2) return fail('Please enter your address.', 400)
   if (body.agree !== true) return fail('Please agree that we may keep these details for the camp.', 400)
 
+  const day = camp.days.find((item) => item.date === body.day)
+  const time = CAMP_TIMES.includes(body.time) ? body.time : CAMP_TIMES[0]
   const values = {
-    camp_id: camp.id, camp_date: camp.date, user_id: user.id, email: text(user.email, 320), full_name, phone, age, address,
-    preferred_time: CAMP_TIMES.includes(body.time) ? body.time : CAMP_TIMES[0], note: text(body.note, 500),
+    camp_id: camp.id, camp_title: camp.title, camp_date: camp.date, camp_end: camp.end, user_id: user.id, email: text(user.email, 320), full_name, phone, age, address,
+    preferred_time: day ? `${day.label}, ${time}` : time, note: text(body.note, 500),
   }
   // A database problem must never lose a booking: WhatsApp still opens with all the details, just without a number.
   const sendOnly = () => Response.json({ bookingNumber: null, whatsappLink: bookingWhatsAppLink({ booking_number: null, ...values }) }, { status: 201, ...PRIVATE })
 
   const db = createAdminClient()
-  const { count, error: countError } = await db.from('camp_bookings').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('camp_id', camp.id).in('status', ['new', 'confirmed'])
-  if (countError) {
-    console.error('Camp booking failed', countError.code, countError.message)
+  // Everyone already booked for this camp and date, by this account or with this mobile number.
+  const booked = db.from('camp_bookings').select('booking_number,full_name,age').eq('camp_id', camp.id).in('status', ['new', 'confirmed']).or(`user_id.eq.${user.id},phone.eq.${phone}`)
+  const { data: people, error: readError } = await (camp.date ? booked.eq('camp_date', camp.date) : booked.is('camp_date', null))
+  if (readError) {
+    console.error('Camp booking failed', readError.code, readError.message)
     return sendOnly()
   }
-  if ((count || 0) >= MAX_PER_CAMP) return fail(`You can book up to ${MAX_PER_CAMP} people for one camp. Please message us for a bigger group.`, 409)
+  const firstName = (name: string) => personKey(name.split(' ')[0])
+  const same = (people || []).find((person) => personKey(person.full_name) === personKey(full_name) || (person.age === age && firstName(person.full_name) === firstName(full_name)))
+  if (same) return fail(`${same.full_name} is already booked for this camp. The booking number is ${same.booking_number}. One person can book only once.`, 409)
+  if ((people || []).length >= MAX_PER_CAMP) return fail(`You can book up to ${MAX_PER_CAMP} people for one camp. Please message us for a bigger group.`, 409)
 
   let saved: CampBooking | null = null
   for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {

@@ -1,44 +1,69 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Download, Phone, Trash2 } from 'lucide-react'
+import { CalendarDays, Download, Phone, Plus, Trash2 } from 'lucide-react'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { WhatsAppIcon } from '@/components/BrandIcons'
+import PhotoField from '@/components/PhotoField'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
 import type { CampBooking } from '@/lib/camp-bookings'
-import { BOOKING_STATUSES, campDate, campTitle, statusLabel, type Camp } from '@/lib/camps'
+import { addDays, campDates, MAX_CAMP_DAYS } from '@/lib/camp-dates'
+import { BOOKING_STATUSES, canBook, statusLabel, type Camp } from '@/lib/camps'
 
 type Staff = { phone: string; name: string }
+type Booking = CampBooking & { when: string }
 // The button that moves a booking one step forward, the same as for orders.
 const NEXT: Record<string, { status: string; label: string }> = { new: { status: 'confirmed', label: 'Accept booking' }, confirmed: { status: 'attended', label: 'Mark as came' } }
 const BADGE: Record<string, string> = { new: 'bg-amber-100 text-amber-900', confirmed: 'bg-secondary text-secondary-foreground', cancelled: 'bg-red-50 text-red-800' }
 
-function CampSettings({ camp, count, onSaved, onError }: { camp: Camp; count: number; onSaved: (message: string) => void; onError: (message: string) => void }) {
-  const [draft, setDraft] = useState({ date: camp.date || '', time: camp.time, place: camp.place, open: camp.open })
+const NEW_CAMP = { title: '', text: '', date: '', end: '', time: '', place: '', picture: '', open: true, popup: true }
+
+/** One form for a new camp and for changing a camp. */
+function CampForm({ camp, onSaved, onCancel, onDelete }: { camp: Camp | null; onSaved: (message: string) => void; onCancel: () => void; onDelete?: () => void }) {
+  const [draft, setDraft] = useState(() => (camp ? { title: camp.title, text: camp.text, date: camp.date || '', end: camp.end || '', time: camp.time, place: camp.place, picture: camp.picture, open: camp.open, popup: camp.popup } : NEW_CAMP))
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (key: 'title' | 'text' | 'time' | 'place') => ({ value: draft[key], onChange: (event: { target: { value: string } }) => setDraft({ ...draft, [key]: event.target.value }) })
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    setBusy(true)
+    setBusy(true); setError('')
     try {
-      await adminFetch('/api/admin/camps', { method: 'PATCH', body: { camp: camp.id, ...draft } })
-      onSaved(`${camp.title} saved. The website shows it now.`)
-    } catch (problem) { onError(errorText(problem)) } finally { setBusy(false) }
+      await adminFetch('/api/admin/camps', { method: camp ? 'PATCH' : 'POST', body: camp ? { camp: camp.id, ...draft } : draft })
+      onSaved(camp ? `${draft.title} saved. The website shows it now.` : `${draft.title} added. People can see it on the website now.`)
+    } catch (problem) { setError(errorText(problem)); setBusy(false) }
   }
+  const dates = campDates(draft.date, draft.end)
   return (
-    <form className="panel space-y-3" onSubmit={save}>
-      <div><h2 className="font-semibold">{camp.title}</h2><p className="text-sm text-muted-foreground">{count} booked</p></div>
-      <label className="label">Date<input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className="field" /></label>
-      <label className="label">Time<input maxLength={80} placeholder="10 am to 2 pm" value={draft.time} onChange={(event) => setDraft({ ...draft, time: event.target.value })} className="field" /></label>
-      <label className="label">Place<input maxLength={200} value={draft.place} onChange={(event) => setDraft({ ...draft, place: event.target.value })} className="field" /></label>
+    <form className="panel space-y-4" onSubmit={save}>
+      <h2 className="text-lg font-semibold">{camp ? `Change ${camp.title}` : 'Add a camp'}</h2>
+      <label className="label">Name of the camp<input required minLength={3} maxLength={80} placeholder="Free Eye Camp" className="field" {...set('title')} /></label>
+      <label className="label">What happens at the camp (optional)<textarea rows={2} maxLength={400} className="field" {...set('text')} /></label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="label">Day, or first day<input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value, end: draft.end > event.target.value && event.target.value ? draft.end : '' })} className="field" /></label>
+        <label className="label">Last day (only if it is longer than one day)<input type="date" disabled={!draft.date} min={draft.date || undefined} max={draft.date ? addDays(draft.date, MAX_CAMP_DAYS - 1) : undefined} value={draft.end} onChange={(event) => setDraft({ ...draft, end: event.target.value })} className="field" /></label>
+      </div>
+      <p className="flex gap-2.5 rounded-xl bg-muted p-3.5 text-sm" aria-live="polite"><CalendarDays className="size-5 shrink-0 text-primary" aria-hidden="true" />{dates ? `Customers see: ${dates}` : 'No date yet. Customers see “Date coming soon”, and can already book.'}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="label">Time<input maxLength={80} placeholder="10 am to 2 pm" className="field" {...set('time')} /></label>
+        <label className="label">Place (empty means our shop)<input maxLength={200} className="field" {...set('place')} /></label>
+      </div>
+      <PhotoField label="Picture for the pop-up (optional)" value={draft.picture} onChange={(picture) => setDraft((value) => ({ ...value, picture }))} onError={setError} />
       <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" checked={draft.open} onChange={(event) => setDraft({ ...draft, open: event.target.checked })} className="size-4 accent-primary" />People can book</label>
-      <button type="submit" disabled={busy} className="btn btn-primary btn-small">Save</button>
+      <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" checked={draft.popup} onChange={(event) => setDraft({ ...draft, popup: event.target.checked })} className="size-4 accent-primary" />Show in the pop-up and the yellow line until the camp is over</label>
+      {draft.popup && !draft.date && <p className="text-sm text-muted-foreground">The pop-up starts when you choose a date.</p>}
+      {error && <p role="alert" className="note-error">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className="btn btn-primary">{camp ? 'Save camp' : 'Add camp'}</button>
+        <button type="button" onClick={onCancel} className="btn btn-outline">Cancel</button>
+        {onDelete && <button type="button" disabled={busy} onClick={onDelete} className="btn btn-danger ml-auto"><Trash2 className="size-4" aria-hidden="true" />Delete camp</button>}
+      </div>
     </form>
   )
 }
-
 export default function AdminCamps() {
   const [camps, setCamps] = useState<Camp[]>([])
-  const [bookings, setBookings] = useState<CampBooking[] | null>(null)
+  const [bookings, setBookings] = useState<Booking[] | null>(null)
+  const [form, setForm] = useState<{ camp: Camp | null } | null>(null)
   const [staff, setStaff] = useState<Staff[]>([])
   const [busyId, setBusyId] = useState('')
   const [filter, setFilter] = useState('')
@@ -46,7 +71,7 @@ export default function AdminCamps() {
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
 
-  const load = useCallback(() => adminFetch<{ camps: Camp[]; bookings: CampBooking[]; staff: Staff[] }>('/api/admin/camps').then((data) => { setCamps(data.camps); setBookings(data.bookings); setStaff(data.staff || []); setError('') }).catch((problem) => { setError(errorText(problem)); setBookings((value) => value || []) }), [])
+  const load = useCallback(() => adminFetch<{ camps: Camp[]; bookings: Booking[]; staff: Staff[] }>('/api/admin/camps').then((data) => { setCamps(data.camps); setBookings(data.bookings); setStaff(data.staff || []); setError('') }).catch((problem) => { setError(errorText(problem)); setBookings((value) => value || []) }), [])
   useEffect(() => {
     load()
     const timer = window.setInterval(load, 30_000)
@@ -66,21 +91,36 @@ export default function AdminCamps() {
     try { await adminFetch('/api/admin/camps', { method: 'DELETE', body: { id: item.id } }); await load() } catch (problem) { setError(errorText(problem)) }
   }
 
+  const removeCamp = async (camp: Camp) => {
+    if (!window.confirm(`Delete ${camp.title}? This cannot be undone.`)) return
+    setDone('')
+    try { await adminFetch('/api/admin/camps', { method: 'DELETE', body: { camp: camp.id } }); setForm(null); await load(); setDone(`${camp.title} deleted.`) } catch (problem) { setError(errorText(problem)) }
+  }
+  const openForm = (camp: Camp | null) => { setDone(''); setError(''); setForm({ camp }); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+
   const all = bookings || []
   const term = search.trim().toLowerCase()
   const shown = all.filter((item) => (!filter || item.camp_id === filter) && `${item.full_name} ${item.phone} ${item.email} ${item.address} ${item.booking_number}`.toLowerCase().includes(term))
-  const coming = (id: string) => all.filter((item) => item.camp_id === id && ['new', 'confirmed'].includes(item.status)).length
+  const coming = (camp: Camp) => all.filter((item) => item.camp_id === camp.id && (item.camp_date || null) === camp.date && ['new', 'confirmed'].includes(item.status)).length
   const exportCsv = () => downloadCsv(`medglow-camp-bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
     ['Booking', 'Camp', 'Camp date', 'Name', 'Age', 'Phone', 'Email', 'Address', 'Best time', 'Note', 'Status', 'Accepted by', 'Booked on'].map(csvCell).join(','),
-    ...shown.map((item) => [item.booking_number, campTitle(item.camp_id), item.camp_date, item.full_name, item.age, item.phone, item.email, item.address, item.preferred_time, item.note, statusLabel(item.status), item.handled_by_name, new Date(item.created_at).toLocaleString('en-GB')].map(csvCell).join(',')),
+    ...shown.map((item) => [item.booking_number, item.camp_title, item.when, item.full_name, item.age, item.phone, item.email, item.address, item.preferred_time, item.note, statusLabel(item.status), item.handled_by_name, new Date(item.created_at).toLocaleString('en-GB')].map(csvCell).join(',')),
   ])
 
   return (
     <>
-      <AdminHeading title="Camps" text="Set the dates and follow up every booking. The list updates by itself every 30 seconds."><button type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline"><Download className="size-4" aria-hidden="true" />Download list</button></AdminHeading>
+      <AdminHeading title="Camps" text="Add camps, set the dates and follow up every booking. The list updates by itself every 30 seconds."><button type="button" onClick={() => openForm(null)} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add camp</button><button type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline"><Download className="size-4" aria-hidden="true" />Download list</button></AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {done && <p role="status" className="note-ok mb-4">{done}</p>}
-      <div className="grid gap-4 md:grid-cols-3">{camps.map((camp) => <CampSettings key={camp.id} camp={camp} count={coming(camp.id)} onSaved={(message) => { setDone(message); load() }} onError={setError} />)}</div>
+      {form ? <CampForm key={form.camp?.id || 'new'} camp={form.camp} onCancel={() => setForm(null)} onDelete={form.camp ? () => removeCamp(form.camp!) : undefined} onSaved={(message) => { setForm(null); setDone(message); load() }} /> : (
+        <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{camps.map((camp) => (
+          <li key={camp.id} className="panel flex flex-col gap-3">
+            <div className="flex-1"><h2 className="font-semibold">{camp.title}</h2><p className="mt-1 text-sm">{camp.date ? camp.when : 'No date yet'}</p><p className="mt-1 text-sm text-muted-foreground">{camp.place}</p></div>
+            <p className="text-sm text-muted-foreground">{coming(camp)} booked · {camp.past ? 'Over, hidden on the website' : canBook(camp) ? 'Open for booking' : 'Booking closed'} · {camp.popup && camp.date && canBook(camp) ? 'In the pop-up' : 'Not in the pop-up'}</p>
+            <button type="button" onClick={() => openForm(camp)} className="btn btn-outline btn-small self-start">{camp.past ? 'Set a new date' : 'Change'}</button>
+          </li>
+        ))}</ul>
+      )}
       <div className="mb-5 mt-9 space-y-3">
         <div className="flex flex-wrap gap-2"><button type="button" aria-pressed={!filter} onClick={() => setFilter('')} className="chip">All {all.length}</button>{camps.map((camp) => <button key={camp.id} type="button" aria-pressed={filter === camp.id} onClick={() => setFilter(camp.id)} className="chip">{camp.title} {all.filter((item) => item.camp_id === camp.id).length}</button>)}</div>
         <input type="search" aria-label="Search bookings" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, phone or booking number" className="field mt-0 max-w-md" />
@@ -97,7 +137,7 @@ export default function AdminCamps() {
                   <span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[item.status] || 'bg-muted text-foreground'}`}>{statusLabel(item.status)}</span>
                 </div>
                 <div className="mt-4 grid gap-x-5 gap-y-1.5 text-sm sm:grid-cols-2">
-                  <div className="space-y-1.5"><p className="text-base font-medium">{campTitle(item.camp_id)}</p><p className="text-muted-foreground">{campDate(item.camp_date) || 'No date yet'}</p><p className="text-muted-foreground">Best time: {item.preferred_time || 'Any time'}</p></div>
+                  <div className="space-y-1.5"><p className="text-base font-medium">{item.camp_title || 'Health camp'}</p><p className="text-muted-foreground">{item.when}</p><p className="text-muted-foreground">Best time: {item.preferred_time || 'Any time'}</p></div>
                   <div className="min-w-0 space-y-1.5"><p className="break-words font-medium">{item.address}</p><p className="text-muted-foreground">+{item.phone}</p><p className="break-all text-muted-foreground">{item.email}</p>{item.handled_by_name && <p className="text-muted-foreground">Accepted by {item.handled_by_name}</p>}</div>
                 </div>
                 {item.note && <p className="mt-3 break-words rounded-lg bg-muted p-2.5 text-sm">{item.note}</p>}

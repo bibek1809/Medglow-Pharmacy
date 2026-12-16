@@ -9,8 +9,8 @@ import RoutineStory, { type StoryStep } from '@/components/RoutineStory'
 import SceneVideo from '@/components/SceneVideo'
 import ShelfWalk from '@/components/ShelfWalk'
 import SiteShell, { JsonLd } from '@/components/SiteShell'
-import { getCamps } from '@/lib/camp-bookings'
-import { campWhen } from '@/lib/camps'
+import { getComingCamps } from '@/lib/camp-bookings'
+import { campWhen, canBook } from '@/lib/camps'
 import { getBrandCollections, getCollections } from '@/lib/collections'
 import { canOrder, toCard, type Product } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
@@ -105,7 +105,7 @@ function pickFor(products: Product[], count: number) {
 }
 
 export default async function HomePage() {
-  const [products, logos, camps] = await Promise.all([getProducts(), getBrandLogos(), getCamps()])
+  const [products, logos, camps] = await Promise.all([getProducts(), getBrandLogos(), getComingCamps()])
   const inStock = products.filter(canOrder)
   const collections = new Map(getCollections(products).map((collection) => [collection.path, collection.products.filter(canOrder)]))
   const rows = ROWS.map(({ path, title }) => {
@@ -191,14 +191,14 @@ export default async function HomePage() {
         <div className="wrap grid gap-8 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
           <div>
             <h2 id="camps-title" className="heading"><Rise scroll text="Health camps in Dadhikot" /></h2>
-            <p className="mt-3 max-w-sm leading-relaxed text-white/85">Book your place online. Our team confirms it on WhatsApp.</p>
+            <p className="mt-3 max-w-sm leading-relaxed text-white/85">{camps.length ? 'Book your place online. Our team confirms it on WhatsApp.' : 'No camp is planned right now. The next one will be announced here.'}</p>
           </div>
-          <ul className="border-t border-white/25">
+          <ul className="border-white/25 [&:not(:empty)]:border-t">
             {camps.map((camp) => (
               <li key={camp.id} className="border-b border-white/25">
                 <Link href={`/camps?camp=${camp.id}`} className="group flex items-center gap-5 py-5 transition-colors hover:text-accent">
                   <span className="min-w-0 flex-1"><span className="block font-display text-xl font-semibold tracking-[-0.01em] sm:text-2xl">{camp.title}</span><span className="mt-1 block text-white/85">{campWhen(camp)}</span></span>
-                  <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-accent">{camp.open ? 'Book' : 'See'}<ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" /></span>
+                  <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-accent">{canBook(camp) ? 'Book' : 'See'}<ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" /></span>
                 </Link>
               </li>
             ))}

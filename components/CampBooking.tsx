@@ -5,15 +5,15 @@ import { CalendarDays, MapPin } from 'lucide-react'
 import { GoogleButton, isInsideSocialApp } from '@/components/AccountMenu'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
-import { CAMP_TIMES, campDate, campTitle, campWhen, statusLabel, type Camp, type CampId } from '@/lib/camps'
+import { CAMP_TIMES, campWhen, canBook, statusLabel, type Camp } from '@/lib/camps'
 import { siteConfig } from '@/lib/site-config'
 
-type MyBooking = { id: string; booking_number: string; camp_id: string; camp_date: string | null; full_name: string; status: string }
-const EMPTY = { name: '', phone: '', age: '', address: '', time: CAMP_TIMES[0], note: '', agree: false }
+type MyBooking = { id: string; booking_number: string; camp_title: string; when: string; full_name: string; status: string }
+const EMPTY = { name: '', phone: '', age: '', address: '', day: '', time: CAMP_TIMES[0], note: '', agree: false }
 
 export default function CampBooking({ camps }: { camps: Camp[] }) {
   const { loginOn, user } = useCart()
-  const [campId, setCampId] = useState<CampId>((camps.find((camp) => camp.open) || camps[0]).id)
+  const [campId, setCampId] = useState((camps.find(canBook) || camps[0]).id)
   const [form, setForm] = useState(EMPTY)
   const [bookings, setBookings] = useState<MyBooking[]>([])
   const [sending, setSending] = useState(false)
@@ -27,10 +27,10 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
     const wanted = camps.find((item) => item.id === new URLSearchParams(window.location.search).get('camp'))
     if (wanted) setCampId(wanted.id)
   }, [camps])
-  const choose = (id: CampId) => {
+  const choose = (id: string) => {
     // The address keeps the choice, so it is still there after signing in with Google.
     window.history.replaceState(window.history.state, '', `/camps?camp=${id}`)
-    setCampId(id); setDone(null); setError('')
+    setCampId(id); setForm((value) => ({ ...value, day: '' })); setDone(null); setError('')
   }
 
   const load = useCallback(() => fetch('/api/camps', { cache: 'no-store' }).then((response) => response.json()).then((data) => setBookings(data.bookings || [])).catch(() => { /* the form still works */ }), [])
@@ -63,7 +63,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
   }
 
   const chat = `${siteConfig.whatsapp}?text=${encodeURIComponent(`Namaste MedGlow, I want to book the ${camp.title}.`)}`
-  const field = (key: 'name' | 'phone' | 'age' | 'address' | 'time' | 'note') => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) })
+  const field = (key: 'name' | 'phone' | 'age' | 'address' | 'day' | 'time' | 'note') => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }) })
   return (
     <div className="mt-10 grid items-start gap-10 lg:grid-cols-[1fr_26rem] lg:gap-14">
       <div>
@@ -73,7 +73,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
             {camps.map((item) => (
               <label key={item.id} className={`block cursor-pointer rounded-2xl border p-5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring sm:p-6 ${item.id === camp.id ? 'border-primary bg-secondary' : 'border-border bg-card hover:border-primary'}`}>
                 <span className="flex items-start justify-between gap-4"><span className="font-display text-xl font-semibold tracking-[-0.01em]">{item.title}</span><input type="radio" name="camp" value={item.id} checked={item.id === camp.id} onChange={() => choose(item.id)} className="mt-1.5 size-5 shrink-0 accent-primary" /></span>
-                <span className="mt-1 block leading-relaxed text-muted-foreground">{item.text}</span>
+                {item.text && <span className="mt-1 block leading-relaxed text-muted-foreground">{item.text}</span>}
                 <span className="mt-3 flex gap-2.5 font-medium"><CalendarDays className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />{campWhen(item)}</span>
                 <span className="mt-1.5 flex gap-2.5 text-muted-foreground"><MapPin className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />{item.place}</span>
               </label>
@@ -86,7 +86,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
             <ul className="mt-3 border-t border-border">
               {bookings.map((booking) => (
                 <li key={booking.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-4">
-                  <div><p className="font-medium">{booking.full_name}, {campTitle(booking.camp_id)}</p><p className="text-sm text-muted-foreground">{booking.booking_number} · {campDate(booking.camp_date) || 'Date coming soon'} · {statusLabel(booking.status)}</p></div>
+                  <div><p className="font-medium">{booking.full_name}, {booking.camp_title}</p><p className="text-sm text-muted-foreground">{booking.booking_number} · {booking.when} · {statusLabel(booking.status)}</p></div>
                   {['new', 'confirmed'].includes(booking.status) && <button type="button" onClick={() => cancel(booking)} className="btn btn-outline btn-small">Cancel</button>}
                 </li>
               ))}
@@ -103,7 +103,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
             <a href={done.whatsappLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />Send on WhatsApp</a>
             <button type="button" onClick={() => setDone(null)} className="btn btn-outline w-full">Book for another person</button>
           </div>
-        ) : !camp.open ? (
+        ) : !canBook(camp) ? (
           <p className="note-ok mt-4">Booking for this camp is closed. Choose another camp, or ask us about the next one.</p>
         ) : !loginOn ? (
           <div className="mt-2 space-y-4"><p className="leading-relaxed text-muted-foreground">Online booking starts soon. You can already book with our team on WhatsApp.</p><a href={chat} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />Book on WhatsApp</a></div>
@@ -122,6 +122,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
               <label className="label">Age<input required type="number" inputMode="numeric" min={0} max={120} className="field" {...field('age')} /></label>
             </div>
             <label className="label">Address<input required minLength={2} maxLength={200} placeholder="Dadhikot, Bhaktapur" className="field" {...field('address')} /></label>
+            {camp.days.length > 0 && <label className="label">Which day will you come?<select required className="field" {...field('day')}><option value="">Choose a day</option>{camp.days.map((day) => <option key={day.date} value={day.date}>{day.label}</option>)}</select></label>}
             <label className="label">Best time for you<select className="field" {...field('time')}>{CAMP_TIMES.map((time) => <option key={time}>{time}</option>)}</select></label>
             <label className="label">Anything we should know? (optional)<textarea rows={2} maxLength={500} className="field" {...field('note')} /></label>
             <label className="flex gap-3 text-sm leading-relaxed"><input type="checkbox" required checked={form.agree} onChange={(event) => setForm({ ...form, agree: event.target.checked })} className="mt-1 size-4 shrink-0 accent-primary" /><span>MedGlow may keep these details to organise the camp and contact me. If the person is under 18, I am their parent or guardian.</span></label>

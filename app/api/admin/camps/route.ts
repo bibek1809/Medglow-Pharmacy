@@ -1,8 +1,9 @@
 import { after } from 'next/server'
 import { getAdminUser } from '@/lib/admin-auth'
 import { dispatchBookingAlerts, getCamps, type CampBooking } from '@/lib/camp-bookings'
-import { BOOKING_STATUSES, isCampId } from '@/lib/camps'
-import { text } from '@/lib/form-input'
+import { addDays, campDates, MAX_CAMP_DAYS, nepalToday, type CampRow } from '@/lib/camp-dates'
+import { BOOKING_STATUSES } from '@/lib/camps'
+import { isPictureUrl, text } from '@/lib/form-input'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
@@ -13,31 +14,73 @@ const denied = () => bad('Admin access required', 403)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value)
 function down(error: { code?: string; message: string }) {
   console.error('Admin camps request failed', error.code, error.message)
-  return bad(error.code === '42P01' || error.code === 'PGRST205' ? 'Run the file 20261218000000_camps.sql in Supabase first.' : 'The database did not answer. Please try again.', 500)
+  return bad(['42P01', '42703', 'PGRST204', 'PGRST205'].includes(error.code || '') ? 'Run the file 20261221000000_camp_dates_and_repeats.sql in Supabase first.' : 'The database did not answer. Please try again.', 500)
 }
 
 export async function GET() {
   if (!(await getAdminUser())) return denied()
   const { data, error } = await createAdminClient().from('camp_bookings').select('*').order('created_at', { ascending: false }).limit(1000)
   if (error) return down(error)
-  return Response.json({ camps: await getCamps(), bookings: data, staff: getStaff() })
+  const bookings = (data as CampBooking[]).map((item) => ({ ...item, when: campDates(item.camp_date, item.camp_end) || 'No date yet' }))
+  return Response.json({ camps: await getCamps(), bookings, staff: getStaff() })
 }
 
-/** Changes a camp ({ camp, date, time, place, open }) or handles a booking ({ id, action }), the same way as orders. */
+const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
+
+/** Checks the camp form. Returns the row to save, or the problem in words. */
+function readCampForm(body: Record<string, unknown>, before: CampRow | null): string | Omit<CampRow, 'id'> {
+  const title = text(body.title, 80)
+  if (title.length < 3) return 'Please write the name of the camp.'
+  const date = body.date || null
+  const end = (date && body.end) || null
+  if (date !== null && !isDate(date)) return 'Please choose a valid date.'
+  if (date && date !== before?.camp_date && date < nepalToday()) return 'This date is over. Please choose today or a later date.'
+  if (end !== null && (!isDate(end) || end < date!)) return 'The last day must be after the first day.'
+  if (end && end >= addDays(date!, MAX_CAMP_DAYS)) return `A camp can be up to ${MAX_CAMP_DAYS} days long.`
+  if (body.picture && !isPictureUrl(body.picture)) return 'This picture cannot be used. Please choose it again.'
+  return {
+    title, about: text(body.text, 400), camp_date: date, camp_end: end === date ? null : end, camp_time: text(body.time, 80), place: text(body.place, 200),
+    picture: body.picture ? String(body.picture) : '', is_open: body.open === true, show_popup: body.popup === true,
+  }
+}
+
+/** Adds a new camp. */
+export async function POST(request: Request) {
+  if (!(await getAdminUser())) return denied()
+  const body = await request.json().catch(() => null)
+  if (!body || typeof body !== 'object') return bad('Invalid camp.')
+  const values = readCampForm(body, null)
+  if (typeof values === 'string') return bad(values)
+  const name = values.title!.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'camp'
+  const id = `${name}-${crypto.randomUUID().slice(0, 4)}`
+  const { error } = await createAdminClient().from('camps').insert({ id, ...values })
+  if (error) return down(error)
+  refreshWebsite()
+  return Response.json({ success: true, id }, { status: 201 })
+}
+
+/** Changes a camp ({ camp, title, date, end and the rest of the form }) or handles a booking ({ id, action }), the same way as orders. */
 export async function PATCH(request: Request) {
   if (!(await getAdminUser())) return denied()
   const body = await request.json().catch(() => null)
   const db = createAdminClient()
   const updated_at = new Date().toISOString()
 
-  if (isCampId(body?.camp)) {
-    const date = body.date || null
-    if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)))) return bad('Please choose a valid date.')
-    const { error } = await db.from('camps').upsert({ id: body.camp, camp_date: date, camp_time: text(body.time, 80), place: text(body.place, 200), is_open: body.open === true, updated_at })
+  if (typeof body?.camp === 'string') {
+    const { data: before, error: campError } = await db.from('camps').select('*').eq('id', body.camp).maybeSingle()
+    if (campError) return down(campError)
+    if (!before) return bad('Camp not found.', 404)
+    const values = readCampForm(body, before as CampRow)
+    if (typeof values === 'string') return bad(values)
+    const { error } = await db.from('camps').update({ ...values, updated_at }).eq('id', body.camp)
     if (error) return down(error)
-    // People who are waiting see the new date on their booking too.
-    const { error: bookingError } = await db.from('camp_bookings').update({ camp_date: date, updated_at }).eq('camp_id', body.camp).in('status', ['new', 'confirmed'])
-    if (bookingError) return down(bookingError)
+    // People who are waiting see the new date on their booking too. When the last camp is over, its bookings keep their old date.
+    const lastDay = before.camp_end || before.camp_date
+    if (!lastDay || lastDay >= nepalToday()) {
+      const waiting = db.from('camp_bookings').update({ camp_title: values.title, camp_date: values.camp_date, camp_end: values.camp_end, updated_at }).eq('camp_id', body.camp).in('status', ['new', 'confirmed'])
+      const { error: bookingError } = await (before.camp_date ? waiting.eq('camp_date', before.camp_date) : waiting.is('camp_date', null))
+      if (bookingError) return down(bookingError)
+    }
     refreshWebsite()
     return Response.json({ success: true })
   }
@@ -73,6 +116,13 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   if (!(await getAdminUser())) return denied()
   const body = await request.json().catch(() => null)
+  if (typeof body?.camp === 'string') {
+    const { error } = await createAdminClient().from('camps').delete().eq('id', body.camp)
+    if (error?.code === '23503') return bad('People have booked this camp, so it cannot be deleted. Switch off "People can book" instead.', 409)
+    if (error) return down(error)
+    refreshWebsite()
+    return Response.json({ success: true })
+  }
   if (!isId(body?.id)) return bad('Missing booking.')
   const { error } = await createAdminClient().from('camp_bookings').delete().eq('id', body.id)
   return error ? down(error) : Response.json({ success: true })

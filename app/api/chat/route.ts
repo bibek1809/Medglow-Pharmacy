@@ -1,6 +1,8 @@
 import { generateText } from 'ai'
 import { currentBsDate, bsToAd } from '@/lib/nepali-date'
-import { getCachedProducts, searchProducts, searchRoutine, type ProductMatch } from '@/lib/product-search'
+import { getComingCamps } from '@/lib/camp-bookings'
+import { campWhen, type Camp } from '@/lib/camps'
+import { asksForChild, getCachedProducts, isForChildren, searchProducts, searchRoutine, type ProductMatch } from '@/lib/product-search'
 import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
@@ -15,7 +17,9 @@ const PHONE = '+977 9763259854'
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
-function buildInstructions(matches: ProductMatch[], notes: string, viewing?: Product) {
+const campList = (camps: Camp[]) => camps.map((camp) => `- ${camp.title}: ${campWhen(camp)}`).join('\n')
+
+function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, viewing?: Product) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
     formatNPR(product.price, product.currency), product.inStock ? 'listed in stock' : 'out of stock',
@@ -31,11 +35,12 @@ SHOP FACTS
 - Phone and WhatsApp: ${PHONE}. Email: pharmacymedglow@gmail.com. Instagram ${siteConfig.instagramHandle}, TikTok ${siteConfig.tiktokHandle}
 - Open every day, 7:00 AM to 8:00 PM
 - Delivery across Nepal, usually 1-3 business days. Free above NPR 20,000; otherwise the team confirms the charge on WhatsApp
-- How to order: add products to the cart at /shop, fill in name, phone and location, then send the ready-made order on WhatsApp. The team confirms stock, delivery and payment there. Nothing is paid on the website
+- How to order: add products to the cart at /shop, sign in with Google (needed for every order), fill in name, phone and location, then send the ready-made order on WhatsApp. The team confirms stock, delivery and payment there. Nothing is paid on the website
 - There is no order tracking on the website. For news about an order, the customer writes to the shop on WhatsApp with the order number
 - The website sells skin care, hair care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp
 - In the shop: prescription service, skin care advice, blood testing, baby care, vitamins, first aid and elderly care products
-- Health camps: Blood Test Camp, Free Skin Camp, Free Dental Camp. People book at /camps after signing in with Google. Dates are shown there: never guess a date, price or number of seats
+- Health camps are booked at /camps after signing in with Google. One person can book a camp once. Never guess a date, price or number of seats. Give the Nepali date first and the English date in brackets. Camps now:
+${campList(camps) || 'No camp is planned right now.'}
 - Jobs: /career (apply by email)
 - Pages: /shop, /shop?dept=skincare, /shop?dept=baby-care, /brands, /routine, /camps, /services, /videos, /how-to-order, /contact, /career. There are no other pages to send people to
 - Today: ${new Date().toISOString().slice(0, 10)} AD, ${currentBsDate()} BS
@@ -57,6 +62,7 @@ RULES
 - Use simple words and a warm, calm tone. Short questions get 2-4 sentences. Advice gets 120-220 words; a full routine up to 280. Plain text with short paragraphs; "- " lists are fine. No headings, tables or bold.
 - Remember what the customer already told you in this chat. If you are not sure, say so plainly instead of guessing.
 - Products are optional: add them when they help or when asked, after the explanation. Recommend only products from CATALOGUE RESULTS, at most 4, and only ones that fit. Say in a few words why each one suits this person. After each name write its /products/ path exactly as given: the website turns it into a link and card. When the customer names a product or asks for a link, give that exact product first with its path, then at most 2 alternatives. If it is not in the results, say we could not find it and ask for the brand and size. Never invent a product, price, discount, size or stock level. If nothing fits, say so and offer /shop or WhatsApp ${PHONE}.
+${forChild ? '- This question is about a baby or a child: suggest only products that are made for children, or gentle enough for them.' : '- The customer is an adult asking for an adult. Suggest adult products. Do not suggest baby or kids products, unless the customer named one or asks for a baby or a child.'}
 - Stock is confirmed by the team when the order is sent.
 - You may explain in general what a common medicine is for, its usual side effects, and who should be careful with it. Do not prescribe, choose an antibiotic, or give a dose: our pharmacist does that in the shop or on WhatsApp. Do not say a cosmetic cures a disease.
 - You can help with skin, hair, baby care, everyday health, first aid, medicines in general, products, orders and the shop. For a harmless question outside this, answer in one or two sentences if you know it, then say what you can help with. Decline anything harmful.
@@ -139,7 +145,7 @@ async function askOpenAI(instructions: string, messages: ChatMessage[]) {
 }
 
 /** Answers without AI, so the chat still works when no AI service responds. */
-function offlineReply(message: string, matches: ProductMatch[], viewing?: Product): { reply: string; products: Product[] } {
+function offlineReply(message: string, matches: ProductMatch[], camps: Camp[], viewing?: Product): { reply: string; products: Product[] } {
   const query = message.toLowerCase()
   const has = (pattern: RegExp) => pattern.test(query)
   const suggestions = matches.filter(({ product }) => product.inStock).slice(0, 4).map(({ product }) => product)
@@ -164,14 +170,14 @@ function offlineReply(message: string, matches: ProductMatch[], viewing?: Produc
     ].filter(Boolean).join('\n\n')
     return { reply: `${named.name}: ${formatNPR(named.price, named.currency)}, ${named.inStock ? 'listed in stock' : 'out of stock now'}. Our team confirms stock when you order.${about ? `\n\n${about}` : ''}${others.length ? '\n\nI added similar products too.' : ''}`, products: [named, ...others] }
   }
-  if (has(/\bcamps?\b|shivir|शिविर/)) return only(`We have three camps: Blood Test Camp, Free Skin Camp and Free Dental Camp. See the dates and book your place at /camps. Our team confirms it on WhatsApp: ${PHONE}`)
+  if (has(/\bcamps?\b|shivir|शिविर/)) return only(camps.length ? `Our health camps:\n${campList(camps)}\n\nBook your place at /camps. Our team confirms it on WhatsApp: ${PHONE}` : `No camp is planned right now. The next one will be announced at /camps, or ask us on WhatsApp: ${PHONE}`)
   if (has(/\b(jobs?|careers?|vacanc(y|ies)|hiring|internship)\b/)) return only('You can see our jobs and apply by email at /career.')
   if (has(/track|my order|order status/)) return only(`Please message our team on WhatsApp (${PHONE}) with your order number. They will tell you where your order is.`)
   if (has(/\b(location|address|located|dadhikot|map|kaha|kata)\b|where (are|is)/)) return only(`MedGlow Pharmacy is at ${siteConfig.address}. Map: https://maps.app.goo.gl/PgU5XyrT5geDbR3p9`)
   if (has(/\b(hours?|open|opening|close|closing|holiday|saturday)\b/) && !has(/pore|comedone/)) return only(`We are open every day, 7:00 AM to 8:00 PM. WhatsApp: ${PHONE}`)
   if (has(/deliver|shipping|courier/)) return only(`We deliver across Nepal, usually in 1-3 business days. Delivery is free above NPR 20,000. For smaller orders our team confirms the charge on WhatsApp: ${PHONE}`)
   if (has(/\b(pay|payment|esewa|khalti|cash|cod)\b/)) return only(`Nothing is paid on the website. Send your order on WhatsApp and our team will confirm how to pay: ${PHONE}`)
-  if (has(/how (do|can|to).*(order|buy)|order garn/)) return only('Add products to your cart at /shop, enter your name, phone and location, then send the ready-made order on WhatsApp. Our team confirms stock and delivery.')
+  if (has(/how (do|can|to).*(order|buy)|order garn/)) return only('Add products to your cart at /shop, sign in with Google, enter your name, phone and location, then send the ready-made order on WhatsApp. Our team confirms stock and delivery.')
   if (!advice && has(/prescription|medicine|tablet|antibiotic|blood test|ausadhi/)) return only(`Our pharmacist handles medicines, prescriptions and blood tests in the shop or on WhatsApp: ${PHONE}. The website sells skin care, hair care and baby care only.`)
   if (has(/\b(contact|phone|whatsapp|instagram|tiktok|email)\b/)) return only(`WhatsApp and phone: ${PHONE}\nEmail: pharmacymedglow@gmail.com\nInstagram: ${siteConfig.instagram}\nTikTok: ${siteConfig.tiktok}`)
 
@@ -217,24 +223,26 @@ export async function POST(request: Request) {
 
   try {
     const history = normalizeHistory(body?.history)
-    const catalogue = await getCachedProducts()
+    const [catalogue, camps] = await Promise.all([getCachedProducts(), getComingCamps()])
     // The "Find my routine" buttons: a fixed, checked answer that does not depend on an AI service.
     const choice = readRoutineChoice(body?.routine)
     if (choice) {
       const { reply, products } = buildRoutine(catalogue, choice)
       return Response.json({ reply, products: products.map(card), source: 'routine' })
     }
-    let matches = searchProducts(catalogue, message)
+    const earlier = history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).join(' ')
+    const forChild = asksForChild(message, earlier)
+    let matches = searchProducts(catalogue, message, 12, forChild)
     // Follow-ups such as "which one is cheaper?" need the question before them.
     if (matches.length < 3) {
       const previous = history.filter((item) => item.role === 'user').at(-1)?.content
       if (previous) {
         const seen = new Set(matches.map(({ product }) => product.id))
-        matches = [...matches, ...searchProducts(catalogue, `${previous} ${message}`).filter(({ product }) => !seen.has(product.id))].slice(0, 12)
+        matches = [...matches, ...searchProducts(catalogue, `${previous} ${message}`, 12, forChild).filter(({ product }) => !seen.has(product.id))].slice(0, 12)
       }
     }
 
-    const asked = history.filter((item) => item.role === 'user').slice(-3).map((item) => item.content).concat(message).join(' ')
+    const asked = `${earlier} ${message}`.trim()
     if (/routine|regimen|morning and night|suggest.*(skin|face)/i.test(message) && !matches[0]?.exact) {
       const steps = searchRoutine(catalogue, asked)
       const seen = new Set(steps.map(({ product }) => product.id))
@@ -245,9 +253,11 @@ export async function POST(request: Request) {
     if (viewing && !matches.some(({ product }) => product.id === viewing.id)) matches = [...matches.slice(0, 12), { product: viewing, score: 0, exact: false }]
 
     matches = matches.filter(({ product }) => !isUnsafeFor(asked, product))
-    const allowed = catalogue.filter((product) => !isUnsafeFor(asked, product))
+    // A baby product is only shown when the question is about a child, or the customer named it or has it open.
+    const found = new Set(matches.map(({ product }) => product.id))
+    const allowed = catalogue.filter((product) => !isUnsafeFor(asked, product) && (forChild || !isForChildren(product) || found.has(product.id)))
 
-    const instructions = buildInstructions(matches, skinNotes(asked), viewing)
+    const instructions = buildInstructions(matches, skinNotes(asked), camps, forChild, viewing)
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
     for (const [source, ask] of [['ai-gateway', askGateway], ['gemini', askGemini], ['chatgpt', askOpenAI]] as const) {
       const text = await ask(instructions, messages)
@@ -256,7 +266,7 @@ export async function POST(request: Request) {
         return Response.json({ reply, products: products.map(card), source })
       }
     }
-    const offline = offlineReply(message, matches, viewing)
+    const offline = offlineReply(message, matches, camps, viewing)
     return Response.json({ reply: offline.reply, products: offline.products.map(card), source: 'fallback' })
   } catch (error) {
     console.error('Chat failed', error instanceof Error ? error.message : 'unknown error')

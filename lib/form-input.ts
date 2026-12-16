@@ -10,3 +10,13 @@ export function normalizePhone(value: unknown) {
   if (/^9779[78]\d{8}$/.test(digits)) return digits
   return null
 }
+
+/** A picture on this website, or a safe address on another one. */
+export function isPictureUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || !value || value.length > 2000) return false
+  if (value.startsWith('/')) return !value.startsWith('//') && !value.includes('..')
+  try { return new URL(value).protocol === 'https:' } catch { return false }
+}
+
+/** Finds the same person again: small letters, without spaces, dots and other signs. */
+export const personKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')

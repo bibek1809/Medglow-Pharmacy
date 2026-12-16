@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
-import { GoogleButton, isInsideSocialApp } from '@/components/AccountMenu'
+import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/AccountMenu'
 import { useCart, type CartLine } from '@/components/CartProvider'
 import { formatNPR } from '@/lib/product-types'
 
@@ -15,12 +15,13 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   const [details, setDetails] = useState({ name: '', phone: '', location: '', landmark: '', note: '' })
   const [website, setWebsite] = useState('')
   const [error, setError] = useState('')
+  const [firstOrder, setFirstOrder] = useState('') // the WhatsApp link of an order that was already placed
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const { loginOn, user } = useCart()
-  const [guest, setGuest] = useState(false)
+  const [inApp, setInApp] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  const askLogin = loginOn && !user && !guest
+  const askLogin = loginOn && !user
   const subtotal = lines.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     return () => { document.body.style.overflow = overflow }
   }, [])
 
-  useEffect(() => { if (isInsideSocialApp()) setGuest(true) }, [])
+  useEffect(() => { setInApp(isInsideSocialApp()) }, [])
   // On a new phone or computer, the delivery details used last time come from the account.
   const userId = user?.id
   useEffect(() => {
@@ -52,7 +53,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    setError('')
+    if (busy) return
+    setError(''); setFirstOrder('')
     if (!/^9[78]\d{8}$/.test(details.phone.replace(/\D/g, '').replace(/^977/, ''))) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); return }
     setBusy(true)
     try {
@@ -62,7 +64,10 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
         body: JSON.stringify({ ...details, website, items: lines.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
       })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Could not place the order.')
+      if (!response.ok) {
+        if (response.status === 409 && typeof data.whatsappLink === 'string') setFirstOrder(data.whatsappLink)
+        throw new Error(data.error || 'Could not place the order.')
+      }
       const delivery = { name: details.name, phone: details.phone, location: details.location, landmark: details.landmark }
       let known = false
       try { known = localStorage.getItem(DETAILS_KEY) === JSON.stringify(delivery); localStorage.setItem(DETAILS_KEY, JSON.stringify(delivery)) } catch { /* storage is off */ }
@@ -119,9 +124,10 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
             {askLogin ? (
               <div className="space-y-3 p-5">
                 <h3 className="text-base font-semibold">Sign in to order</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">Your cart is saved to your account, and your name is filled in for you.</p>
-                <GoogleButton checkout className="w-full" />
-                <button type="button" onClick={() => setGuest(true)} className="btn w-full text-primary underline underline-offset-4 hover:bg-secondary">Continue without signing in</button>
+                {inApp ? <OpenInBrowser lines={lines} /> : <>
+                  <p className="text-sm leading-relaxed text-muted-foreground">You need to sign in to place an order. Your cart stays as it is, and you come back here to finish.</p>
+                  <GoogleButton checkout className="w-full" />
+                </>}
               </div>
             ) : <>
             {user && <p className="px-5 pt-4 text-sm text-muted-foreground">Signed in as <strong className="break-all text-foreground">{user.email}</strong></p>}
@@ -135,7 +141,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
               <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(event) => setWebsite(event.target.value)} className="hidden" name="website" />
             </fieldset>
 
-            {error && <p role="alert" className="note-error mx-5 mb-4">{error}</p>}
+            {error && <div role="alert" className="note-error mx-5 mb-4"><p>{error}</p>{firstOrder && <a href={firstOrder} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
             <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
               <button type="submit" disabled={busy} className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />{busy ? 'Preparing your order…' : 'Send order on WhatsApp'}</button>
               <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We agree on payment in the chat.</p>

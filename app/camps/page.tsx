@@ -1,6 +1,6 @@
 import CampBooking from '@/components/CampBooking'
 import SiteShell, { PageHead } from '@/components/SiteShell'
-import { getCamps } from '@/lib/camp-bookings'
+import { getComingCamps } from '@/lib/camp-bookings'
 import { pageMetadata } from '@/lib/seo'
 
 export const revalidate = 300
@@ -12,12 +12,12 @@ export const metadata = pageMetadata({
 })
 
 export default async function CampsPage() {
-  const camps = await getCamps()
+  const camps = await getComingCamps()
   return (
     <SiteShell>
       <div className="wrap py-8 sm:py-12">
         <PageHead name="Health camps" path="/camps" title="Book a health camp" text="Choose a camp, sign in with Google and fill in a few details. Our team confirms your place on WhatsApp." />
-        <CampBooking camps={camps} />
+        {camps.length ? <CampBooking camps={camps} /> : <p className="note-ok mt-10 max-w-xl">No camp is planned right now. The next one will be announced on this page.</p>}
       </div>
     </SiteShell>
   )

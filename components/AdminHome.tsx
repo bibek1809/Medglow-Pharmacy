@@ -6,11 +6,10 @@ import { CalendarCheck, ImageOff, MessageSquare, Megaphone, PackageX, Plus, Shop
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
-import { campTitle } from '@/lib/camps'
 import { formatNPR, type Product } from '@/lib/product-types'
 
 type Order = { id: string; order_number: string; customer_name: string; customer_phone: string; location: string; subtotal: number; status: string; is_test: boolean; created_at: string }
-type Booking = { id: string; booking_number: string; camp_id: string; full_name: string; phone: string; status: string }
+type Booking = { id: string; booking_number: string; camp_title: string; full_name: string; phone: string; status: string }
 type Message = { id: string; status?: string }
 
 const isNew = (status?: string) => !status || ['pending', 'inquiry received'].includes(status.toLowerCase())
@@ -60,7 +59,7 @@ export default function AdminHome() {
       </section>
       {newBookings.length > 0 && <section className="mt-9" aria-labelledby="bookings-title">
         <div className="mb-3 flex items-center justify-between gap-4"><h2 id="bookings-title" className="text-lg font-semibold">Camp bookings waiting for you</h2><Link href="/admin/camps" className="text-link text-sm">All bookings</Link></div>
-        <ul className="space-y-3">{newBookings.slice(0, 5).map((booking) => <li key={booking.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{booking.full_name} · {campTitle(booking.camp_id)}</p><p className="text-sm text-muted-foreground">{booking.booking_number}</p></div><div className="flex gap-2"><a href={whatsAppLink(booking.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/camps" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
+        <ul className="space-y-3">{newBookings.slice(0, 5).map((booking) => <li key={booking.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{booking.full_name} · {booking.camp_title}</p><p className="text-sm text-muted-foreground">{booking.booking_number}</p></div><div className="flex gap-2"><a href={whatsAppLink(booking.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/camps" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
       </section>}
     </>
   )

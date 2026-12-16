@@ -8,12 +8,13 @@ export const revalidate = 300
 
 export const metadata = pageMetadata({
   title: 'How to order',
-  description: 'Order skin care and baby care from MedGlow Pharmacy in three steps: fill your cart, send the order on WhatsApp, and we confirm and deliver in Nepal.',
+  description: 'Order skin care and baby care from MedGlow Pharmacy in four steps: fill your cart, sign in, send the order on WhatsApp, and we confirm and deliver in Nepal.',
   path: '/how-to-order',
 })
 
 const STEPS = [
-  { title: 'Add products to your cart', text: 'Prices are in Nepali rupees. You can order with or without an account.' },
+  { title: 'Add products to your cart', text: 'Prices are in Nepali rupees.' },
+  { title: 'Sign in and tell us where to deliver', text: 'Sign in with Google. Your cart and delivery details are saved for next time.' },
   { title: 'Send the order on WhatsApp', text: 'We type the message for you. You only press Send.' },
   { title: 'We confirm and deliver', text: 'Our team checks stock, then tells you the delivery charge and how to pay.' },
 ]
@@ -22,7 +23,7 @@ export default function HowToOrderPage() {
   return (
     <SiteShell>
       <div className="wrap max-w-3xl py-8 sm:py-12">
-        <PageHead name="How to order" path="/how-to-order" title="How to order" text="Three steps, and you never pay on the website." />
+        <PageHead name="How to order" path="/how-to-order" title="How to order" text="Four steps, and you never pay on the website." />
         <ol className="mt-10 border-t border-border">
           {STEPS.map((step, index) => <li key={step.title} className="flex gap-5 border-b border-border py-7"><span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground" aria-hidden="true">{index + 1}</span><div><h2 className="text-xl font-semibold">{step.title}</h2><p className="mt-1 leading-relaxed text-muted-foreground">{step.text}</p></div></li>)}
         </ol>

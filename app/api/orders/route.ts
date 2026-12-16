@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { after } from 'next/server'
+import { isGoogleLoginOn } from '@/lib/account'
 import { getProducts } from '@/lib/products'
 import { getCustomer } from '@/lib/customer'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -9,6 +11,17 @@ import { isWhatsAppConfigured } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
+const DAY_MS = 86_400_000
+const sameItems = (items: OrderItem[]) => items.map((item) => `${item.slug} x${item.quantity}`).sort().join('|')
+
+/** The customer already sent these products today. They get the link to their first order, so it can still reach the team. */
+function alreadyOrdered(order: OrderRow) {
+  return Response.json({
+    error: `You already placed this order. Its number is ${order.order_number}, so you do not need to order again. To change it or add more, send us a message on WhatsApp.`,
+    whatsappLink: customerWhatsAppLink(order),
+  }, { status: 409 })
+}
+
 export async function POST(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Please place the order from the MedGlow website.' }, { status: 403 })
   const body = await request.json().catch(() => null)
@@ -16,6 +29,10 @@ export async function POST(request: Request) {
 
   // Honeypot field: real customers never fill it.
   if (text(body.website, 100)) return Response.json({ error: 'Invalid order.' }, { status: 400 })
+
+  // Orders need an account. Only when sign-in itself is not available, an order can still reach the shop without one.
+  const user = (await getCustomer())?.user ?? null
+  if (!user && (await isGoogleLoginOn())) return Response.json({ error: 'Please sign in with Google to place your order.' }, { status: 401 })
 
   const name = text(body.name, 80)
   const phone = normalizePhone(body.phone)
@@ -38,6 +55,7 @@ export async function POST(request: Request) {
   for (const entry of requested) {
     const product = byId.get(String(entry?.id ?? '')) || bySlug.get(String(entry?.slug ?? ''))
     const quantity = Math.floor(Number(entry?.quantity))
+    if (items.some((item) => item.id === product?.id)) continue
     if (!product || !product.inStock || product.price === null || !Number.isFinite(quantity) || quantity < 1 || quantity > 20) continue
     items.push({ id: product.id, slug: product.slug, name: product.name, size: product.size, price: product.price, quantity })
   }
@@ -46,11 +64,21 @@ export async function POST(request: Request) {
 
   // WhatsApp is how the team receives orders, so a database problem must never lose one:
   // the customer is still handed over to WhatsApp, just without an order number.
-  let userId = (await getCustomer())?.user.id ?? null // guests can order too
   let saved: OrderRow | null = null
   try {
     const db = createAdminClient()
     const now = new Date().toISOString()
+    const wanted = sameItems(items)
+    const owner = user ? `user_id.eq.${user.id},customer_phone.eq.${phone}` : `customer_phone.eq.${phone}`
+    const findSame = async () => {
+      const { data } = await db.from('website_orders').select('*').or(owner).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).not('status', 'in', '(cancelled,delivered)').order('created_at', { ascending: false }).limit(30)
+      return ((data || []) as OrderRow[]).find((order) => sameItems(order.items) === wanted)
+    }
+    const before = await findSame()
+    if (before) return alreadyOrdered(before)
+    // The database refuses a second order with the same key, also when the button is pressed on two devices at once.
+    const nepalDay = new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)
+    const once_key = createHash('sha256').update(`${user?.id || phone}|${nepalDay}|${wanted}`).digest('hex')
     for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
       const { data, error } = await db.from('website_orders').insert({
         order_number: newOrderNumber(),
@@ -63,11 +91,15 @@ export async function POST(request: Request) {
         items,
         subtotal,
         status_history: [{ status: 'received', at: now }],
-        ...(userId ? { user_id: userId } : {}),
+        user_id: user?.id ?? null,
+        once_key,
       }).select('*').single()
       if (!error) saved = data as OrderRow
-      else if (userId && /user_id/.test(error.message)) userId = null // the accounts SQL file was not run yet
-      else if (error.code !== '23505') {
+      else if (error.code === '23505' && error.message.includes('website_orders_once_idx')) {
+        const first = await findSame()
+        if (first) return alreadyOrdered(first)
+        break
+      } else if (error.code !== '23505') {
         console.error('Order insert failed', error.code, error.message)
         break
       }

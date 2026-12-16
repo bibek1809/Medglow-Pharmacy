@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, LogOut, Package } from 'lucide-react'
+import { Copy, LayoutDashboard, LogOut, Package } from 'lucide-react'
 import { GoogleIcon } from '@/components/BrandIcons'
-import { useCart } from '@/components/CartProvider'
+import { useCart, type CartLine } from '@/components/CartProvider'
 
 /** Google does not allow its sign-in page inside the TikTok, Instagram and Facebook apps. */
 export function isInsideSocialApp() {
@@ -21,6 +21,23 @@ export function GoogleButton({ checkout = false, className = '' }: { checkout?: 
     setNext(`${url.pathname}${url.search}`)
   }, [checkout])
   return <a href={`/auth/login?next=${encodeURIComponent(next)}`} rel="nofollow" className={`btn border-input bg-white text-foreground hover:bg-secondary ${className}`}><GoogleIcon className="size-5" />Continue with Google</a>
+}
+
+/** Inside a social app: the way to Chrome or Safari, where signing in works. The cart goes along in the address. */
+export function OpenInBrowser({ lines = [] }: { lines?: CartLine[] }) {
+  const [copied, setCopied] = useState(false)
+  const path = lines.length ? `?checkout=1&cart=${lines.map((line) => `${line.product.slug}:${line.quantity}`).join(',')}` : window.location.pathname.slice(1)
+  const address = `${window.location.origin}/${path}`
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(address); setCopied(true) } catch { window.prompt('Copy this address and open it in Chrome or Safari', address) }
+  }
+  return (
+    <div className="space-y-3 text-sm leading-relaxed">
+      <p className="text-muted-foreground">Google sign-in does not work inside this app. Open this page in Chrome or Safari to sign in.{lines.length > 0 && ' Your cart comes with you.'}</p>
+      {/Android/i.test(navigator.userAgent) && <a href={`intent://${window.location.host}/${path}#Intent;scheme=https;package=com.android.chrome;end`} className="btn btn-primary w-full">Open in Chrome</a>}
+      <button type="button" onClick={copy} className="btn btn-outline w-full"><Copy className="size-4" aria-hidden="true" />{copied ? 'Link copied. Paste it in your browser.' : 'Copy the link'}</button>
+    </div>
+  )
 }
 
 export default function AccountMenu() {
@@ -40,8 +57,8 @@ export default function AccountMenu() {
           <button type="button" onClick={signOut} className="btn btn-outline mt-2 w-full"><LogOut className="size-4" aria-hidden="true" />Sign out</button>
         </> : <>
           <p className="font-semibold">Sign in with Google</p>
-          <p className="mt-1 text-muted-foreground">Keep your cart on every device, see your orders and book a health camp.</p>
-          {isInsideSocialApp() ? <p className="note-ok mt-4">Google sign-in does not work inside this app. Open medglowpharmacy.com.np in Chrome or Safari to sign in. You can still order here.</p> : <GoogleButton className="mt-4 w-full" />}
+          <p className="mt-1 text-muted-foreground">Sign in to order, keep your cart on every device and book a health camp.</p>
+          {isInsideSocialApp() ? <div className="mt-4"><OpenInBrowser /></div> : <GoogleButton className="mt-4 w-full" />}
         </>}
       </div>
     </details>

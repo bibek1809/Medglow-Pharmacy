@@ -1,20 +1,10 @@
 import { getAdminUser } from '@/lib/admin-auth'
+import { isPictureUrl } from '@/lib/form-input'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { createAdminClient } from '@/lib/supabase/server'
 
 function isValidTitle(title: unknown) {
   return typeof title === 'string' && title.trim().length > 0 && title.trim().length <= 500
-}
-
-function isValidUrl(url: unknown) {
-  if (typeof url !== 'string' || url.length === 0 || url.length > 2000) return false
-  if (url.startsWith('/')) return !url.startsWith('//') && !url.includes('..')
-  try {
-    const u = new URL(url)
-    return u.protocol === 'https:'
-  } catch {
-    return false
-  }
 }
 
 function isValidHeadline(headline: unknown) {
@@ -47,7 +37,7 @@ export async function POST(req: Request) {
   if (!isValidTitle(news_title)) {
     return Response.json({ error: 'Invalid news_title' }, { status: 400 })
   }
-  if (picture_link !== undefined && picture_link !== null && picture_link !== '' && !isValidUrl(picture_link)) {
+  if (picture_link !== undefined && picture_link !== null && picture_link !== '' && !isPictureUrl(picture_link)) {
     return Response.json({ error: 'Invalid picture_link URL' }, { status: 400 })
   }
   if (headline !== undefined && !isValidHeadline(headline)) {
@@ -89,7 +79,7 @@ export async function PATCH(req: Request) {
   if (news_title !== undefined && !isValidTitle(news_title)) {
     return Response.json({ error: 'Invalid news_title' }, { status: 400 })
   }
-  if (picture_link !== undefined && picture_link !== null && picture_link !== '' && !isValidUrl(picture_link)) {
+  if (picture_link !== undefined && picture_link !== null && picture_link !== '' && !isPictureUrl(picture_link)) {
     return Response.json({ error: 'Invalid picture_link URL' }, { status: 400 })
   }
   if (headline !== undefined && !isValidHeadline(headline)) {

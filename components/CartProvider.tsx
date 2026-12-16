@@ -76,10 +76,18 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     const url = new URL(window.location.href)
     const checkout = url.searchParams.has('checkout')
     const failed = url.searchParams.get('login')
-    if (!checkout && !failed) return
+    // A cart that came along from inside a social app. The server looks up every product and its price.
+    const sent = (url.searchParams.get('cart') || '').split(',').slice(0, 50).flatMap((part) => { const [slug, amount] = part.split(':'); return slug && Number(amount) > 0 ? [{ id: slug, slug, quantity: Math.min(MAX_QUANTITY, Math.floor(Number(amount))) }] : [] })
+    if (sent.length) store.set(UNSAVED_KEY, '1')
+    if (sent.length) fetch('/api/cart-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: sent }) }).then((response) => (response.ok ? response.json() : null)).then((data: { products: CardProduct[] } | null) => {
+      const amounts = new Map(sent.map((item) => [item.slug, item.quantity]))
+      const brought = (data?.products || []).filter(canOrder).map((product) => ({ product, quantity: amounts.get(product.slug) || 1 }))
+      setLines((here) => mergeCarts(here, brought))
+    }).catch(() => { /* the customer adds the products again */ })
+    if (!checkout && !failed && !sent.length) return
     if (checkout) setOpen(true)
-    if (failed) setLoginProblem(failed === 'unavailable' ? 'Google sign-in is not ready yet. You can still order without signing in.' : 'Google sign-in did not finish. Please try again, or order without signing in.')
-    url.searchParams.delete('checkout'); url.searchParams.delete('login')
+    if (failed) setLoginProblem(failed === 'unavailable' ? 'Google sign-in is not ready right now. Please try again soon, or message us on WhatsApp.' : 'Google sign-in did not finish. Please try again.')
+    url.searchParams.delete('checkout'); url.searchParams.delete('cart'); url.searchParams.delete('login')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
   }, [])
 

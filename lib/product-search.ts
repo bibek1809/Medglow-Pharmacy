@@ -70,12 +70,25 @@ function getIndex(catalogue: Product[]) {
   return index
 }
 
+const CHILD_WORDS = /\b(bab(y|ies)|newborns?|infants?|toddlers?|kids?|child(ren)?|nappy|nappies|diapers?|teeth(er|ing)|cradle cap|(my|our) (little )?(son|daughter)|bach?cha(ko)?|nani(ko)?|babu(ko)?)\b|\b\d+[- ]?(months?|mahina)\b(?! ago)|बच्चा|शिशु|नानी|डाइपर/i
+const ADULT_WORDS = /\b(adults?|for (me|myself|men|women)|my (own )?(face|skin)|mero|malai)\b|मेरो|मलाई/i
+
+/** Made for babies or children, whatever shelf it is on. */
+export const isForChildren = (product: Product) => product.department === 'baby-care' || /\b(baby|babies|kids?|child(ren)?|infant|newborn|kodomo|aiwibi|mumbuds)\b/i.test(`${product.brand} ${product.name}`)
+
+/** True when the customer asks for a baby or a child. The newest message decides, then the ones before it. */
+export function asksForChild(message: string, earlier = '') {
+  if (CHILD_WORDS.test(message)) return true
+  return !ADULT_WORDS.test(message) && CHILD_WORDS.test(earlier)
+}
+
 const BUDGET = /(?:under|below|less than|within|up ?to|max(?:imum)?|bhanda kam)\s*(?:npr|rs\.?|रु\.?)?\s*(\d[\d,]*)(?!\s*(?:ml|g|%))/
 
 /** `exact` means the customer named this product, not only a kind of product. */
 export type ProductMatch = { product: Product; score: number; exact: boolean }
 
-export function searchProducts(catalogue: Product[], question: string, limit = 12): ProductMatch[] {
+/** Products for children only come up when the question is about a child, or names that product or its brand. */
+export function searchProducts(catalogue: Product[], question: string, limit = 12, forChild = asksForChild(question)): ProductMatch[] {
   const { entries, vocabulary } = getIndex(catalogue)
   let query = question.toLowerCase()
   for (const [pattern, english] of NEPALI) query = query.replace(pattern, english)
@@ -89,7 +102,6 @@ export function searchProducts(catalogue: Product[], question: string, limit = 1
     return vocabularyList.find((word) => word.length >= 4 && closeEnough(term, word)) || term // spelling mistakes
   })
   if (!terms.length) return []
-  const wantsBaby = /\b(baby|babies|infant|newborn|nappy|diapers?)\b/.test(query)
 
   const matches: ProductMatch[] = []
   for (const { product, title, name, details } of entries) {
@@ -108,7 +120,8 @@ export function searchProducts(catalogue: Product[], question: string, limit = 1
     if (!score) continue
     const coverage = name.length ? name.filter((word) => terms.includes(word)).length / name.length : 0
     score += coverage * 6
-    if (wantsBaby) score += product.department === 'baby-care' ? 3 : -4
+    if (forChild) score += isForChildren(product) ? 3 : -4
+    else if (isForChildren(product) && coverage < 0.8 && !words(product.brand).some((word) => terms.includes(word))) continue
     if (product.inStock && product.price !== null) score += 1
     if (product.image) score += 0.5
     if (score > 1.5) matches.push({ product, score, exact: titleHits >= 2 && (coverage >= 0.8 || titleHits === terms.length) })

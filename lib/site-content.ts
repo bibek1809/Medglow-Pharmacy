@@ -2,7 +2,11 @@ import { cache } from 'react'
 import { getBlobPhotos } from '@/lib/blob-photos'
 import { photoKey } from '@/lib/product-photos'
 
-export type NewsItem = { id: string; news_title: string; picture_link: string | null; headline: string | null }
+export type NewsItem = {
+  id: string; news_title: string; picture_link: string | null; headline: string | null
+  /** Only for a health camp: the pop-up shows when and where it is, with a button to book. */
+  camp?: { when: string; place: string; text: string; href: string }
+}
 /** search: the word our products use, when it is not the brand's own name. */
 export type BrandLogo = { id: string; name: string; logo_url: string; search?: string }
 

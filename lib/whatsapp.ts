@@ -31,6 +31,9 @@ export function staffName(phone: string) {
 }
 
 const ERROR_HINTS: Record<number, string> = {
+  200: 'Meta has blocked this app or business account, so no alert can be sent. Open business.facebook.com, then Business Support Home, and developers.facebook.com, then My Apps, and follow the red message there.',
+  368: 'Meta has blocked this WhatsApp account for a while because of its rules. Open business.facebook.com, then Business Support Home.',
+  131031: 'Meta has locked this WhatsApp Business account. Open business.facebook.com, then Business Support Home, and ask for a review.',
   190: 'Access token expired or invalid: generate a new permanent token.',
   131042: 'Payment method missing on the WhatsApp account.',
   132001: 'Template missing or not approved yet.',
