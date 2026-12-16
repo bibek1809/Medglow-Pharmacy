@@ -3,7 +3,8 @@ import { getBlobPhotos } from '@/lib/blob-photos'
 import { photoKey } from '@/lib/product-photos'
 
 export type NewsItem = { id: string; news_title: string; picture_link: string | null; headline: string | null }
-export type BrandLogo = { id: string; name: string; logo_url: string }
+/** search: the word our products use, when it is not the brand's own name. */
+export type BrandLogo = { id: string; name: string; logo_url: string; search?: string }
 
 // The website must still open when the database is slow or not connected, so both return an empty list on problems.
 
@@ -17,8 +18,40 @@ export const getActiveNews = cache(async (): Promise<NewsItem[]> => {
   }
 })
 
-// Official logos from Wikimedia Commons, in public/logos/official. Cetaphil and Dove are CC BY-SA and credited on the home page.
-const OFFICIAL_LOGOS = ['Himalaya', 'Cetaphil', 'Nivea', 'Dove', 'Bioderma', 'Dettol', 'Dorco']
+// Real brand logos in public/logos/official: from each brand's own website, and from Wikimedia Commons for
+// Himalaya, Cetaphil, Nivea, Dove, Bioderma, Dettol and Dorco. Cetaphil and Dove are CC BY-SA and credited on the home page.
+const OFFICIAL_LOGOS: { name: string; file: string; search?: string }[] = [
+  { name: 'CeraVe', file: 'cerave.svg' },
+  { name: 'Cetaphil', file: 'cetaphil.png' },
+  { name: 'Dot & Key', file: 'dot-key.svg' },
+  { name: 'Minimalist', file: 'minimalist.png' },
+  { name: 'Plum', file: 'plum.svg' },
+  { name: 'The Derma Co', file: 'the-derma-co.png', search: 'Dermaco' },
+  { name: 'Mamaearth', file: 'mamaearth.png' },
+  { name: 'Pilgrim', file: 'pilgrim.png' },
+  { name: 'Himalaya', file: 'himalaya.png' },
+  { name: "Johnson's", file: 'johnsons.svg' },
+  { name: 'Bioderma', file: 'bioderma.png', search: 'Sensibio' },
+  { name: 'COSRX', file: 'cosrx.png' },
+  { name: 'Beauty of Joseon', file: 'beauty-of-joseon.png', search: 'Boj' },
+  { name: 'Anua', file: 'anua.png' },
+  { name: 'SKIN1004', file: 'skin1004.png', search: 'Centella' },
+  { name: 'The Ordinary', file: 'the-ordinary.svg', search: 'Ordinary' },
+  { name: 'The Purest Solutions', file: 'purest.jpg', search: 'Purest' },
+  { name: 'Fixderma', file: 'fixderma.svg' },
+  { name: 'Wishcare', file: 'wishcare.png' },
+  { name: 'Coxir', file: 'coxir.png' },
+  { name: 'Ceuticoz', file: 'ceuticoz.jpg', search: 'Uvicoz' },
+  { name: 'Tonymoly', file: 'tonymoly.png', search: 'Pureness' },
+  { name: 'K-Secret', file: 'k-secret.png' },
+  { name: 'Celimax', file: 'celimax.jpg' },
+  { name: 'Laboratorios Babe', file: 'babe.svg', search: 'Babe' },
+  { name: 'Malibu', file: 'malibu.svg' },
+  { name: 'Nivea', file: 'nivea.png' },
+  { name: 'Dove', file: 'dove.png' },
+  { name: 'Dettol', file: 'dettol.png' },
+  { name: 'Dorco', file: 'dorco.png' },
+]
 
 /**
  * Brand logos, best source first: Admin -> Brands, then the "logos" folder in the Blob store
@@ -29,7 +62,7 @@ export const getBrandLogos = cache(async (): Promise<BrandLogo[]> => {
   const all = [
     ...saved,
     ...Object.values(photos?.logos || {}).map(({ url, file }) => ({ id: `blob-${file}`, name: file.replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()), logo_url: url })),
-    ...OFFICIAL_LOGOS.map((name) => ({ id: `official-${name}`, name, logo_url: `/logos/official/${name.toLowerCase()}.png` })),
+    ...OFFICIAL_LOGOS.map(({ name, file, search }) => ({ id: `official-${name}`, name, search, logo_url: `/logos/official/${file}` })),
   ]
   const seen = new Set<string>()
   return all.filter((logo) => { const key = photoKey(logo.name); return !seen.has(key) && seen.add(key) })

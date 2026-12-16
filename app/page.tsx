@@ -78,9 +78,13 @@ export default async function HomePage() {
   const brands = getBrandCollections(products)
   // Brands with a logo come first, then the biggest other brands by name.
   const brandOf = new Map(brands.map((brand) => [photoKey(brand.name), brand]))
-  const withLogo = new Set(logos.map((logo) => photoKey(logo.name)))
+  const withLogo = new Set(logos.flatMap((logo) => [photoKey(logo.name), photoKey(logo.search || logo.name)]))
   const brandTiles = [
-    ...logos.map((logo) => ({ name: brandOf.get(photoKey(logo.name))?.name || logo.name, path: brandOf.get(photoKey(logo.name))?.path || `/shop?q=${encodeURIComponent(logo.name)}`, logo: logo.logo_url })),
+    ...logos.map((logo) => {
+      const word = logo.search || logo.name
+      const brand = brandOf.get(photoKey(word))
+      return { name: logo.search ? logo.name : brand?.name || logo.name, path: brand?.path || `/shop?q=${encodeURIComponent(word)}`, logo: logo.logo_url }
+    }),
     ...brands.filter((brand) => !withLogo.has(photoKey(brand.name))).map((brand) => ({ name: brand.name, path: brand.path, logo: '' })),
   ].slice(0, Math.max(18, Math.min(logos.length, 36)))
   const photoOf = (find: RegExp) => [...inStock, ...products].find((product) => product.image && find.test(product.name))?.image

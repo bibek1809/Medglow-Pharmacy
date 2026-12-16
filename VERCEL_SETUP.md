@@ -44,7 +44,7 @@ Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API
 
 Photos in Blob are used by themselves: a file in `products/` named like the product (`Aiwibi Shampoo-300 ML.jpg` or `aiwibi-shampoo-300-ml.jpg`) shows on that product within 3 hours, or at once after **Find photos in storage**. A photo chosen in Admin for a product always wins. The 36 first photos (hands, shelves) are still in the store but are skipped (`data/retired-photos.json`); you can delete them in Vercel.
 
-**Brand logos** work the same way: put them in a Blob folder named `logos`, one file per brand (`cerave.png`, `dot-key.png`), or add them in Admin -> Brands. Real logos for 7 brands come with the website (`public/logos/official`, from Wikimedia Commons). Brands without a logo show their name.
+**Brand logos** work the same way: put them in a Blob folder named `logos`, one file per brand (`cerave.png`, `dot-key.png`), or add them in Admin -> Brands. Real logos for 30 brands come with the website (`public/logos/official`, from the brands' own websites and Wikimedia Commons; the list is in `lib/site-content.ts`). Brands without a logo show their name.
 
 **Reload MedGlow list** replaces your own changes and photo links, so use it only to start again. The store is private, so the site serves photos itself at `/product-photo/...`.
 
