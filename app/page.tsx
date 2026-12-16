@@ -68,6 +68,7 @@ const ROWS = [
 /** Every part of the site has its own page. These links lead to the ones that are not in the header. */
 const MORE = [
   { href: '/career', title: 'Career', text: 'Work with us at the pharmacy in Dadhikot' },
+  { href: '/blog', title: 'Blog', text: 'Skin care guides, myths and news' },
   { href: '/videos', title: 'Videos', text: 'Our most watched skin care videos on TikTok' },
   { href: '/services', title: 'Services', text: 'Skin care guidance, blood samples and baby care' },
   { href: '/contact', title: 'Visit us', text: 'Directions, opening hours and messages' },
@@ -233,7 +234,7 @@ export default async function HomePage() {
       </section>
 
       <nav className="border-t border-border bg-muted py-10 sm:py-14" aria-label="More from MedGlow">
-        <ul className="wrap grid gap-x-10 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="wrap grid gap-x-10 gap-y-2 sm:grid-cols-2 lg:grid-cols-5">
           {MORE.map(({ href, title, text }) => (
             <li key={href}>
               <Link href={href} className="group block py-3 transition-colors hover:text-primary">

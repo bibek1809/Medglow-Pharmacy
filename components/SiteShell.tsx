@@ -26,6 +26,7 @@ const NAV = [
   { href: '/shop/baby-care', label: 'Baby care' },
   { href: '/brands', label: 'Brands' },
   { href: '/camps', label: 'Health camps' },
+  { href: '/blog', label: 'Blog' },
 ]
 
 /** The top line stays on the screen. The line below it (search on a phone, product types on a computer) scrolls away. */
@@ -78,7 +79,7 @@ function SiteFooter() {
         <nav aria-label="Help">
           <h2 className="font-semibold text-white">Help</h2>
           <ul className="mt-3 space-y-2.5">
-            {[['/how-to-order', 'How to order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/career', 'Career'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
+            {[['/how-to-order', 'How to order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/career', 'Career'], ['/blog', 'Blog'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
           </ul>
         </nav>
         <div>

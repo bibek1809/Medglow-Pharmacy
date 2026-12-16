@@ -22,6 +22,7 @@ const LINKS = [
   ['/how-to-order', 'How to order'],
   ['/contact', 'Contact'],
   ['/career', 'Career'],
+  ['/blog', 'Blog'],
 ]
 
 /** The menu fills the whole screen. A real dialog keeps the keyboard inside and closes with Escape. */
