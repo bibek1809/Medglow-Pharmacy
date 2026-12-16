@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useState } from 'react'
 import { BLOG_CATEGORIES, blogDate, categoryName, type BlogCard, type BlogCategory } from '@/lib/blog'
 

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import SiteShell, { Breadcrumbs } from '@/components/SiteShell'
 
 /** Layout shared by the terms and the privacy policy. */

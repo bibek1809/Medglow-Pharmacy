@@ -3,20 +3,24 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
+// Mobile networks in Nepal put many customers behind one address, so the limits leave room for several people.
 const RATE_LIMIT_RULES = [
   { matcher: /^\/api\/admin\/login$/, limit: 8, windowMs: 15 * 60_000 },
   { matcher: /^\/api\/admin\//, limit: 240, windowMs: 60_000 },
   { matcher: /^\/api\/inquiries$/, limit: 20, windowMs: 60_000 },
-  { matcher: /^\/api\/orders$/, limit: 5, windowMs: 60_000 },
-  { matcher: /^\/api\/chat$/, limit: 20, windowMs: 60_000 },
-  { matcher: /^\/api\/account$/, limit: 90, windowMs: 60_000 },
-  { matcher: /^\/api\/camps$/, limit: 20, windowMs: 60_000 },
-  { matcher: /^\/auth\//, limit: 20, windowMs: 60_000 },
-  { matcher: /^\/api\//, limit: 40, windowMs: 60_000 },
+  { matcher: /^\/api\/orders$/, limit: 15, windowMs: 60_000 },
+  { matcher: /^\/api\/chat$/, limit: 40, windowMs: 60_000 },
+  { matcher: /^\/api\/account$/, limit: 240, windowMs: 60_000 },
+  { matcher: /^\/api\/camps$/, limit: 40, windowMs: 60_000 },
+  { matcher: /^\/auth\//, limit: 60, windowMs: 60_000 },
+  { matcher: /^\/api\//, limit: 120, windowMs: 60_000 },
 ]
 
 // Meta's servers call the webhook from shared IPs: never rate-limit it (it is protected by the signature check).
 const RATE_LIMIT_EXEMPT = [/^\/api\/whatsapp\/webhook$/]
+
+// No form on the website sends more text than this. Only the admin uploads files.
+const MAX_BODY_BYTES = 256 * 1024
 
 const rateLimitStore = new Map<string, { count: number; firstRequestAt: number }>()
 const CLEANUP_INTERVAL_MS = 10 * 60_000
@@ -37,6 +41,7 @@ function getRateLimitRule(pathname: string) {
 
 function cleanupStore() {
   const now = Date.now()
+  if (rateLimitStore.size > 50_000) rateLimitStore.clear() // an attack from very many addresses must not fill the memory
   if (now - lastCleanup < CLEANUP_INTERVAL_MS) return
   for (const [key, value] of rateLimitStore.entries()) {
     if (now - value.firstRequestAt > 20 * 60_000) {
@@ -148,6 +153,10 @@ export async function middleware(request: NextRequest) {
     return applyHeaders(NextResponse.json({ error: 'Please use the MedGlow website for this.' }, { status: 403 }))
   }
 
+  if (changesData && pathname.startsWith('/api/') && !pathname.startsWith('/api/admin/') && Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {
+    return applyHeaders(NextResponse.json({ error: 'This is too much text. Please send less.' }, { status: 413 }))
+  }
+
   const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/')
   const response = applyHeaders(isAdminPage ? await renewAdminLogin(request) : NextResponse.next())
   if (isAdminPage || pathname.startsWith('/api/admin/')) {
@@ -158,5 +167,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt).*)'],
+  // Pictures, videos and code files do not need these checks. One visit to the home page loads more than 100 of them.
+  matcher: ['/((?!_next/static|_next/image|.*\\.(?:webp|jpg|jpeg|png|svg|ico|mp4|txt)$).*)'],
 }

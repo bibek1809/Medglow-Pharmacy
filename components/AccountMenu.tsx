@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useEffect, useState } from 'react'
 import { Copy, LayoutDashboard, LogOut, Package } from 'lucide-react'
 import { GoogleIcon } from '@/components/BrandIcons'

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'
 import { BRAND_INFO } from '@/lib/brand-info'
 import { getBrandCollections } from '@/lib/collections'

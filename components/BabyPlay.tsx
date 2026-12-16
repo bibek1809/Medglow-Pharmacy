@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useRef, type MouseEvent, type PointerEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
 import Rise from '@/components/Rise'

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { ArrowRight, Baby, HeartPulse, Sparkles, TestTube, type LucideIcon } from 'lucide-react'
 import SiteShell, { PageHead } from '@/components/SiteShell'
 import { pageMetadata } from '@/lib/seo'

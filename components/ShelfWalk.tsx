@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react'
 import { AddToCart } from '@/components/CartButtons'

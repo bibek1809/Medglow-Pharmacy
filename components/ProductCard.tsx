@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { AddToCart } from '@/components/CartButtons'
 import ProductPhoto from '@/components/ProductPhoto'
 import { departmentLabel, formatNPR, type CardProduct } from '@/lib/product-types'

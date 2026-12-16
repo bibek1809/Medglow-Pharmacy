@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { InstagramIcon, Logo, TikTokIcon, WhatsAppIcon } from '@/components/BrandIcons'

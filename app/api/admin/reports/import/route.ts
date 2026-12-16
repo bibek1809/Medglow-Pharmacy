@@ -2,7 +2,6 @@ import { read, utils } from 'xlsx'
 import { getAdminUser as requireAdmin } from '@/lib/admin-auth'
 import { createAdminClient } from '@/lib/supabase/server'
 import { bsToAd } from '@/lib/nepali-date'
-import { ensureAdminReportsTable } from '@/lib/admin-reports-schema'
 
 const numericFields = {
   'Total Sales': 'total_sales',
@@ -60,7 +59,6 @@ export async function POST(request: Request) {
   if (!fileName.endsWith('.xlsx') && !fileName.endsWith('.csv')) return Response.json({ error: 'Only .xlsx and .csv files are supported' }, { status: 400 })
 
   try {
-    await ensureAdminReportsTable()
     const workbook = read(Buffer.from(await file.arrayBuffer()), { cellDates: true })
     const sheet = workbook.Sheets[workbook.SheetNames[0]]
     const rows = utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null })
@@ -79,7 +77,10 @@ export async function POST(request: Request) {
     if (duplicateDates.length) return Response.json({ error: `Duplicate BS dates found in workbook near row ${duplicateDates[0].row}` }, { status: 400 })
     const payload = reports.map(({ row: _row, ...report }) => ({ ...report, updated_at: new Date().toISOString() }))
     const { data, error } = await createAdminClient().from('admin_reports').upsert(payload, { onConflict: 'report_date' }).select('id,report_date')
-    if (error) return Response.json({ error: `Import failed: ${error.message}` }, { status: 500 })
+    if (error) {
+      console.error('Report import failed', error.code, error.message)
+      return Response.json({ error: 'The database did not save the reports. Please try again.' }, { status: 500 })
+    }
     return Response.json({ imported: data?.length ?? 0 })
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : 'Unable to import workbook' }, { status: 400 })

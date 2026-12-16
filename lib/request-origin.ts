@@ -3,7 +3,6 @@ const trustedOrigins = new Set([
   'https://medglowpharmacy.com.np',
   'https://www.medglowpharmacy.com.np',
   'https://www.medglowpharmacy.com',
-  'http://localhost:3000',
 ])
 
 export function isTrustedMutationOrigin(request: Request) {

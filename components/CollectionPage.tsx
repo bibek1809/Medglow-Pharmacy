@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import type { ReactNode } from 'react'
 import ShopCatalogue from '@/components/ShopCatalogue'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'

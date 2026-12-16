@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
 import { WhatsAppIcon } from '@/components/BrandIcons'

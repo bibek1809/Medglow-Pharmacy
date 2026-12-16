@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useCallback, useEffect, useState } from 'react'
 import { LogOut, RotateCcw } from 'lucide-react'
 import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/AccountMenu'

@@ -134,7 +134,17 @@ const nextConfig = {
       { source: '/products/wonder-cramide-toner-100ml', destination: '/products/wonder-ceramide-toner-100ml', permanent: true },
     ]
   },
-  // Security headers are set in middleware.ts.
+  // The other security headers are set in middleware.ts, which skips pictures and videos.
+  async headers() {
+    const keep = [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' }]
+    return [
+      { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' }] },
+      // A returning visitor does not load these again for a week. Give a changed picture a new file name.
+      { source: '/shelf/:path*', headers: keep },
+      { source: '/logos/:path*', headers: keep },
+      { source: '/scenes/:path*', headers: keep },
+    ]
+  },
   poweredByHeader: false,
 }
 

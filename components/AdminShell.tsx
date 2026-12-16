@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarCheck, ChartColumn, ExternalLink, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, Smartphone, Tag, type LucideIcon } from 'lucide-react'

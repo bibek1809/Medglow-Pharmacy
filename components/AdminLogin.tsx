@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useEffect, useState, type FormEvent } from 'react'
 import { GoogleButton } from '@/components/AccountMenu'
 import { LogoMark } from '@/components/BrandIcons'

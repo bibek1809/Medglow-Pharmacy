@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/AppLink'
 import { useEffect, useState } from 'react'
 import { CalendarCheck, ImageOff, MessageSquare, Megaphone, PackageX, Plus, ShoppingBag } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
