@@ -229,7 +229,7 @@ export default async function HomePage() {
             <div className="mt-7 space-y-2 text-lg"><p className="flex gap-3"><MapPin className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />{siteConfig.address}</p><p className="flex gap-3"><Clock className="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />{siteConfig.hours}</p></div>
             <div className="mt-7 flex flex-wrap gap-3"><a href={siteConfig.map} target="_blank" rel="noopener noreferrer" className="btn btn-primary">Get directions</a><a href={`tel:${siteConfig.phone}`} className="btn btn-outline"><Phone className="size-4" aria-hidden="true" />Call us</a></div>
           </div>
-          <SceneVideo name="shop" width={720} height={720} label="3D animation of the MedGlow Pharmacy building in Harsha Chowk, moving from the street to the shop window" className="mx-auto aspect-square w-full max-w-md rounded-3xl lg:max-w-none" />
+          <SceneVideo name="shop" width={720} height={720} label="3D animation of MedGlow Pharmacy in Harsha Chowk, moving from the street through the door and along the shelves" className="mx-auto aspect-square w-full max-w-md rounded-3xl lg:max-w-none" />
         </div>
       </section>
 
