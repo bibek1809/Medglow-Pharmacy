@@ -1,7 +1,7 @@
 import { after } from 'next/server'
 import { bookingWhatsAppLink, dispatchBookingAlerts, getCamps, newBookingNumber, type CampBooking } from '@/lib/camp-bookings'
 import { campDates } from '@/lib/camp-dates'
-import { CAMP_TIMES, canBook } from '@/lib/camps'
+import { campSlots, canBook } from '@/lib/camps'
 import { getCustomer } from '@/lib/customer'
 import { normalizePhone, personKey, text } from '@/lib/form-input'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -43,10 +43,12 @@ export async function POST(request: Request) {
   if (body.agree !== true) return fail('Please agree that we may keep these details for the camp.', 400)
 
   const day = camp.days.find((item) => item.date === body.day)
-  const time = CAMP_TIMES.includes(body.time) ? body.time : CAMP_TIMES[0]
+  if (camp.days.length && !day) return fail('Please choose the day you will come.', 400)
+  const time = campSlots(camp).find((slot) => slot === body.time)
+  if (!time) return fail('Please choose a time while the camp is open.', 400)
   const values = {
     camp_id: camp.id, camp_title: camp.title, camp_date: camp.date, camp_end: camp.end, user_id: user.id, email: text(user.email, 320), full_name, phone, age, address,
-    preferred_time: day ? `${day.label}, ${time}` : time, note: text(body.note, 500),
+    preferred_time: day ? `${day.label}, ${time.replace(' to ', '-')}` : time, note: text(body.note, 500),
   }
   // A database problem must never lose a booking: WhatsApp still opens with all the details, just without a number.
   const sendOnly = () => Response.json({ bookingNumber: null, whatsappLink: bookingWhatsAppLink({ booking_number: null, ...values }) }, { status: 201, ...PRIVATE })

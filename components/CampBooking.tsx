@@ -5,11 +5,11 @@ import { CalendarDays, MapPin } from 'lucide-react'
 import { GoogleButton, isInsideSocialApp } from '@/components/AccountMenu'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
-import { CAMP_TIMES, campWhen, canBook, statusLabel, type Camp } from '@/lib/camps'
+import { campSlots, campWhen, canBook, statusLabel, type Camp } from '@/lib/camps'
 import { siteConfig } from '@/lib/site-config'
 
 type MyBooking = { id: string; booking_number: string; camp_title: string; when: string; full_name: string; status: string }
-const EMPTY = { name: '', phone: '', age: '', address: '', day: '', time: CAMP_TIMES[0], note: '', agree: false }
+const EMPTY = { name: '', phone: '', age: '', address: '', day: '', time: '', note: '', agree: false }
 
 export default function CampBooking({ camps }: { camps: Camp[] }) {
   const { loginOn, user } = useCart()
@@ -30,7 +30,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
   const choose = (id: string) => {
     // The address keeps the choice, so it is still there after signing in with Google.
     window.history.replaceState(window.history.state, '', `/camps?camp=${id}`)
-    setCampId(id); setForm((value) => ({ ...value, day: '' })); setDone(null); setError('')
+    setCampId(id); setForm((value) => ({ ...value, day: '', time: '' })); setDone(null); setError('')
   }
 
   const load = useCallback(() => fetch('/api/camps', { cache: 'no-store' }).then((response) => response.json()).then((data) => setBookings(data.bookings || [])).catch(() => { /* the form still works */ }), [])
@@ -123,7 +123,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
             </div>
             <label className="label">Address<input required minLength={2} maxLength={200} placeholder="Dadhikot, Bhaktapur" className="field" {...field('address')} /></label>
             {camp.days.length > 0 && <label className="label">Which day will you come?<select required className="field" {...field('day')}><option value="">Choose a day</option>{camp.days.map((day) => <option key={day.date} value={day.date}>{day.label}</option>)}</select></label>}
-            <label className="label">Best time for you<select className="field" {...field('time')}>{CAMP_TIMES.map((time) => <option key={time}>{time}</option>)}</select></label>
+            <label className="label">What time will you come?<select required className="field" {...field('time')}><option value="">Choose a time</option>{campSlots(camp).map((slot) => <option key={slot} value={slot}>{slot}</option>)}</select></label>
             <label className="label">Anything we should know? (optional)<textarea rows={2} maxLength={500} className="field" {...field('note')} /></label>
             <label className="flex gap-3 text-sm leading-relaxed"><input type="checkbox" required checked={form.agree} onChange={(event) => setForm({ ...form, agree: event.target.checked })} className="mt-1 size-4 shrink-0 accent-primary" /><span>MedGlow may keep these details to organise the camp and contact me. If the person is under 18, I am their parent or guardian.</span></label>
             {error && <p role="alert" className="note-error">{error}</p>}

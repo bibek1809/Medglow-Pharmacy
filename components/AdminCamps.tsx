@@ -103,7 +103,7 @@ export default function AdminCamps() {
   const shown = all.filter((item) => (!filter || item.camp_id === filter) && `${item.full_name} ${item.phone} ${item.email} ${item.address} ${item.booking_number}`.toLowerCase().includes(term))
   const coming = (camp: Camp) => all.filter((item) => item.camp_id === camp.id && (item.camp_date || null) === camp.date && ['new', 'confirmed'].includes(item.status)).length
   const exportCsv = () => downloadCsv(`medglow-camp-bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Booking', 'Camp', 'Camp date', 'Name', 'Age', 'Phone', 'Email', 'Address', 'Best time', 'Note', 'Status', 'Accepted by', 'Booked on'].map(csvCell).join(','),
+    ['Booking', 'Camp', 'Camp date', 'Name', 'Age', 'Phone', 'Email', 'Address', 'Time', 'Note', 'Status', 'Accepted by', 'Booked on'].map(csvCell).join(','),
     ...shown.map((item) => [item.booking_number, item.camp_title, item.when, item.full_name, item.age, item.phone, item.email, item.address, item.preferred_time, item.note, statusLabel(item.status), item.handled_by_name, new Date(item.created_at).toLocaleString('en-GB')].map(csvCell).join(',')),
   ])
 
@@ -137,7 +137,7 @@ export default function AdminCamps() {
                   <span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[item.status] || 'bg-muted text-foreground'}`}>{statusLabel(item.status)}</span>
                 </div>
                 <div className="mt-4 grid gap-x-5 gap-y-1.5 text-sm sm:grid-cols-2">
-                  <div className="space-y-1.5"><p className="text-base font-medium">{item.camp_title || 'Health camp'}</p><p className="text-muted-foreground">{item.when}</p><p className="text-muted-foreground">Best time: {item.preferred_time || 'Any time'}</p></div>
+                  <div className="space-y-1.5"><p className="text-base font-medium">{item.camp_title || 'Health camp'}</p><p className="text-muted-foreground">{item.when}</p><p className="text-muted-foreground">Time: {item.preferred_time || 'Any time'}</p></div>
                   <div className="min-w-0 space-y-1.5"><p className="break-words font-medium">{item.address}</p><p className="text-muted-foreground">+{item.phone}</p><p className="break-all text-muted-foreground">{item.email}</p>{item.handled_by_name && <p className="text-muted-foreground">Accepted by {item.handled_by_name}</p>}</div>
                 </div>
                 {item.note && <p className="mt-3 break-words rounded-lg bg-muted p-2.5 text-sm">{item.note}</p>}

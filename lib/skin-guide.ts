@@ -6,7 +6,7 @@ import { NEPALI_ADVICE } from '@/lib/nepali-words'
 
 type SkinTopic = { id: string; test: RegExp; advice: string }
 
-const PREGNANCY = /pregnan|breast ?feed|garbhavati|गर्भवती|stan ?pan/
+export const PREGNANCY = /pregnan|breast ?feed|garbhavati|गर्भवती|stan ?pan/
 const NOT_IN_PREGNANCY = /retin|adapalene|hydroquinone/i
 
 /** True when a product must not be suggested in this conversation. */

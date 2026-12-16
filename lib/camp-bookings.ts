@@ -54,7 +54,7 @@ function bookingLines(booking: Details) {
     `Age: ${booking.age}`,
     `Phone: +${booking.phone}`,
     `Address: ${booking.address}`,
-    ...(booking.preferred_time ? [`Best time: ${booking.preferred_time}`] : []),
+    ...(booking.preferred_time ? [`Time: ${booking.preferred_time}`] : []),
     ...(booking.note ? [`Note: ${booking.note}`] : []),
   ]
 }
