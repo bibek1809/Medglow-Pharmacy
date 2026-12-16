@@ -33,7 +33,7 @@ SHOP FACTS
 - Delivery across Nepal, usually 1-3 business days. Free above NPR 20,000; otherwise the team confirms the charge on WhatsApp
 - How to order: add products to the cart at /shop, fill in name, phone and location, then send the ready-made order on WhatsApp. The team confirms stock, delivery and payment there. Nothing is paid on the website
 - There is no order tracking on the website. For news about an order, the customer writes to the shop on WhatsApp with the order number
-- The website sells skin care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp
+- The website sells skin care, hair care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp
 - In the shop: prescription service, skin care advice, blood testing, baby care, vitamins, first aid and elderly care products
 - Health camps: Blood Test Camp, Free Skin Camp, Free Dental Camp. People book at /camps after signing in with Google. Dates are shown there: never guess a date, price or number of seats
 - Jobs: /career (apply by email)
@@ -172,7 +172,7 @@ function offlineReply(message: string, matches: ProductMatch[], viewing?: Produc
   if (has(/deliver|shipping|courier/)) return only(`We deliver across Nepal, usually in 1-3 business days. Delivery is free above NPR 20,000. For smaller orders our team confirms the charge on WhatsApp: ${PHONE}`)
   if (has(/\b(pay|payment|esewa|khalti|cash|cod)\b/)) return only(`Nothing is paid on the website. Send your order on WhatsApp and our team will confirm how to pay: ${PHONE}`)
   if (has(/how (do|can|to).*(order|buy)|order garn/)) return only('Add products to your cart at /shop, enter your name, phone and location, then send the ready-made order on WhatsApp. Our team confirms stock and delivery.')
-  if (!advice && has(/prescription|medicine|tablet|antibiotic|blood test|ausadhi/)) return only(`Our pharmacist handles medicines, prescriptions and blood tests in the shop or on WhatsApp: ${PHONE}. The website sells skin care and baby care only.`)
+  if (!advice && has(/prescription|medicine|tablet|antibiotic|blood test|ausadhi/)) return only(`Our pharmacist handles medicines, prescriptions and blood tests in the shop or on WhatsApp: ${PHONE}. The website sells skin care, hair care and baby care only.`)
   if (has(/\b(contact|phone|whatsapp|instagram|tiktok|email)\b/)) return only(`WhatsApp and phone: ${PHONE}\nEmail: pharmacymedglow@gmail.com\nInstagram: ${siteConfig.instagram}\nTikTok: ${siteConfig.tiktok}`)
 
   const answer = advice || (has(/routine|skin|\bface\b|chhala|छाला/) ? 'A simple routine: gentle cleanser, moisturizer and SPF 30+ in the morning; cleanser and moisturizer at night. Add one treatment at a time and patch-test first. What is your skin type and main concern?' : '')

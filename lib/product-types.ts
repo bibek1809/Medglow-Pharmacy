@@ -1,4 +1,4 @@
-export type ProductDepartment = 'skincare' | 'baby-care'
+export type ProductDepartment = 'skincare' | 'hair-care' | 'baby-care'
 
 export type Product = {
   id: string
@@ -55,7 +55,7 @@ export function canOrder(product: Pick<Product, 'inStock' | 'price'>) {
 }
 
 export function departmentLabel(department: ProductDepartment) {
-  return department === 'baby-care' ? 'Baby care' : 'Skin care'
+  return department === 'baby-care' ? 'Baby care' : department === 'hair-care' ? 'Hair care' : 'Skin care'
 }
 
 export function formatNPR(price: number | null, currency = 'NPR') {

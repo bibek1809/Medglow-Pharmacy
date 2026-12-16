@@ -14,6 +14,8 @@ const SHAPES: [RegExp, Shape][] = [
   [/body ?wash|shower|shampoo|liquid soap|laundry|foaming|head-to-toe/, 'pump'],
   [/toner|mist|spray|oil|micellar|h2o|h20|glycerine|milk|powder/, 'bottle'],
   [/lotion/, 'pump'],
+  [/massager/, 'box'],
+  [/hair mask/, 'jar'],
   [/whitening cream|night|butter|ghee cream|balm|lipidz|vaseline|vaslin|snail|retinal cream|bamboo/, 'jar'],
 ]
 
@@ -33,6 +35,7 @@ export function packShape(product: Art): Shape {
 function tone(product: Art) {
   const words = `${product.category} ${product.name}`.toLowerCase()
   if (product.department === 'baby-care') return { body: '#9db8c9', cap: '#f6f8f9', ink: '#0b2747' }
+  if (product.department === 'hair-care') return { body: '#6d7f72', cap: '#e8ebe6', ink: '#ffffff' }
   if (/sun|spf|uv/.test(words)) return { body: '#e6bd68', cap: '#ffffff', ink: '#2c2108' }
   if (/wash|cleans|soap|scrub|toner/.test(words)) return { body: '#5f7c8a', cap: '#e9eef0', ink: '#ffffff' }
   if (/serum|peel|essence|eye/.test(words)) return { body: '#1d4a7c', cap: '#d9b26a', ink: '#ffffff' }
@@ -70,24 +73,33 @@ function Pack({ shape, body, cap }: { shape: Shape; body: string; cap: string })
   }
 }
 
+/** Only the pack, without a name. Also used in the round categories on the home page. */
+export function PackDrawing({ product, className }: { product: Art; className: string }) {
+  const shape = packShape(product)
+  const { body, cap } = tone(product)
+  const id = `shine-${shape}`
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+      <defs><linearGradient id={id}><stop offset="0" stopColor="#0b2747" stopOpacity="0.22" /><stop offset="0.24" stopColor="#fff" stopOpacity="0.34" /><stop offset="0.5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#0b2747" stopOpacity="0.24" /></linearGradient></defs>
+      <ellipse cx="50" cy="88" rx="36" ry="3.6" fill="#0b2747" fillOpacity="0.16" />
+      <Pack shape={shape} body={body} cap={cap} />
+      <g style={{ mixBlendMode: 'soft-light' }}><Pack shape={shape} body={`url(#${id})`} cap={`url(#${id})`} /></g>
+    </svg>
+  )
+}
+
 /**
  * Shown when a product has no photo: a drawn pack of the right kind with the product's own name on it.
  * It always says "Drawing", so nobody takes it for the real pack.
  */
 export default function ProductCardArt({ product, large = false }: { product: Art; large?: boolean }) {
   const shape = packShape(product)
-  const { body, cap, ink } = tone(product)
+  const { ink } = tone(product)
   const [left, top, width, height] = LABEL[shape]
-  const id = `shine-${shape}`
   const name = product.name.replace(/\s*\([^)]*\)\s*$/, '')
   return (
     <div className="relative aspect-square size-full overflow-hidden bg-gradient-to-b from-white to-secondary" style={{ containerType: 'inline-size' }}>
-      <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full">
-        <defs><linearGradient id={id}><stop offset="0" stopColor="#0b2747" stopOpacity="0.22" /><stop offset="0.24" stopColor="#fff" stopOpacity="0.34" /><stop offset="0.5" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#0b2747" stopOpacity="0.24" /></linearGradient></defs>
-        <ellipse cx="50" cy="88" rx="36" ry="3.6" fill="#0b2747" fillOpacity="0.16" />
-        <Pack shape={shape} body={body} cap={cap} />
-        <g style={{ mixBlendMode: 'soft-light' }}><Pack shape={shape} body={`url(#${id})`} cap={`url(#${id})`} /></g>
-      </svg>
+      <PackDrawing product={product} className="absolute inset-0 size-full" />
       <span className="absolute flex flex-col items-center justify-center gap-[1cqw] overflow-hidden text-center leading-[1.15]" style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, color: ink }}>
         <span className="line-clamp-5 w-full font-display text-[5.4cqw] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">{name}</span>
       </span>

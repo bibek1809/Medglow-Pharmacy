@@ -30,7 +30,7 @@ export default function HowToOrderPage() {
           <Link href="/shop" className="btn btn-primary">Shop products</Link>
           <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Order by chat</a>
         </div>
-        <p className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">Only skin care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
+        <p className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
       </div>
     </SiteShell>
   )

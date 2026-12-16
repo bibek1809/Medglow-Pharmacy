@@ -22,6 +22,12 @@ const nextConfig = {
     return [
       { source: '/careers', destination: '/career', permanent: true },
       { source: '/track', destination: '/how-to-order', permanent: false },
+      // Products that were listed twice.
+      { source: '/products/ad-antiacne-facewash', destination: '/products/ad-anti-acne-facewash', permanent: true },
+      { source: '/products/aiwibi-nb-22-pcs', destination: '/products/aiwibi-nb22-pcs', permanent: true },
+      { source: '/products/ethiglo-face-wash-70g', destination: '/products/ethiglo-facewash-70g', permanent: true },
+      { source: '/products/glutafine-face-wash-70g', destination: '/products/glutafine-facewash-70g', permanent: true },
+      { source: '/products/moiz-clea-nsing-lotion-400ml', destination: '/products/moiz-cleansing-lotion-400ml', permanent: true },
     ]
   },
   // Security headers are set in middleware.ts.

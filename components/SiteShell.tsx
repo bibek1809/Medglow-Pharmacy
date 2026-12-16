@@ -16,11 +16,14 @@ export { default as SearchForm } from '@/components/SearchForm'
 
 const NAV = [
   { href: '/shop/skin-care', label: 'Skin care' },
-  { href: '/shop/baby-care', label: 'Baby care' },
   { href: '/shop/sunscreen', label: 'Sunscreen' },
   { href: '/shop/face-wash-cleanser', label: 'Face wash' },
   { href: '/shop/moisturizer-cream', label: 'Moisturiser' },
+  { href: '/shop/toner-face-mist', label: 'Toner' },
   { href: '/shop/serum', label: 'Serum' },
+  { href: '/shop/lip-care', label: 'Lip care' },
+  { href: '/shop/hair-care', label: 'Hair care' },
+  { href: '/shop/baby-care', label: 'Baby care' },
   { href: '/brands', label: 'Brands' },
   { href: '/camps', label: 'Health camps' },
 ]
@@ -45,7 +48,7 @@ function SiteHeader() {
       </header>
       <div className="border-b border-border bg-card">
         <div data-phone-search className="md:hidden"><SearchForm id="phone-search" className="wrap pb-3" /></div>
-        <nav aria-label="Main" className="wrap hidden gap-6 overflow-x-auto whitespace-nowrap text-sm font-medium [scrollbar-width:none] md:flex lg:gap-9">
+        <nav aria-label="Main" className="wrap hidden gap-6 overflow-x-auto whitespace-nowrap text-sm font-medium [scrollbar-width:none] md:flex xl:gap-8">
           {NAV.map((item) => <Link key={item.href} href={item.href} className="border-b-2 border-transparent py-3 transition-colors hover:border-primary hover:text-primary">{item.label}</Link>)}
         </nav>
       </div>
@@ -69,7 +72,7 @@ function SiteFooter() {
         <nav aria-label="Shop">
           <h2 className="font-semibold text-white">Shop</h2>
           <ul className="mt-3 space-y-2.5">
-            {[['/shop/sunscreen', 'Sunscreen'], ['/shop/face-wash-cleanser', 'Face wash'], ['/shop/moisturizer-cream', 'Moisturiser'], ['/shop/serum', 'Serum'], ['/shop/baby-care', 'Baby care'], ['/brands', 'All brands']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
+            {[['/shop/sunscreen', 'Sunscreen'], ['/shop/face-wash-cleanser', 'Face wash'], ['/shop/moisturizer-cream', 'Moisturiser'], ['/shop/toner-face-mist', 'Toner'], ['/shop/serum', 'Serum'], ['/shop/lip-care', 'Lip care'], ['/shop/hair-care', 'Hair care'], ['/shop/baby-care', 'Baby care'], ['/brands', 'All brands']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
           </ul>
         </nav>
         <nav aria-label="Help">
@@ -89,7 +92,7 @@ function SiteFooter() {
         </div>
       </div>
       <div className="wrap mt-10 border-t border-white/20 pb-24 pt-6 text-xs leading-relaxed text-white/80 sm:pb-8">
-        <p>Only skin care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
+        <p>Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
         <p className="mt-2">© {new Date().getFullYear()} MedGlow Pharmacy. Some product photos: Open Beauty Facts contributors, CC BY-SA 3.0.</p>
       </div>
     </footer>

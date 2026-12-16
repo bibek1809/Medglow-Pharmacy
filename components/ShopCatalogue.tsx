@@ -9,6 +9,7 @@ const PAGE_SIZE = 24
 const DEPARTMENTS: { value: ProductDepartment | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'skincare', label: 'Skin care' },
+  { value: 'hair-care', label: 'Hair care' },
   { value: 'baby-care', label: 'Baby care' },
 ]
 const SORTS: Record<string, { label: string; compare: (a: CardProduct, b: CardProduct) => number }> = {
@@ -37,7 +38,7 @@ export default function ShopCatalogue({ products }: { products: CardProduct[] })
     const wantedBrand = params.get('brand')
     if (wantedBrand && products.some((product) => product.brand === wantedBrand)) setBrand(wantedBrand)
     const dept = params.get('dept')
-    if (dept === 'skincare' || dept === 'baby-care') setDepartment(dept)
+    if (dept === 'skincare' || dept === 'hair-care' || dept === 'baby-care') setDepartment(dept)
   }, [products])
   useEffect(() => { setVisible(PAGE_SIZE) }, [department, category, brand, query, sort])
 

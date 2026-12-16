@@ -6,8 +6,8 @@ import { pageMetadata } from '@/lib/seo'
 export const revalidate = 60
 
 export const metadata = pageMetadata({
-  title: 'Shop skin care and baby care in Nepal',
-  description: 'Sunscreen, face wash, serum, moisturiser, diapers and baby care with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
+  title: 'Shop skin care, hair care and baby care in Nepal',
+  description: 'Sunscreen, face wash, moisturiser, toner, serum, lip care, shampoo and baby care with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
   path: '/shop',
 })
 

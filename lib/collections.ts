@@ -18,6 +18,7 @@ const COPY: Record<string, { name: string; intro: string }> = {
   'soap-cleansing-bar': { name: 'Soap and cleansing bars', intro: 'Cleansing bars for face and body, from mild daily soaps to medicated bars. Check the pack to see if a bar is made for the face.' },
   'skin-lightening-de-pigmentation': { name: 'Dark spots and pigmentation', intro: 'Products for dark spots, marks and uneven tone. They work slowly, and only with daily sunscreen. Ask our pharmacist before using strong creams, or if you are pregnant or breastfeeding.' },
   'lip-care': { name: 'Lip care', intro: 'Lip balms for dry, chapped lips. In the day, choose one with SPF.' },
+  'hair-care': { name: 'Hair care', intro: 'Shampoo, conditioner, oil and serum for everyday hair care. If you lose a lot of hair suddenly, or your scalp is sore, ask our pharmacist before you buy.' },
   'toner-face-mist': { name: 'Toner and face mist', intro: 'Use toner after washing and before serum. Hydrating toners suit dry skin, and exfoliating ones suit oily skin a few nights a week.' },
   'sheet-face-mask': { name: 'Face masks', intro: 'Sheet masks, clay masks and peel-off masks for a quick boost once or twice a week.' },
   'body-wash-shower-gel': { name: 'Body wash and shower gel', intro: 'Body washes that clean without leaving your skin tight, including gentle options for dry skin.' },
@@ -55,7 +56,7 @@ export function topBrands(products: Product[]) {
 
 /** Both departments first, then every product type from biggest to smallest. */
 export function getCollections(products: Product[]): Collection[] {
-  const skin = products.filter((product) => product.department !== 'baby-care')
+  const skin = products.filter((product) => product.department === 'skincare')
   const baby = products.filter((product) => product.department === 'baby-care')
   const groups = new Map<string, { name: string; products: Product[] }>()
   for (const product of products) {

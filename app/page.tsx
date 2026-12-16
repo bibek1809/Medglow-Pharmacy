@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
 import { WhatsAppIcon } from '@/components/BrandIcons'
+import { PackDrawing } from '@/components/ProductCardArt'
 import ProductRow from '@/components/ProductRow'
 import Rise from '@/components/Rise'
 import RoutineStory, { type StoryStep } from '@/components/RoutineStory'
@@ -38,15 +39,17 @@ const TASKS = [
   { href: '/camps', label: 'Health camps', Icon: CalendarHeart },
 ]
 
-// The photo in the circle: this product when it is in stock, otherwise any product that matches "find".
+// The photo in the circle: this product when it is in stock, otherwise any product that matches "find". Without "find": a photo from the page it leads to, or a drawn pack.
 const NEEDS = [
   { href: '/shop/sunscreen', label: 'Sunscreen', slug: 'dot-and-key-vitamin-c-sunscreen', find: /sunscreen|sun ?block|spf/i },
   { href: '/shop/face-wash-cleanser', label: 'Face wash', slug: 'cerave-foaming-cleanser-473ml', find: /cleanser|face wash/i },
   { href: '/shop/moisturizer-cream', label: 'Moisturiser', slug: 'cetaphil-moisturizer-lotion-236ml', find: /moistur/i },
+  { href: '/shop/toner-face-mist', label: 'Toner', slug: '', find: /toner|mist/i },
   { href: '/shop/serum', label: 'Serum', slug: 'cosrx-6-peptide-skin-booster', find: /serum/i },
   { href: '/shop?q=acne', label: 'Acne and pimples', slug: 'acnes-pimple-patch', find: /acne|salicylic|foaming/i },
   { href: '/shop/skin-lightening-de-pigmentation', label: 'Dark spots', slug: 'anua-azelaic-acid-serum', find: /azelaic|vitamin c|glow/i },
   { href: '/shop/lip-care', label: 'Lip care', slug: '', find: /\blip\b/i },
+  { href: '/shop/hair-care', label: 'Hair care', slug: '', find: null },
   { href: '/shop/baby-care', label: 'Baby care', slug: 'johnsons-baby-shampoo-200-ml', find: /baby/i },
 ]
 
@@ -54,6 +57,11 @@ const NEEDS = [
 const ROWS = [
   { path: '/shop/sunscreen', title: 'Sunscreen for every day' },
   { path: '/shop/face-wash-cleanser', title: 'Face wash and cleansers' },
+  { path: '/shop/moisturizer-cream', title: 'Moisturisers' },
+  { path: '/shop/toner-face-mist', title: 'Toners and face mists' },
+  { path: '/shop/serum', title: 'Face serums' },
+  { path: '/shop/lip-care', title: 'Lip care' },
+  { path: '/shop/hair-care', title: 'Hair care' },
   { path: '/shop/baby-care', title: 'For your baby' },
 ]
 
@@ -122,11 +130,16 @@ export default async function HomePage() {
   // Cut-out pictures from the shelf come first, then ordinary photos. No picture is used twice.
   const used = new Set<string>()
   const needs = NEEDS.map(({ find, slug, ...need }) => {
+    if (!find) {
+      const own = collections.get(need.href) || []
+      const photo = own.find((product) => product.image)?.image || ''
+      return { ...need, image: photo, cut: false, drawing: photo ? undefined : own[0] }
+    }
     const chosen = inStock.find((product) => product.slug === slug && product.image)
     const pack = packs.get(slug) || (chosen ? undefined : [...packs.values()].find((item) => find.test(item.product.name) && !used.has(item.photo)))
     const image = pack?.photo || chosen?.image || products.find((product) => product.image && find.test(product.name) && !used.has(product.image))?.image || ''
     used.add(image)
-    return { ...need, image, cut: Boolean(pack) }
+    return { ...need, image, cut: Boolean(pack), drawing: undefined }
   })
 
   return (
@@ -152,12 +165,12 @@ export default async function HomePage() {
       </section>
 
       <section className="wrap py-12 sm:py-16" aria-labelledby="needs-title">
-        <h2 id="needs-title" className="heading"><Rise scroll text="What does your skin need?" /></h2>
-        <ul className="mt-7 grid grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-6 lg:grid-cols-8">
-          {needs.map(({ href, label, image, cut }) => (
+        <h2 id="needs-title" className="heading"><Rise scroll text="What are you looking for?" /></h2>
+        <ul className="mt-7 grid grid-cols-4 gap-x-3 gap-y-6 sm:grid-cols-5 sm:gap-x-6 lg:grid-cols-10 lg:gap-x-5">
+          {needs.map(({ href, label, image, cut, drawing }) => (
             <li key={href}>
               <Link href={href} className="group block text-center text-sm font-medium leading-tight hover:text-primary sm:text-base">
-                <span className="mx-auto mb-3 flex aspect-square w-full max-w-32 items-center justify-center overflow-hidden rounded-full bg-secondary transition-colors group-hover:bg-accent">{image && <img src={image} alt="" width={160} height={160} loading="lazy" className={`transition-transform duration-500 ease-out group-hover:scale-110 ${cut ? 'size-[74%] object-contain drop-shadow-md' : 'size-full object-cover'}`} />}</span>
+                <span className="mx-auto mb-3 flex aspect-square w-full max-w-32 items-center justify-center overflow-hidden rounded-full bg-secondary transition-colors group-hover:bg-accent">{drawing && <PackDrawing product={drawing} className="size-[92%] transition-transform duration-500 ease-out group-hover:scale-110" />}{image && <img src={image} alt="" width={160} height={160} loading="lazy" className={`transition-transform duration-500 ease-out group-hover:scale-110 ${cut ? 'size-[74%] object-contain drop-shadow-md' : 'size-full object-cover'}`} />}</span>
                 {label}
               </Link>
             </li>

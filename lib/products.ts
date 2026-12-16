@@ -28,8 +28,10 @@ function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function normalizeDepartment(value: unknown): ProductDepartment {
-  return text(value).toLowerCase() === 'baby care' ? 'baby-care' : 'skincare'
+/** Hair products are saved under skin care with the type "Hair Care". The website shows them as a department of their own. */
+function departmentOf(department: unknown, type: unknown): ProductDepartment {
+  if (/^baby[ -]care$/i.test(text(department))) return 'baby-care'
+  return /^hair[ -]care$/i.test(text(type)) ? 'hair-care' : 'skincare'
 }
 
 function normalizePrice(value: unknown) {
@@ -50,7 +52,7 @@ function normalizeSourceProduct(value: SourceProduct): Product | null {
     slug,
     name,
     brand: text(value.brand),
-    department: normalizeDepartment(value.department),
+    department: departmentOf(value.department, value.category),
     category: text(value.category),
     keyIngredients: text(value.keyIngredients),
     size: text(value.size),
@@ -77,7 +79,7 @@ for (const product of products) {
 }
 
 function fromDatabase(item: Record<string, unknown>): Product {
-  const department = item.category === 'baby-care' ? 'baby-care' : 'skincare'
+  const department = departmentOf(item.category, item.subcategory)
   const price = normalizePrice(item.price)
   // Products imported before photos existed have no image in the database: use the bundled photo.
   const fallback = fileProductsByKey.get(text(item.external_id)) || fileProductsByKey.get(String(item.slug))

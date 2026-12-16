@@ -11,6 +11,8 @@ import { siteConfig } from '@/lib/site-config'
 
 const LINKS = [
   ['/shop/skin-care', 'Skin care'],
+  ['/shop/hair-care', 'Hair care'],
+  ['/shop/lip-care', 'Lip care'],
   ['/shop/baby-care', 'Baby care'],
   ['/brands', 'Brands'],
   ['/routine', 'Find my routine'],
