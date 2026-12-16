@@ -1,3 +1,4 @@
+import { inEnglish } from '@/lib/nepali-words'
 import { getProducts } from '@/lib/products'
 import type { Product } from '@/lib/product-types'
 
@@ -12,14 +13,7 @@ export async function getCachedProducts() {
   return products
 }
 
-const STOP_WORDS = new Set('together combine mix layer same time clear wedding month week day a an the and or for of to in on is are am be i im my me we you your he she his her do does did have has had can could would will should want need buy get give show tell send find search searching looking look see link url page website web site online open what which who where when why how much many price cost rate available availability stock any some with please best good great nice about there this that these those it its if so but not also just only from by at as ok okay hi hello hey namaste thanks thank product products item items suggest recommend help build routine use using under below less than within max upto npr rs rupees skin care skincare type cha chha chhan ko ma mero malai lai kati ho xa huncha chaiyo chahiyo dinus dinu garna garne paincha painchha kun ramro'.split(' '))
-
-// Nepali words, in both scripts, for things customers ask for.
-const NEPALI: [RegExp, string][] = [
-  [/सनस्क्रि[नम]/g, ' sunscreen '], [/साबुन|sabun/g, ' soap '], [/श्?या?म्पु|शेम्पु|स्याम्पु/g, ' shampoo '], [/क्रि?म|क्रीम/g, ' cream '], [/लोसन/g, ' lotion '],
-  [/फेस ?वास/g, ' facewash '], [/डाइपर|डायपर/g, ' diaper '], [/बच्चा|बच्चाको|शिशु|\bbach?cha(ko)?\b|\bbacha\b/g, ' baby '], [/तेल|\btel\b/g, ' oil '],
-  [/डन्डिफोर|डण्डिफोर|\bdand[iy]?for\b/g, ' acne '], [/सुक्खा|सुख्खा|\bsukk?h?a\b/g, ' dry '], [/चिल्लो|\bchill?o\b/g, ' oily '], [/दाग|\bdaag?\b/g, ' spot '], [/चाया|पोतो|\bchaya\b|\bpoto\b/g, ' pigmentation '], [/चाया/g, ' pigmentation '],
-]
+const STOP_WORDS = new Set('together combine mix layer same time clear wedding month week day a an the and or for of to in on is are am be i im my me we you your he she his her do does did have has had can could would will should want need buy get give show tell send find search searching looking look see link url page website web site online open what which who where when why how much many price cost rate available availability stock any some with please best good great nice about there this that these those it its if so but not also just only from by at as ok okay hi hello hey namaste thanks thank product products item items suggest recommend help build routine use using under below less than within max upto npr rs rupees skin care skincare type cha chha chhan ko ma mero malai lai kati ho xa huncha chaiyo chahiyo dinus dinu garna garne paincha painchha kun ramro hajur tapai hamro lagaune lagauna lagaunu lagi hune hunu hola bhayo bhako vayo vako aayo ayo ke le bata dekhi sanga garnu garchu garxu parcha parchha parxa painxa hunchha hunxa chaina chhaina xaina chahincha chahinchha kasto kasari kina kaha ra pani ni yo tyo mera maile hataune hatauna dherai ali bhanda rakhne namaskar available phone location'.split(' '))
 
 // What customers ask for, and the words that appear in matching products.
 const RELATED: Record<string, string[]> = {
@@ -28,7 +22,7 @@ const RELATED: Record<string, string[]> = {
   dull: ['vitamin c', 'glow', 'brightening'], pigmentation: ['arbutin', 'vitamin c', 'niacinamide', 'kojic'], melasma: ['sunscreen', 'arbutin', 'niacinamide'], spot: ['arbutin', 'vitamin c', 'niacinamide'],
   sunscreen: ['sunscreen', 'spf', 'sun'], sunblock: ['sunscreen', 'spf'], spf: ['sunscreen', 'spf'],
   facewash: ['facewash', 'cleanser'], cleanser: ['cleanser', 'facewash'], moisturiser: ['moisturizer', 'moisturizing'], moisturizer: ['moisturizer', 'moisturizing'],
-  nappy: ['diaper'], rash: ['rash', 'diaper cream'], wrinkle: ['retinol', 'anti aging'], aging: ['retinol', 'anti aging'], chapped: ['lip balm'],
+  nappy: ['diaper'], brightening: ['vitamin c', 'glow', 'arbutin'], dandruff: ['anti-dandruff'], redness: ['centella', 'ceramide', 'gentle'], rash: ['rash', 'diaper cream'], wrinkle: ['retinol', 'anti aging'], aging: ['retinol', 'anti aging'], chapped: ['lip balm'],
 }
 
 function normalize(value: string) {
@@ -90,8 +84,7 @@ export type ProductMatch = { product: Product; score: number; exact: boolean }
 /** Products for children only come up when the question is about a child, or names that product or its brand. */
 export function searchProducts(catalogue: Product[], question: string, limit = 12, forChild = asksForChild(question)): ProductMatch[] {
   const { entries, vocabulary } = getIndex(catalogue)
-  let query = question.toLowerCase()
-  for (const [pattern, english] of NEPALI) query = query.replace(pattern, english)
+  let query = inEnglish(question)
   const budgetMatch = query.match(BUDGET)
   const budget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : null
   if (budgetMatch) query = query.replace(budgetMatch[0], ' ')

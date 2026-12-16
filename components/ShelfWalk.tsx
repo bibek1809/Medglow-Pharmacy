@@ -16,22 +16,14 @@ const SPEED = 24 // pixels each second
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The rows standing behind the front one. They move a little slower, so the shelf looks deep. */
-function Behind({ pack, depth }: { pack: Pack; depth: 1 | 2 }) {
-  const height = `calc(var(--shelf) * ${((pack.size / SHELF_HEIGHT) * (1 - depth * 0.04)).toFixed(4)})`
-  const style = {
-    height,
-    bottom: `calc(var(--shelf) * ${depth * 0.026})`,
-    left: `${depth * 4}%`,
-    right: `${depth * -1}%`,
-    backgroundImage: `url(${pack.photo})`,
-    backgroundSize: `calc(${height} * ${(pack.width / pack.height).toFixed(4)}) 100%`,
-    filter: `brightness(${depth === 1 ? 0.74 : 0.5})`,
-    transform: `translateX(calc(var(--turn, 0) * ${depth * -1.6}rem))`,
-  }
-  return <span aria-hidden="true" className="absolute bg-[position:bottom] [background-repeat:space_no-repeat]" style={style} />
-}
+const BEHIND = [3, 2, 1] // the last row is drawn first
 
+/** The same product standing in a straight row behind the first one. Seen from a little above, each one shows only its top, so it never covers its neighbour. */
+function Behind({ photo }: { photo: string }) {
+  return BEHIND.map((depth) => (
+    <span key={depth} aria-hidden="true" className="absolute inset-0 origin-bottom bg-[length:100%_100%]" style={{ backgroundImage: `url(${photo})`, filter: `brightness(${[1, 0.8, 0.62, 0.46][depth]})`, transform: `translateY(calc(var(--shelf) * ${(depth * -0.023).toFixed(3)})) scale(${1 - depth * 0.045})` }} />
+  ))
+}
 type Picked = { pack: Pack; source: HTMLElement }
 
 /** The product flies from its place on the shelf into a pop-up, and goes back when the pop-up closes. */
@@ -273,12 +265,6 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
         state.at = wrapped
       }
       strip.style.transform = `translate3d(${-state.at}px, 0, 0)`
-      // Each section turns a little as it passes, so you can see what stands behind.
-      const width = frame.clientWidth
-      for (const bay of strip.querySelectorAll<HTMLElement>('[data-bay]')) {
-        const middle = bay.offsetLeft + bay.offsetWidth / 2 - state.at
-        if (middle > -bay.offsetWidth && middle < width + bay.offsetWidth) bay.style.setProperty('--turn', ((middle - width / 2) / width).toFixed(3))
-      }
       request = shown ? requestAnimationFrame(draw) : 0
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -298,7 +284,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
       const width = view.current?.clientWidth || 0
       const near = [...(track.current?.querySelectorAll<HTMLElement>('[data-pack]') || [])].filter((item) => { const box = item.getBoundingClientRect(); return box.left > width * 0.08 && box.right < width * 0.92 && box.bottom > 0 && box.top < window.innerHeight })
       const one = near[Math.floor(Math.random() * near.length)]
-      one?.animate([{ transform: 'none' }, { transform: 'translateY(-7%) scale(1.1)', offset: 0.45 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' })
+      one?.animate([{ transform: 'none' }, { transform: 'translateY(3%) scale(1.05)', offset: 0.45 }, { transform: 'none' }], { duration: 1300, easing: 'ease-in-out' })
     }, 2200)
     return () => window.clearInterval(timer)
   }, [stopped])
@@ -324,7 +310,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
     const source = touched.current?.source
     touched.current = null
     setHeld(null)
-    // The one behind moves up to the front.
+    // The next one takes its place.
     if (added && source && !calm()) source.animate([{ transform: 'translate(7%, -6%) scale(0.95)', filter: 'brightness(0.7)' }, { transform: 'none', filter: 'none' }], { duration: 650, easing: EASE })
   }, [])
 
@@ -395,13 +381,9 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
               {row.map((pack, packIndex) => (
                 <li key={pack.product.slug} className="stock" style={{ animationDelay: `${(bayIndex % 2) * 260 + rowIndex * 130 + packIndex * 110}ms` }}>
                   <Link href={`/products/${pack.product.slug}`} tabIndex={copy ? -1 : undefined} draggable={false} onPointerDown={(event) => { const source = (event.target as HTMLElement).closest<HTMLElement>('[data-pack]'); if (!held) touched.current = source ? { pack, source } : null }} onFocus={(event) => show(event.currentTarget)} onClick={(event) => take(event, pack)} aria-haspopup="dialog" aria-label={`${pack.product.name}, ${formatNPR(pack.product.price, pack.product.currency)}`} className="group relative flex items-end gap-[0.3rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-                    <Behind pack={pack} depth={2} />
-                    <Behind pack={pack} depth={1} />
+                    <Behind photo={pack.photo} />
                     <span aria-hidden="true" className="absolute inset-x-[-3%] bottom-[-0.3rem] h-[0.7rem] rounded-[50%] bg-black/50 blur-[4px]" />
-                    {Array.from({ length: pack.facings }, (_, index) => (
-                      <img key={index} data-pack src={pack.photo} alt="" width={pack.width} height={pack.height} loading={!copy && bayIndex < 2 ? 'eager' : 'lazy'} draggable={false} className="relative w-auto max-w-none origin-bottom transition-transform duration-300 hover:-translate-y-1 hover:scale-110 motion-reduce:transform-none" style={{ height: `calc(var(--shelf) * ${(pack.size / SHELF_HEIGHT).toFixed(4)})` }} />
-                    ))}
-                    <span aria-hidden="true" className="absolute left-1/2 top-[calc(100%+var(--shelf)*0.022)] -translate-x-1/2 whitespace-nowrap rounded-[3px] bg-white px-1.5 py-px text-[0.68rem] font-semibold leading-4 text-night shadow sm:text-xs">{formatNPR(pack.product.price, pack.product.currency)}</span>
+                    <img data-pack src={pack.photo} alt="" width={pack.width} height={pack.height} loading={!copy && bayIndex < 2 ? 'eager' : 'lazy'} draggable={false} className="relative w-auto max-w-none origin-bottom transition-transform duration-300 hover:translate-y-0.5 hover:scale-105 motion-reduce:transform-none" style={{ height: `calc(var(--shelf) * ${(pack.size / SHELF_HEIGHT).toFixed(4)})` }} />
                   </Link>
                 </li>
               ))}

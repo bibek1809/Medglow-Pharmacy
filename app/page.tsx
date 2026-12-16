@@ -50,7 +50,7 @@ const NEEDS = [
   { href: '/shop/skin-lightening-de-pigmentation', label: 'Dark spots', slug: 'anua-azelaic-acid-serum', find: /azelaic|vitamin c|glow/i },
   { href: '/shop/lip-care', label: 'Lip care', slug: '', find: /\blip\b/i },
   { href: '/shop/hair-care', label: 'Hair care', slug: '', find: null },
-  { href: '/shop/baby-care', label: 'Baby care', slug: 'johnsons-baby-shampoo-200-ml', find: /baby/i },
+  { href: '/shop/baby-care', label: 'Baby care', slug: 'baby-shampoo-200-ml-johnsons', find: /baby/i },
 ]
 
 /** The product lines on the home page, by collection address. */
@@ -77,14 +77,14 @@ const MORE = [
 /** The scrolling story. Each step shows the first of its products that is in stock. */
 const STORY: (Omit<StoryStep, 'pack'> & { slugs: string[] })[] = [
   { name: 'Start', title: 'Good skin is', gold: 'a daily habit', text: 'Four small steps, a few minutes each morning. Scroll to see them.', href: '/routine', link: 'Find my routine', slugs: [] },
-  { name: 'Clean', title: 'Start with', gold: 'a gentle wash', text: 'Face wash lifts oil, sweat and dust. Massage it in softly, then rinse with cool water.', href: '/shop/face-wash-cleanser', link: 'See face wash', slugs: ['cerave-foaming-cleanser-473ml', 'cerave-hydrating-cleanser-473ml', 'cetaphil-gentle-cleanser-118ml', 'simple-refreshing-face-wash'] },
+  { name: 'Clean', title: 'Start with', gold: 'a gentle wash', text: 'Face wash lifts oil, sweat and dust. Massage it in softly, then rinse with cool water.', href: '/shop/face-wash-cleanser', link: 'See face wash', slugs: ['cerave-foaming-cleanser-473ml', 'cerave-hydrating-cleanser-473ml', 'cetaphil-gentle-cleanser-118ml', 'simple-refreshing-facial-wash'] },
   { name: 'Treat', title: 'Then a few', gold: 'drops of serum', text: 'Choose one serum for one concern, such as dark spots. If it is new to you, start with every second day.', href: '/shop/serum', link: 'See serums', slugs: ['anua-azelaic-acid-serum', 'cosrx-6-peptide-skin-booster'] },
   { name: 'Moisturise', title: 'Keep the', gold: 'water in', text: 'A light layer of moisturiser keeps skin soft all day. Oily skin needs it too.', href: '/shop/moisturizer-cream', link: 'See moisturisers', slugs: ['cetaphil-moisturizer-lotion-236ml', 'cetaphil-moisturizer-lotion-118ml', 'simple-light-moisturizer', 'cerave-moisturizer-cream-56ml'] },
   { name: 'Protect', title: 'Last, every day,', gold: 'sunscreen', text: 'Put it on before you go out, also on cloudy days. Add more every two hours in the sun.', href: '/shop/sunscreen', link: 'See sunscreens', slugs: [] },
 ]
 
 /** The baby care stickers. Four of these that are in stock are shown. */
-const BABY = ['johnsons-baby-shampoo-200-ml', 'kodomo-baby-powder-50-gm', 'johnsons-baby-oil-100-ml', 'johnsons-baby-powder-100-g', 'johnsons-baby-shampoo-100-ml', 'johnsons-baby-oil-50-ml']
+const BABY = ['baby-shampoo-200-ml-johnsons', 'kodomo-baby-powder-50-gm', 'johnsons-baby-oil-100-ml', 'johnsons-baby-powder-100-g', 'kodomo-baby-bath-200ml', 'atogla-lotion-200ml']
 
 /** Products marked "Show on home page" come first, then products that have a photo. No product twice in another size, and one brand or type does not fill the row. */
 function pickFor(products: Product[], count: number) {
