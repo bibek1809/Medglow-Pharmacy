@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
@@ -92,7 +91,6 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
             <p className="note-ok leading-relaxed">{result.orderNumber && <>Your order number is <strong>{result.orderNumber}</strong>. </>}WhatsApp is opening with your order already typed. <strong>Press Send there</strong> so our team gets it.</p>
             <p className="text-muted-foreground">Total: <strong className="text-foreground">{formatNPR(result.subtotal)}</strong> + delivery</p>
             <a href={result.whatsappLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />Open WhatsApp</a>
-            {result.orderNumber && <Link href={`/track?order=${encodeURIComponent(result.orderNumber)}`} className="btn btn-outline w-full">Track this order</Link>}
           </div>
         ) : !lines.length ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">

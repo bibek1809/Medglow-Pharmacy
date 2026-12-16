@@ -39,7 +39,7 @@ async function readFolder(folder: 'products/' | 'logos/') {
 
 const readStore = unstable_cache(
   async (): Promise<BlobPhotos> => ({ products: await readFolder('products/'), logos: await readFolder('logos/') }),
-  ['blob-photos-v1'],
+  ['blob-photos-v2'],
   { revalidate: 3 * 60 * 60, tags: [BLOB_PHOTOS_TAG] },
 )
 

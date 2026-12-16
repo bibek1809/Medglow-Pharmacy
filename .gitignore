@@ -23,3 +23,6 @@ node_modules
 website-data/
 whatsapp-bot/
 Medglow_Product_Catalog.xlsx
+
+# Product photos live in Vercel Blob. The folder on this PC is only a copy.
+/public/products/

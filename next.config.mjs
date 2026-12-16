@@ -19,7 +19,10 @@ const nextConfig = {
     ],
   },
   async redirects() {
-    return [{ source: '/careers', destination: '/career', permanent: true }]
+    return [
+      { source: '/careers', destination: '/career', permanent: true },
+      { source: '/track', destination: '/how-to-order', permanent: false },
+    ]
   },
   // Security headers are set in middleware.ts.
   poweredByHeader: false,

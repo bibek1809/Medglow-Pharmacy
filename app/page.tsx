@@ -33,7 +33,7 @@ export const metadata = {
 /** The four things customers do most, right under the header. */
 const TASKS = [
   { href: `${siteConfig.whatsapp}?text=${encodeURIComponent('Hello MedGlow, I would like to order.')}`, label: 'WhatsApp order', Icon: WhatsAppIcon },
-  { href: '/track', label: 'Track my order', Icon: Package },
+  { href: '/how-to-order', label: 'How to order', Icon: Package },
   { href: '/routine', label: 'Find my routine', Icon: Sparkles },
   { href: '/camps', label: 'Health camps', Icon: CalendarHeart },
 ]
@@ -59,7 +59,7 @@ const ROWS = [
 
 /** Every part of the site has its own page. These links lead to the ones that are not in the header. */
 const MORE = [
-  { href: '/how-to-order', title: 'How to order', text: 'From the cart to your door, step by step' },
+  { href: '/career', title: 'Career', text: 'Work with us at the pharmacy in Dadhikot' },
   { href: '/videos', title: 'Videos', text: 'Our most watched skin care videos on TikTok' },
   { href: '/services', title: 'Services', text: 'Skin care guidance, blood samples and baby care' },
   { href: '/contact', title: 'Visit us', text: 'Directions, opening hours and messages' },

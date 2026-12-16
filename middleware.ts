@@ -8,7 +8,6 @@ const RATE_LIMIT_RULES = [
   { matcher: /^\/api\/admin\//, limit: 240, windowMs: 60_000 },
   { matcher: /^\/api\/inquiries$/, limit: 20, windowMs: 60_000 },
   { matcher: /^\/api\/orders$/, limit: 5, windowMs: 60_000 },
-  { matcher: /^\/api\/orders\/track$/, limit: 10, windowMs: 60_000 },
   { matcher: /^\/api\/chat$/, limit: 20, windowMs: 60_000 },
   { matcher: /^\/api\/account$/, limit: 90, windowMs: 60_000 },
   { matcher: /^\/api\/camps$/, limit: 20, windowMs: 60_000 },

@@ -11,7 +11,6 @@ import { formatNPR } from '@/lib/product-types'
 type Order = { number: string; status: string; statusLabel: string; subtotal: number; date: string; items: { name: string; quantity: number }[]; again: CartLine[] }
 type Booking = { id: string; booking_number: string; camp_id: string; camp_date: string | null; full_name: string; status: string }
 
-const STEPS = ['received', 'accepted', 'packed', 'out_for_delivery', 'delivered']
 
 /** Everything a signed-in customer has with us: orders, order again, and camp bookings. */
 export default function CustomerAccount() {
@@ -46,7 +45,7 @@ export default function CustomerAccount() {
       <h1 className="display mt-5">Sign in to your account</h1>
       <p className="mt-3 max-w-xl leading-relaxed text-muted-foreground">See your orders, order the same things again, and manage your health camp bookings.</p>
       <div className="mt-7">
-        {!loginOn ? <p className="note-ok">Sign-in is not ready yet. You can order without an account, and <Link href="/track" className="text-link">track an order</Link> with its number.</p>
+        {!loginOn ? <p className="note-ok">Sign-in is not ready yet. You can order without an account.</p>
           : inApp ? <p className="note-ok">Google sign-in does not work inside this app. Open medglowpharmacy.com.np in Chrome or Safari to sign in.</p>
             : <GoogleButton className="px-7" />}
       </div>
@@ -61,20 +60,16 @@ export default function CustomerAccount() {
       {state === 'ready' && <>
         <section className="mt-10" aria-labelledby="orders-title">
           <h2 id="orders-title" className="heading">My orders</h2>
+          <p className="mt-2 text-muted-foreground">For news about an order, message us on WhatsApp with its number.</p>
           {orders.length === 0 ? <p className="mt-4 text-muted-foreground">No orders yet. Orders you place while signed in appear here. <Link href="/shop" className="text-link">Go to the shop</Link></p> : (
             <ul className="mt-5 space-y-4">
-              {orders.map((order) => {
-                const step = STEPS.indexOf(order.status)
-                return (
+              {orders.map((order) => (
                   <li key={order.number} className="panel">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h3 className="font-semibold">{order.number}</h3><p className="text-sm text-muted-foreground">{new Date(order.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
-                    <p className={`mt-3 text-sm font-semibold ${step < 0 ? 'text-destructive' : 'text-primary'}`}>{order.statusLabel}</p>
-                    {step >= 0 && <div aria-hidden="true" className="mt-2 grid grid-cols-5 gap-1.5">{STEPS.map((name, index) => <span key={name} className={`h-1.5 rounded-full ${index <= step ? 'bg-primary' : 'bg-secondary'}`} />)}</div>}
                     <ul className="mt-4 space-y-1 text-sm">{order.items.map((item, index) => <li key={index}>{item.name} × {item.quantity}</li>)}</ul>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p><strong>{formatNPR(order.subtotal)}</strong> <span className="text-sm text-muted-foreground">+ delivery</span></p>{order.again.length > 0 && <button type="button" onClick={() => orderAgain(order)} className="btn btn-outline"><RotateCcw className="size-4" aria-hidden="true" />Order again</button>}</div>
                   </li>
-                )
-              })}
+              ))}
             </ul>
           )}
         </section>

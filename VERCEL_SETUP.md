@@ -9,7 +9,7 @@ Or run them one by one:
 1. `supabase/migrations/20261215000000_create_catalog_products.sql` (only if it was not run before)
 2. `supabase/migrations/20261216000000_orders_whatsapp_and_rls.sql`
 
-Until the second file is run, orders still reach WhatsApp, but they have no order number and do not show in `/admin/orders` or `/track`.
+Until the second file is run, orders still reach WhatsApp, but they have no order number and do not show in `/admin/orders`.
 
 3. `supabase/migrations/20261217000000_customer_accounts.sql` (saved carts for customers who sign in)
 4. `supabase/migrations/20261218000000_camps.sql` (camp dates and camp bookings)
@@ -38,7 +38,7 @@ Chatbot: it uses the Vercel AI Gateway (Project -> AI Gateway), then `GEMINI_API
 ## 4. Product photos
 1. Log in at `/admin` -> Products.
 2. If the list is empty, press **Add the MedGlow product list**.
-3. Open **Change many products at once** -> **Find photos in storage**. It copies the 36 photos from `public/products` to the private Blob store and links them.
+3. Open **Change many products at once** -> **Find photos in storage**. It links every photo in the Blob folder `products` to its product. The product photos live only in Blob, not in Git; `public/products` on the shop PC is a private copy that Git ignores.
 4. To add many photos: name each one as listed in `photos-still-needed.csv` (for example `aiwibi-shampoo-300-ml.jpg`). Press **Upload many photos** and choose them. Or upload them in Vercel Blob into a folder named exactly `products`, then press **Find photos in storage**. JPG, PNG and WebP work.
 5. To add one photo: press Edit on a product -> Choose photo -> Save product.
 
@@ -111,7 +111,7 @@ When there is a payment method in Meta:
 - **Accounts:** `app/auth/*`, `app/api/account`, `components/AccountMenu.tsx`, `lib/account.ts`. The login is kept in a cookie that scripts cannot read, and each customer can only reach their own cart.
 - **One design:** colours and shared styles are in `app/globals.css`. The header, menu and footer are in `components/SiteShell.tsx`. Shop phone, address and hours are in `lib/site-config.ts`.
 - **Admin:** everything is at `/admin` (Today, Orders, Camps, Messages, Products, Notices, Brands, Reports, WhatsApp alerts). The old `/#admin` link goes there. Every admin API uses the same check in `lib/admin-auth.ts`, and the login cookie cannot be read by scripts.
-- **SEO:** pages for product types (`/shop/sunscreen`) and brands (`/brands/cerave`), one title, description and canonical address per page, structured data, and a sitemap. Admin and order tracking pages are set to noindex.
+- **SEO:** pages for product types (`/shop/sunscreen`) and brands (`/brands/cerave`), one title, description and canonical address per page, structured data, and a sitemap. Admin pages are set to noindex.
 
 Earlier changes:
 - **Security:**
@@ -119,7 +119,7 @@ Earlier changes:
   - Admin checks use `app_metadata` (only Supabase can set it) or the e-mail allow-list, never `user_metadata`.
   - Row Level Security is on for `brand_listing`, `news` and `inquiries`.
   - The WhatsApp webhook is exempt from rate limits and checks Meta's signature.
-  - Rate limits: admin login 8 per 15 min, orders 5/min, tracking 10/min, chat 20/min. Counts are kept per server instance.
+  - Rate limits: admin login 8 per 15 min, orders 5/min, chat 20/min. Counts are kept per server instance.
   - Every API request that changes data must come from this website (checked in `middleware.ts`).
   - A Content Security Policy limits where code, styles and connections may come from. If something new from another site does not load, add it in `middleware.ts`.
   - Public pages and login no longer show raw database errors.
@@ -127,7 +127,7 @@ Earlier changes:
 - **Chatbot:** finds the exact product (also with spelling mistakes), shows its link, replies in English or Nepali, and gives fixed answers for emergencies and for babies with fever. Skin care advice is in `lib/skin-guide.ts`: ask the pharmacist to review it. Retinoids and hydroquinone are not suggested when pregnancy or breastfeeding is mentioned.
 - **Domain:** `siteConfig.url`, canonical URLs, structured data and the sitemap now use `https://medglowpharmacy.com.np`.
 - **Products:**
-  - 36 clean white-background product photos are in `public/products/` and linked in `data/products.json`.
+  - `data/products.json` says which products have a photo. The files are in Blob. If one is missing there, the page shows the drawn pack.
   - Products already in the database without a photo fall back to these.
   - Product pages show the CC BY-SA photo credit.
 - **Orders:**
@@ -140,4 +140,3 @@ Earlier changes:
 - **Admin:**
   - `/admin/orders`: list, status updates, resend alert, assign or release, CSV export, auto-refresh every 30 s.
   - `/admin/whatsapp`: setup checks and test alert.
-- **Pages:** `/track` order tracking.

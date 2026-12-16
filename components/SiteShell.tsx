@@ -75,7 +75,7 @@ function SiteFooter() {
         <nav aria-label="Help">
           <h2 className="font-semibold text-white">Help</h2>
           <ul className="mt-3 space-y-2.5">
-            {[['/how-to-order', 'How to order'], ['/track', 'Track your order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/career', 'Career'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
+            {[['/how-to-order', 'How to order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/career', 'Career'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
           </ul>
         </nav>
         <div>

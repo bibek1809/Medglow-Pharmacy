@@ -18,7 +18,6 @@ const LINKS = [
   ['/services', 'Services'],
   ['/videos', 'Videos'],
   ['/how-to-order', 'How to order'],
-  ['/track', 'Track order'],
   ['/contact', 'Contact'],
   ['/career', 'Career'],
 ]
