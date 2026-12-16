@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Menu, Search, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { GoogleButton } from '@/components/AccountMenu'
 import { Logo } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
@@ -25,7 +25,7 @@ const LINKS = [
 
 /** The menu fills the whole screen. A real dialog keeps the keyboard inside and closes with Escape. */
 export default function SiteMenu() {
-  const { loginOn, user } = useCart() // the menu has its own search box, so small phones drop this button to fit the account button
+  const { loginOn, user } = useCart()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -35,17 +35,15 @@ export default function SiteMenu() {
     return () => { document.body.style.overflow = overflow }
   }, [open])
 
-  const show = (search: boolean) => {
+  const show = () => {
     dialog.current?.showModal()
     setOpen(true)
-    if (search) document.getElementById('menu-search')?.focus()
   }
   const close = () => dialog.current?.close()
 
   return (
     <>
-      <button type="button" onClick={() => show(true)} aria-label="Search products" className={`flex size-11 items-center justify-center rounded-full border border-border bg-card transition-colors hover:bg-secondary md:hidden ${loginOn ? 'max-[420px]:hidden' : ''}`}><Search className="size-5" aria-hidden="true" /></button>
-      <button type="button" onClick={() => show(false)} aria-haspopup="dialog" className="btn btn-primary order-last px-4"><Menu className="size-5" aria-hidden="true" /><span className="max-sm:sr-only">Menu</span></button>
+      <button type="button" onClick={show} aria-haspopup="dialog" className="btn btn-primary order-last px-4"><Menu className="size-5" aria-hidden="true" /><span className="max-sm:sr-only">Menu</span></button>
       <dialog ref={dialog} aria-label="Menu" onClose={() => setOpen(false)} className="m-0 h-dvh max-h-none w-screen max-w-none bg-night p-0 text-white backdrop:bg-night">
         <div className="wrap flex min-h-full flex-col pb-10">
           <div className="flex h-16 items-center justify-between">

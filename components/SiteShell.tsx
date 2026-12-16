@@ -17,28 +17,39 @@ export { default as SearchForm } from '@/components/SearchForm'
 const NAV = [
   { href: '/shop/skin-care', label: 'Skin care' },
   { href: '/shop/baby-care', label: 'Baby care' },
+  { href: '/shop/sunscreen', label: 'Sunscreen' },
+  { href: '/shop/face-wash-cleanser', label: 'Face wash' },
+  { href: '/shop/moisturizer-cream', label: 'Moisturiser' },
+  { href: '/shop/serum', label: 'Serum' },
   { href: '/brands', label: 'Brands' },
   { href: '/camps', label: 'Health camps' },
 ]
 
+/** The top line stays on the screen. The line below it (search on a phone, product types on a computer) scrolls away. */
 function SiteHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
-      <div className="wrap flex h-16 items-center gap-4 lg:gap-8">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="MedGlow Pharmacy home">
-          <Logo />
-        </Link>
-        <nav aria-label="Main" className="hidden shrink-0 gap-6 whitespace-nowrap text-sm font-medium lg:flex">
-          {NAV.map((item) => <Link key={item.href} href={item.href} className="underline-offset-8 hover:text-primary hover:underline">{item.label}</Link>)}
-        </nav>
-        <SearchForm id="header-search" className="ml-auto hidden w-full max-w-xs md:block" />
-        <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
-          <SiteMenu />
-          <AccountMenu />
-          <CartButton />
+    <>
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur max-md:border-transparent">
+        <div className="wrap flex h-16 items-center gap-4 lg:gap-8">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="MedGlow Pharmacy home">
+            <Logo />
+          </Link>
+          <SearchForm id="header-search" className="hidden min-w-0 flex-1 md:block" />
+          <a href={siteConfig.map} target="_blank" rel="noopener noreferrer" className="hidden shrink-0 items-center gap-2 text-sm leading-tight hover:text-primary lg:flex"><MapPin className="size-5 shrink-0 text-primary" aria-hidden="true" /><span><span className="block font-semibold">Harsha Chowk, Dadhikot</span><span className="block text-muted-foreground">{siteConfig.hours.replace('Open every day, ', 'Every day, ')}</span></span></a>
+          <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
+            <SiteMenu />
+            <AccountMenu />
+            <CartButton />
+          </div>
         </div>
+      </header>
+      <div className="border-b border-border bg-card">
+        <div data-phone-search className="md:hidden"><SearchForm id="phone-search" className="wrap pb-3" /></div>
+        <nav aria-label="Main" className="wrap hidden gap-6 overflow-x-auto whitespace-nowrap text-sm font-medium [scrollbar-width:none] md:flex lg:gap-9">
+          {NAV.map((item) => <Link key={item.href} href={item.href} className="border-b-2 border-transparent py-3 transition-colors hover:border-primary hover:text-primary">{item.label}</Link>)}
+        </nav>
       </div>
-    </header>
+    </>
   )
 }
 function SiteFooter() {

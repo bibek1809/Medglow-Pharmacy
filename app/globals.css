@@ -164,6 +164,10 @@
   }
 }
 
+/* The shop pages have their own search box, so the phone header does not show a second one. */
+body:has(#product-search) [data-phone-search] {
+  display: none;
+}
 /* Products slide to the front of the shelf when the page opens. */
 .stock {
   animation: stock 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;

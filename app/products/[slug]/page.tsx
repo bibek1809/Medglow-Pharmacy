@@ -5,7 +5,7 @@ import { MapPin, ShieldCheck, Truck } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AddToCart } from '@/components/CartButtons'
 import ProductCard from '@/components/ProductCard'
-import ProductCardArt from '@/components/ProductCardArt'
+import ProductPhoto from '@/components/ProductPhoto'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'
 import { collectionPathFor, getBrandCollections, slugify } from '@/lib/collections'
 import { canOrder, formatNPR, toCard, type Product } from '@/lib/product-types'
@@ -74,7 +74,7 @@ export default async function ProductPage({ params }: Props) {
         <article className="mt-6 grid gap-8 md:grid-cols-2 md:gap-12">
           <div>
             <div className="overflow-hidden rounded-3xl border border-border bg-white">
-              {product.image ? <img src={product.image} alt={`${product.name} pack`} width={800} height={800} fetchPriority="high" className="aspect-square w-full object-contain p-6" /> : <ProductCardArt product={product} large />}
+              <ProductPhoto product={toCard(product)} alt={`${product.name} pack`} size={800} large className="aspect-square w-full object-contain p-6" />
             </div>
             {product.imageSource && <p className="mt-2 text-xs text-muted-foreground">Photo: <a href={product.imageSource} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Open Beauty Facts</a> contributors, CC BY-SA 3.0. The pack and size may look different.</p>}
           </div>
