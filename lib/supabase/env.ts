@@ -3,3 +3,9 @@
 
 export const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
 export const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+/** A slow database must not keep visitors waiting, or the website fills up with waiting requests and stops for everyone. */
+export const fetchWithTimeout: typeof fetch = (input, init) => {
+  const limit = AbortSignal.timeout(12_000)
+  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
+}

@@ -1,19 +1,25 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { countRequest, visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
-import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
+import { fetchWithTimeout, supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+// How many requests one visitor may send: [number, time]. The first rule that fits is used.
 // Mobile networks in Nepal put many customers behind one address, so the limits leave room for several people.
-const RATE_LIMIT_RULES = [
-  { matcher: /^\/api\/admin\/login$/, limit: 8, windowMs: 15 * 60_000 },
-  { matcher: /^\/api\/admin\//, limit: 240, windowMs: 60_000 },
-  { matcher: /^\/api\/inquiries$/, limit: 20, windowMs: 60_000 },
-  { matcher: /^\/api\/orders$/, limit: 15, windowMs: 60_000 },
-  { matcher: /^\/api\/chat$/, limit: 40, windowMs: 60_000 },
-  { matcher: /^\/api\/account$/, limit: 240, windowMs: 60_000 },
-  { matcher: /^\/api\/camps$/, limit: 40, windowMs: 60_000 },
-  { matcher: /^\/auth\//, limit: 60, windowMs: 60_000 },
-  { matcher: /^\/api\//, limit: 120, windowMs: 60_000 },
+const RATE_LIMIT_RULES: { name: string; matcher: RegExp; limits: [number, number][] }[] = [
+  { name: 'admin-login', matcher: /^\/api\/admin\/login$/, limits: [[8, 15 * MINUTE]] },
+  { name: 'admin', matcher: /^\/api\/admin\//, limits: [[240, MINUTE]] },
+  { name: 'inquiries', matcher: /^\/api\/inquiries$/, limits: [[20, MINUTE], [100, HOUR]] },
+  { name: 'orders', matcher: /^\/api\/orders$/, limits: [[15, MINUTE], [150, HOUR]] },
+  { name: 'chat', matcher: /^\/api\/chat$/, limits: [[40, MINUTE], [500, HOUR]] },
+  { name: 'account', matcher: /^\/api\/account$/, limits: [[240, MINUTE]] },
+  { name: 'camps', matcher: /^\/api\/camps$/, limits: [[40, MINUTE]] },
+  { name: 'auth', matcher: /^\/auth\//, limits: [[60, MINUTE]] },
+  { name: 'api', matcher: /^\/api\//, limits: [[120, MINUTE]] },
+  { name: 'pages', matcher: /^\//, limits: [[600, MINUTE]] },
 ]
 
 // Meta's servers call the webhook from shared IPs: never rate-limit it (it is protected by the signature check).
@@ -22,33 +28,9 @@ const RATE_LIMIT_EXEMPT = [/^\/api\/whatsapp\/webhook$/]
 // No form on the website sends more text than this. Only the admin uploads files.
 const MAX_BODY_BYTES = 256 * 1024
 
-const rateLimitStore = new Map<string, { count: number; firstRequestAt: number }>()
-const CLEANUP_INTERVAL_MS = 10 * 60_000
-let lastCleanup = Date.now()
-
-function getClientIp(request: NextRequest) {
-  const forwarded = request.headers.get('x-forwarded-for')
-  if (forwarded) {
-    return forwarded.split(',')[0].trim()
-  }
-  return request.headers.get('x-real-ip') || request.headers.get('cf-connecting-ip') || 'unknown'
-}
-
 function getRateLimitRule(pathname: string) {
   if (RATE_LIMIT_EXEMPT.some((pattern) => pattern.test(pathname))) return undefined
   return RATE_LIMIT_RULES.find((rule) => rule.matcher.test(pathname))
-}
-
-function cleanupStore() {
-  const now = Date.now()
-  if (rateLimitStore.size > 50_000) rateLimitStore.clear() // an attack from very many addresses must not fill the memory
-  if (now - lastCleanup < CLEANUP_INTERVAL_MS) return
-  for (const [key, value] of rateLimitStore.entries()) {
-    if (now - value.firstRequestAt > 20 * 60_000) {
-      rateLimitStore.delete(key)
-    }
-  }
-  lastCleanup = now
 }
 
 // Only code, styles and connections from these places may run on the site.
@@ -87,18 +69,15 @@ function applyHeaders(response: NextResponse) {
   return response
 }
 
-function tooManyRequestsResponse(limit: number, resetSeconds: number) {
-  const response = NextResponse.json(
-    {
-      error: 'Too many requests',
-      message: 'Rate limit exceeded. Please wait and try again.',
-    },
-    { status: 429 },
-  )
-  response.headers.set('Retry-After', String(resetSeconds))
+function tooManyRequestsResponse(limit: number, waitSeconds: number, isPage: boolean) {
+  const wait = waitSeconds > 90 ? `${Math.ceil(waitSeconds / 60)} minutes` : `${waitSeconds} seconds`
+  const error = `You are going very fast. Please wait ${wait} and try again.`
+  const response = isPage
+    ? new NextResponse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Please wait | MedGlow Pharmacy</title><body style="font-family:sans-serif;max-width:28rem;margin:20vh auto;padding:0 1rem;text-align:center;color:#14213d"><h1 style="font-size:1.4rem">Please wait a moment</h1><p>${error}</p><p>Phone and WhatsApp: +977 9763259854</p></body></html>`, { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    : NextResponse.json({ error }, { status: 429 })
+  response.headers.set('Cache-Control', 'no-store')
+  response.headers.set('Retry-After', String(waitSeconds))
   response.headers.set('X-RateLimit-Limit', String(limit))
-  response.headers.set('X-RateLimit-Remaining', '0')
-  response.headers.set('X-RateLimit-Reset', String(resetSeconds))
   return applyHeaders(response)
 }
 
@@ -110,6 +89,7 @@ async function renewAdminLogin(request: NextRequest) {
   if (!url || !key || !request.cookies.getAll().some(({ name }) => name.startsWith('sb-'))) return response
   try {
     const supabase = createServerClient(url, key, {
+      global: { fetch: fetchWithTimeout },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll(list) {
@@ -125,25 +105,13 @@ async function renewAdminLogin(request: NextRequest) {
 }
 
 export async function middleware(request: NextRequest) {
-  cleanupStore()
-
   const pathname = request.nextUrl.pathname
   const rule = getRateLimitRule(pathname)
   if (rule) {
-    const ip = getClientIp(request)
-    const key = `${ip}:${rule.matcher}`
-    const now = Date.now()
-    const entry = rateLimitStore.get(key)
-
-    if (!entry || now - entry.firstRequestAt > rule.windowMs) {
-      rateLimitStore.set(key, { count: 1, firstRequestAt: now })
-    } else {
-      const nextCount = entry.count + 1
-      if (nextCount > rule.limit) {
-        const resetSeconds = Math.ceil((rule.windowMs - (now - entry.firstRequestAt)) / 1000)
-        return tooManyRequestsResponse(rule.limit, resetSeconds)
-      }
-      rateLimitStore.set(key, { count: nextCount, firstRequestAt: entry.firstRequestAt })
+    const visitor = visitorKey(request.headers)
+    for (const [limit, windowMs] of rule.limits) {
+      const wait = countRequest(`${rule.name}:${windowMs}:${visitor}`, limit, windowMs)
+      if (wait) return tooManyRequestsResponse(limit, wait, rule.name === 'pages')
     }
   }
 

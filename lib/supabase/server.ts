@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
-import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
+import { fetchWithTimeout, supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -20,6 +20,7 @@ export async function createClient() {
     supabaseUrl!,
     supabaseAnonKey!,
     {
+      global: { fetch: fetchWithTimeout },
       cookies: {
         getAll() {
           return cookieStore.getAll()
@@ -49,6 +50,7 @@ export function createAdminClient() {
     supabaseUrl!,
     supabaseServiceRoleKey!,
     {
+      global: { fetch: fetchWithTimeout },
       auth: {
         autoRefreshToken: false,
         persistSession: false,

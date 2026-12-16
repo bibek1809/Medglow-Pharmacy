@@ -5,6 +5,7 @@ import { campWhen, type Camp } from '@/lib/camps'
 import { inEnglish, nepaliKind } from '@/lib/nepali-words'
 import { asksForChild, getCachedProducts, isForChildren, searchProducts, searchRoutine, type ProductMatch } from '@/lib/product-search'
 import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
+import { countRequest } from '@/lib/rate-limit'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
 import { EXPERT_RULES, HEALTH_TOPICS, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
@@ -18,6 +19,11 @@ const PHONE = '+977 9763259854'
 
 // Baby and skin care from the health list: no medicine is involved.
 const CARE_TOPICS = new Set(['diaper-size', 'teething', 'cradle-cap', 'heat-rash'])
+
+// For each server.
+const MAX_AI_AT_ONCE = 20
+const MAX_AI_PER_HOUR = 600
+let aiRunning = 0
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
@@ -365,14 +371,20 @@ export async function POST(request: Request) {
     // Google does not allow Gemini for medical advice, so illness and medicine questions go to the other AI services, with the checked notes.
     const isMedical = /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
     const services = ([['gemini', askGemini], ['groq', askGroq], ['chatgpt', askOpenAI], ['ai-gateway', askGateway]] as const).filter(([source]) => !isMedical || source !== 'gemini')
-    const started = Date.now()
-    for (const [source, ask] of services) {
-      if (Date.now() - started > 18_500) break // leave time for the built-in answer
-      const text = await ask(instructions, messages)
-      if (text) {
-        const { reply, products } = finishReply(text, allowed, matches[0]?.exact ? matches[0].product : undefined)
-        return Response.json({ reply, products: products.map(card), source })
-      }
+    // When very many people write at once, some get the built-in answer, so the AI cost and the waiting time stay small.
+    if (aiRunning < MAX_AI_AT_ONCE && !countRequest('ai-answers', MAX_AI_PER_HOUR, 60 * 60_000)) {
+      aiRunning += 1
+      try {
+        const started = Date.now()
+        for (const [source, ask] of services) {
+          if (Date.now() - started > 18_500) break // leave time for the built-in answer
+          const text = await ask(instructions, messages)
+          if (text) {
+            const { reply, products } = finishReply(text, allowed, matches[0]?.exact ? matches[0].product : undefined)
+            return Response.json({ reply, products: products.map(card), source })
+          }
+        }
+      } finally { aiRunning -= 1 }
     }
     const offline = talk.followUp && !shopAnswer(message, camps) ? offlineFollowUp(message, talk) : offlineReply(message, matches, camps, viewing)
     return Response.json({ reply: offline.reply, products: offline.products.map(card), source: 'fallback' })

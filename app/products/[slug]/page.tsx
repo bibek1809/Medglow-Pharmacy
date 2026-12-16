@@ -76,7 +76,7 @@ export default async function ProductPage({ params }: Props) {
             <div className="overflow-hidden rounded-3xl border border-border bg-white">
               <ProductPhoto product={toCard(product)} alt={`${product.name} pack`} size={800} large className="aspect-square w-full object-contain p-6" />
             </div>
-            {product.imageSource && <p className="mt-2 text-xs text-muted-foreground">Photo: <a href={product.imageSource} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Open Beauty Facts</a> contributors, CC BY-SA 3.0. The pack and size may look different.</p>}
+            {product.image && product.imageSource && <p className="mt-2 text-xs text-muted-foreground">Photo: <a href={product.imageSource} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Open Beauty Facts</a> contributors, CC BY-SA 3.0. The pack and size may look different.</p>}
           </div>
           <div>
             {product.brand && <p className="font-medium text-primary">{brandPath ? <Link href={brandPath} className="hover:underline">{product.brand}</Link> : product.brand}</p>}
