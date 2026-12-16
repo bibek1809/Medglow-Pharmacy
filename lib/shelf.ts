@@ -1,6 +1,9 @@
 import { canOrder, toCard, type CardProduct, type Product } from '@/lib/product-types'
 
-export type Pack = { photo: string; width: number; height: number; size: number; product: CardProduct; about: string; howToUse: string }
+/** The body of a product: how deep it is compared with its width. Two bodies stand side by side when the photo shows the box and what is in it; `split` is the line between them, from top to bottom. */
+export type Body = { kind: 'bottle' | 'tube' | 'box' | 'pack'; depth: number }
+export type Shape = { bodies: Body[]; split?: readonly number[] }
+export type Pack = { photo: string; width: number; height: number; size: number; shape: Shape; product: CardProduct; about: string; howToUse: string }
 export type ShelfBay = { title: string; href: string; rows: Pack[][] }
 
 /** Product photos without their white background: /public/shelf/<name>.webp, with width and height. */
@@ -88,6 +91,50 @@ const PHOTOS = {
   'wonder-ceramide-toner-300ml': [158, 560],
 } as const
 
+const bottle = (depth: number): Body => ({ kind: 'bottle', depth })
+const box = (depth: number): Body => ({ kind: 'box', depth })
+const TUBE: Body = { kind: 'tube', depth: 0.9 }
+const ROUND = bottle(1)
+const FLAT = bottle(0.55) // most shampoo and lotion bottles are wider than deep
+
+/** Everything that is not listed here is a box. */
+const SHAPES: Partial<Record<keyof typeof PHOTOS, Shape>> = {
+  ...Object.fromEntries(['cerave-foaming-cleanser-473ml', 'cetaphil-gentle-cleanser-118ml', 'cerave-hydrating-cleanser-473ml', 'cetaphil-oily-skin-cleanser-250ml', 'cetaphil-moisturizer-lotion-236ml', 'baby-shampoo-200-ml-johnsons', 'johnsons-baby-powder-100-g', 'johnsons-baby-oil-100-ml', 'kodomo-baby-powder-50-gm', 'dove-nourishing-body-wash', 'vaseline-cocoa-body-oil-200ml', 'simple-green-micellar-water-400ml', 'atogla-lotion-200ml', 'kodomo-baby-bath-200ml', 'kodomo-bandn-cleanser-750ml', 'kodomo-laundry-detergent-1000-ml', 'cap-exfoliating-bodywash', 'cap-hydrating-bodywash', 'cap-salicylic-bodywash', 'dot-and-key-barrier-body-lotion', 'dot-and-key-vitamin-c-body-lotion'].map((slug) => [slug, { bodies: [FLAT] }])),
+  ...Object.fromEntries(['simple-light-moisturizer', 'hydrating-cleanser-purest-200ml', 'bare-anatomy-rosemary-shampoo-200ml', 'the-bath-strawberry-shower-gel', 'sensibio-h20-250ml', 'wonder-ceramide-toner-300ml'].map((slug) => [slug, { bodies: [ROUND] }])),
+  ...Object.fromEntries(['simple-refreshing-facial-wash', 'simple-micellar-gel-face-wash-150ml', 'cerave-moisturizer-cream-56ml', '1pct-salicylic-gel-face-wash', 'dot-and-key-cica-face-wash-100ml', 'dot-and-key-strawberry-face-wash-100ml', 'dot-and-key-vitamin-c-face-wash-100ml', 'rice-facewash-100ml', '1pct-salicylic-acid-moisturizer-50g'].map((slug) => [slug, { bodies: [TUBE] }])),
+  'vaseline-petrolium-jelly-120ml': { bodies: [bottle(0.75)] },
+  'nivea-lip-care': { bodies: [box(0.08)] }, // a lip balm on a card
+  'aiwibi-nb22-pcs': { bodies: [{ kind: 'pack', depth: 0.5 }] },
+  'mumbuds-nb-22-pcs': { bodies: [{ kind: 'pack', depth: 0.5 }] },
+  'dot-and-key-cica-moisturizer-60ml': { bodies: [box(0.9)] },
+  'dot-and-key-vitamin-c-moisturizer': { bodies: [box(0.9)] },
+  'plum-rice-gel-moisturizer-50g': { bodies: [box(0.9)] },
+  'diaper-rash-cream-20-g-himalaya': { bodies: [box(0.25)] },
+  'anua-azelaic-acid-serum': { bodies: [box(0.9)] },
+  'cosrx-6-peptide-skin-booster': { bodies: [box(0.95)] },
+  'ordinary-glycolic-toner': { bodies: [box(0.8)] },
+  'plum-retinol-serum': { bodies: [box(0.9)] },
+  'sali-cinamide-serum': { bodies: [box(0.9)] },
+  'rice-serum-mamaearth': { bodies: [box(0.9)] },
+  'acmist-moisturizer-100g': { bodies: [box(0.6), TUBE], split: [209, 210, 214, 217, 220, 223, 227, 229, 230] },
+  'acnemist-anti-acne-moisturizing-gel': { bodies: [box(0.6), TUBE], split: [205, 206, 210, 214, 218, 223, 227, 228, 229] },
+  'dot-and-key-barrier-moisturizer-100g': { bodies: [box(0.6), TUBE], split: [177, 182, 182, 183, 184, 186, 187, 188, 184] },
+  '10pct-niacinamide-serum-10ml': { bodies: [box(0.8), ROUND], split: [305, 305, 305, 289, 289, 273, 272, 272, 271] },
+  '2pct-kojic-acid-serum-30ml': { bodies: [box(0.8), ROUND], split: [270, 272, 274, 263, 256, 257, 259, 259, 266] },
+  'brightening-serum-purest': { bodies: [box(0.9), ROUND], split: [211, 211, 202, 196, 188, 188, 188, 189, 189] },
+  'dot-and-key-barrier-toner-150ml': { bodies: [box(0.8), ROUND], split: [238, 237, 227, 223, 217, 212, 207, 206, 216] },
+  'dot-and-key-cica-toner-150ml': { bodies: [box(0.8), ROUND], split: [225, 223, 214, 211, 205, 200, 196, 197, 210] },
+  '7pct-glycolic-acid-toner-150ml': { bodies: [box(0.8), ROUND], split: [167, 167, 169, 169, 169, 169, 169, 159, 159] },
+  'intensive-hydration-serum': { bodies: [box(0.9), ROUND], split: [221, 220, 207, 200, 188, 186, 185, 184, 183] },
+  'pore-minimizing-serum': { bodies: [box(0.8), ROUND], split: [299, 298, 295, 280, 276, 264, 262, 262, 266] },
+  'dot-and-key-cica-sunscreen-50g': { bodies: [box(0.5), FLAT], split: [310, 313, 290, 284, 278, 275, 272, 270, 287] },
+  'dot-and-key-vitamin-c-sunscreen': { bodies: [box(0.5), FLAT], split: [324, 332, 313, 308, 304, 299, 295, 291, 289] },
+  'dot-and-key-warm-ivory-tinted': { bodies: [box(0.5), FLAT], split: [300, 300, 300, 297, 298, 300, 303, 308, 318] },
+  'rice-sunscreen-mamaearth-50g': { bodies: [box(0.8), ROUND], split: [200, 199, 198, 194, 194, 193, 188, 187, 186] },
+  'shadow-kids-spf-30-lotion': { bodies: [box(0.6), TUBE], split: [206, 204, 204, 203, 203, 203, 202, 202, 203] },
+  'shadow-spf-50-fixderma': { bodies: [box(0.6), TUBE], split: [170, 171, 175, 179, 182, 186, 190, 194, 197] },
+  'spf-50-dry-touch-sunscreen-purest': { bodies: [box(0.6), TUBE], split: [220, 220, 222, 224, 226, 228, 229, 229, 229] },
+}
 /** What stands on the shelf: every product once, with its height on the shelf. */
 type Place = [slug: keyof typeof PHOTOS, size: number]
 const PLAN: { title: string; href: string; rows: Place[][] }[] = [
@@ -149,7 +196,7 @@ export function getShelfBays(products: Product[]): ShelfBay[] {
     rows: bay.rows.map((row) => row.flatMap(([slug, size]): Pack[] => {
       const product = bySlug.get(slug)
       const [width, height] = PHOTOS[slug]
-      return product ? [{ photo: `/shelf/${slug}.webp`, width, height, size, product: toCard(product), about: product.description.slice(0, 260), howToUse: product.howToUse.slice(0, 260) }] : []
+      return product ? [{ photo: `/shelf/${slug}.webp`, width, height, size, shape: SHAPES[slug] || { bodies: [box(0.6)] }, product: toCard(product), about: product.description.slice(0, 260), howToUse: product.howToUse.slice(0, 260) }] : []
     })),
   })).filter((bay) => bay.rows.some((row) => row.length))
   // Wide screens need at least three sections, or the moving shelf would show a gap.

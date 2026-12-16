@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react'
 import { AddToCart } from '@/components/CartButtons'
 import { LogoMark } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
+import { SolidProduct, type Turn } from '@/components/SolidProduct'
 import { bumpCart } from '@/lib/fly-to-cart'
 import { formatNPR } from '@/lib/product-types'
 import type { Pack, ShelfBay } from '@/lib/shelf'
@@ -33,8 +34,11 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
   const { openCart, count } = useCart()
   const dialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const photo = useRef<HTMLImageElement>(null)
-  const flyer = useRef<HTMLImageElement>(null)
+  const photo = useRef<HTMLSpanElement>(null)
+  const flyer = useRef<HTMLSpanElement>(null)
+  const turnPhoto = useRef<Turn>(null)
+  const turnFlyer = useRef<Turn>(null)
+  const pose = useRef({ yaw: 0, pitch: 0, landed: false, drag: null as null | { x: number; y: number; yaw: number; pitch: number } })
   const closing = useRef(false)
 
   /** Moves the flying picture between the shelf and the pop-up. */
@@ -47,14 +51,25 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
     const scale = from.height / to.height
     const x = from.left + from.width / 2 - to.left - to.width / 2
     const y = from.top + from.height / 2 - to.top - to.height / 2
-    const at = (dx: number, dy: number, size: number, turn: number) => `perspective(900px) translate3d(${dx}px, ${dy}px, 0) scale(${size}) rotateY(${turn}deg)`
+    const at = (dx: number, dy: number, size: number) => `translate3d(${dx}px, ${dy}px, 0) scale(${size})`
     const frames = [
-      { transform: at(x, y, scale, 0), offset: 0, easing: 'ease-out' },
-      { transform: at(x, y - from.height * 0.12, scale * 1.18, 0), offset: 0.28, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' },
-      { transform: at(0, 0, 1, 0), offset: 1 },
+      { transform: at(x, y, scale), offset: 0, easing: 'ease-out' },
+      { transform: at(x, y - from.height * 0.12, scale * 1.18), offset: 0.28, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' },
+      { transform: at(0, 0, 1), offset: 1 },
     ]
-    frames.splice(2, 0, { transform: at(x * 0.4, y * 0.35 - 20, scale + (1 - scale) * 0.62, x > 0 ? -28 : 28), offset: 0.66, easing: 'ease-out' })
-    return element.animate(frames, { duration: back ? 460 : 760, direction: back ? 'reverse' : 'normal', fill: 'both' }).finished
+    frames.splice(2, 0, { transform: at(x * 0.4, y * 0.35 - 20, scale + (1 - scale) * 0.62), offset: 0.66, easing: 'ease-out' })
+    const flight = element.animate(frames, { duration: back ? 460 : 760, direction: back ? 'reverse' : 'normal', fill: 'both' })
+    // The body itself turns in the air, so its side and its top come into view.
+    const { yaw, pitch } = pose.current
+    const side = x > 0 ? -48 : 48
+    const spin = () => {
+      const progress = flight.effect?.getComputedTiming().progress ?? (back ? 0 : 1)
+      const bow = Math.sin(Math.PI * Math.min(1, Math.max(0, (progress - 0.1) / 0.9)))
+      turnFlyer.current?.(side * bow + yaw * progress, 12 * bow + pitch * progress)
+      if (flight.playState === 'running') requestAnimationFrame(spin)
+    }
+    spin()
+    return flight.finished
   }, [source])
 
   useEffect(() => {
@@ -71,8 +86,32 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
     function land() {
       if (image) image.style.opacity = ''
       if (flyer.current) flyer.current.style.opacity = '0'
+      pose.current.landed = true
     }
+    // It turns slowly from side to side until a hand takes it.
+    let request = 0
+    let since = 0
+    let before = 0
+    const sway = (now: number) => {
+      const state = pose.current
+      const seconds = before ? Math.min(0.05, (now - before) / 1000) : 0
+      before = now
+      if (state.landed && !closing.current) {
+        if (state.drag) since = -1.2
+        else {
+          since += seconds
+          const pull = since < 0 ? 0 : Math.min(1, seconds * 2.4)
+          const quiet = calm()
+          state.yaw += ((quiet ? 0 : Math.sin(since * 0.9) * 34) - state.yaw) * pull
+          state.pitch += ((quiet ? 0 : 7) - state.pitch) * pull
+        }
+        turnPhoto.current?.(state.yaw, state.pitch)
+      }
+      request = requestAnimationFrame(sway)
+    }
+    request = requestAnimationFrame(sway)
     return () => {
+      cancelAnimationFrame(request)
       document.body.style.overflow = overflow
       source.style.visibility = ''
     }
@@ -96,10 +135,11 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
     <dialog ref={dialog} aria-labelledby="picked-title" onCancel={(event) => { event.preventDefault(); close() }} onClose={() => { if (!closing.current) onDone() }} onClick={(event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset.outside) close() }} className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-foreground backdrop:bg-[#1c2529]/75 backdrop:backdrop-blur-[3px]">
       <div data-outside="1" className="flex h-full items-center justify-center p-4">
         <div ref={panel} className="relative grid max-h-full w-full max-w-3xl overflow-y-auto overscroll-contain rounded-3xl bg-card shadow-2xl sm:grid-cols-[1fr_1.15fr]">
-          <div onPointerMove={(event) => { if (calm()) return; const box = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty('--ry', `${((event.clientX - box.left) / box.width - 0.5) * 38}deg`); event.currentTarget.style.setProperty('--rx', `${(0.5 - (event.clientY - box.top) / box.height) * 20}deg`) }} onPointerLeave={(event) => { event.currentTarget.style.setProperty('--ry', '0deg'); event.currentTarget.style.setProperty('--rx', '0deg') }} className="relative flex h-[14rem] items-end justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_30%,#8d9ca2_0%,#5d7079_48%,#46575e_100%)] pb-7 sm:h-auto sm:min-h-[27rem] sm:pb-12">
+          <div onPointerDown={(event) => { const { yaw, pitch, landed } = pose.current; if (!landed) return; event.currentTarget.setPointerCapture(event.pointerId); pose.current.drag = { x: event.clientX, y: event.clientY, yaw, pitch } }} onPointerMove={(event) => { const state = pose.current; if (!state.drag) return; state.yaw = Math.max(-66, Math.min(66, state.drag.yaw + (event.clientX - state.drag.x) * 0.55)); state.pitch = Math.max(-14, Math.min(24, state.drag.pitch + (event.clientY - state.drag.y) * 0.25)) }} onPointerUp={() => { pose.current.drag = null }} onPointerCancel={() => { pose.current.drag = null }} className="relative flex h-[14rem] cursor-grab touch-pan-y select-none items-end justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_30%,#8d9ca2_0%,#5d7079_48%,#46575e_100%)] pb-7 [--tall:10.5rem] active:cursor-grabbing sm:h-auto sm:min-h-[27rem] sm:pb-14 sm:[--tall:20rem]">
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-b from-[#aab4b8] to-[#8a979c] sm:h-20" />
             <span aria-hidden="true" className="absolute bottom-5 h-5 w-40 rounded-[50%] bg-black/45 blur-md sm:bottom-10" />
-            <img ref={photo} src={pack.photo} alt={product.name} style={{ transform: 'perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))' }} width={pack.width} height={pack.height} className="relative h-[11rem] w-auto max-w-[80%] object-contain object-bottom drop-shadow-xl transition-transform duration-200 ease-out sm:h-[21rem]" />
+            <span className="relative block" style={{ width: `min(72%, calc(var(--tall) * ${(pack.width / pack.height).toFixed(3)}))`, aspectRatio: `${pack.width} / ${pack.height}` }}><SolidProduct pack={pack} alt={product.name} turn={turnPhoto} box={photo} className="block size-full" /></span>
+            <p className="pointer-events-none absolute inset-x-0 bottom-1.5 text-center text-xs font-semibold text-night sm:bottom-3 sm:text-sm">Drag to turn it</p>
           </div>
           <div className="flex flex-col p-6 sm:p-8">
             <p className="text-sm text-muted-foreground">{product.brand}</p>
@@ -116,7 +156,7 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
           <button type="button" onClick={() => close()} aria-label="Put it back and close" className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full bg-white/90 text-foreground shadow transition-colors hover:bg-white"><X className="size-5" aria-hidden="true" /></button>
         </div>
       </div>
-      <img ref={flyer} src={pack.photo} alt="" className="pointer-events-none fixed z-10 max-w-none object-contain object-bottom opacity-0 drop-shadow-2xl [will-change:transform]" />
+      <SolidProduct pack={pack} alt="" turn={turnFlyer} box={flyer} className="pointer-events-none fixed z-10 block opacity-0 drop-shadow-2xl [will-change:transform]" />
     </dialog>
   )
 }
@@ -127,7 +167,8 @@ type Hand = { x: number; y: number; touch: boolean; up: boolean; cancel: boolean
 function HeldProduct({ picked, hand, onDone }: { picked: Picked; hand: RefObject<Hand>; onDone: (added: boolean) => void }) {
   const { pack, source } = picked
   const { add } = useCart()
-  const item = useRef<HTMLImageElement>(null)
+  const item = useRef<HTMLSpanElement>(null)
+  const turn = useRef<Turn>(null)
   const back = useRef<HTMLDivElement>(null)
   const front = useRef<HTMLDivElement>(null)
   const [label, setLabel] = useState<'wait' | 'over' | 'added'>('wait')
@@ -147,6 +188,8 @@ function HeldProduct({ picked, hand, onDone }: { picked: Picked; hand: RefObject
     let speedY = 0
     let scale = 1
     let lean = 0
+    let yaw = 0
+    let pitch = 0
     let before = performance.now()
     let request = 0
     let gone = false
@@ -186,7 +229,10 @@ function HeldProduct({ picked, hand, onDone }: { picked: Picked; hand: RefObject
         speedY += ((goalY - y) * 210 - speedY * 21) * seconds
         x += speedX * seconds
         y += speedY * seconds
-        lean += (Math.max(-24, Math.min(24, speedX * 0.022)) - lean) * Math.min(1, seconds * 11)
+        lean += (Math.max(-12, Math.min(12, speedX * 0.011)) - lean) * Math.min(1, seconds * 11)
+        yaw += (Math.max(-62, Math.min(62, speedX * 0.07 + Math.sin(now / 900) * 24)) - yaw) * Math.min(1, seconds * 7)
+        pitch += (Math.max(-12, Math.min(24, 8 + speedY * 0.02)) - pitch) * Math.min(1, seconds * 7)
+        turn.current?.(yaw, pitch)
       }
       scale += (grow - scale) * Math.min(1, seconds * 9)
       element.style.transform = at(x, y, lean, scale)
@@ -212,7 +258,7 @@ function HeldProduct({ picked, hand, onDone }: { picked: Picked; hand: RefObject
         <span className="absolute inset-x-[27%] -top-[17%] h-[38%] rounded-t-full border-[5px] border-b-0 border-[#b98f4a]" />
         <span className="absolute inset-0 bg-gradient-to-b from-[#8f98a0] to-[#c9d1d6] [clip-path:polygon(4%_0,96%_0,100%_100%,0_100%)]" />
       </div></div></div>
-      <img ref={item} src={pack.photo} alt="" className="absolute left-0 top-0 max-w-none object-contain opacity-0 drop-shadow-2xl [will-change:transform]" />
+      <SolidProduct pack={pack} alt="" turn={turn} box={item} className="absolute left-0 top-0 block opacity-0 drop-shadow-2xl [will-change:transform]" />
       <div className={`bag-in ${bag} h-40 sm:h-[11.75rem]`}><div className={open}><div ref={front} className="relative flex size-full origin-bottom flex-col items-center justify-center gap-2 bg-gradient-to-br from-white via-[#f6f7f8] to-[#d9e0e4] [clip-path:polygon(3%_0,97%_0,100%_100%,0_100%)]">
         <LogoMark className="size-16 mix-blend-multiply sm:size-20" />
         <p role="status" className="text-sm font-semibold text-primary">{label === 'added' ? 'In your bag' : label === 'over' ? 'Let go to add' : 'Drop it in here'}</p>
