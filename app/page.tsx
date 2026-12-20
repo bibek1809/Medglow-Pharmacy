@@ -1,6 +1,9 @@
 import Link from '@/components/AppLink'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
+import IngredientToss from '@/components/IngredientToss'
+import OurPromise from '@/components/OurPromise'
+import WaveEdge from '@/components/WaveEdge'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { PackDrawing } from '@/components/ProductCardArt'
 import ProductRow from '@/components/ProductRow'
@@ -83,6 +86,13 @@ const STORY: (Omit<StoryStep, 'pack'> & { slugs: string[] })[] = [
   { name: 'Protect', title: 'Last, every day,', gold: 'sunscreen', text: 'Put it on before you go out, also on cloudy days. Add more every two hours in the sun.', href: '/shop/sunscreen', link: 'See sunscreens', slugs: [] },
 ]
 
+/** Ingredient capsules. Each one searches the shop for its word, the same way the shop search does. */
+const INGREDIENTS = [
+  ['Niacinamide', 'niacinamide'], ['Vitamin C', 'vitamin c'], ['Salicylic acid', 'salicylic'], ['Hyaluronic acid', 'hyaluronic'],
+  ['Centella', 'centella'], ['Ceramides', 'ceramide'], ['Rice water', 'rice'], ['Glycolic acid', 'glycolic'], ['Aloe vera', 'aloe'],
+  ['Kojic acid', 'kojic'], ['Retinol', 'retinol'], ['Rosemary', 'rosemary'], ['Snail mucin', 'snail'], ['Tea tree', 'tea tree'],
+] as const
+
 /** The baby care stickers. Four of these that are in stock are shown. */
 const BABY = ['baby-shampoo-200-ml-johnsons', 'kodomo-baby-powder-50-gm', 'johnsons-baby-oil-100-ml', 'johnsons-baby-powder-100-g', 'kodomo-baby-bath-200ml', 'atogla-lotion-200ml']
 
@@ -112,6 +122,8 @@ export default async function HomePage() {
     const list = collections.get(path) || []
     return { id: `row-${path.split('/').pop()}`, title, href: path, total: list.length, products: pickFor(list, 12).map(toCard) }
   })
+  const searchText = products.map((product) => { const card = toCard(product); return `${card.brand} ${card.name} ${card.category} ${card.search}`.toLowerCase() })
+  const ingredients = INGREDIENTS.map(([name, query]) => ({ name, query, count: searchText.filter((text) => query.split(' ').every((term) => text.includes(term))).length })).filter((item) => item.count >= 3)
   const brands = getBrandCollections(products)
   // Brands with a logo come first, then the biggest other brands by name.
   const brandOf = new Map(brands.map((brand) => [photoKey(brand.name), brand]))
@@ -164,6 +176,7 @@ export default async function HomePage() {
         </div>
         <ShelfWalk bays={bays} />
       </section>
+      <WaveEdge />
 
       <section className="wrap py-12 sm:py-16" aria-labelledby="needs-title">
         <h2 id="needs-title" className="heading"><Rise scroll text="What are you looking for?" /></h2>
@@ -179,9 +192,13 @@ export default async function HomePage() {
         </ul>
       </section>
 
+      <IngredientToss items={ingredients} />
+
       <div className="overflow-clip bg-muted py-12 sm:py-16">
         <div className="wrap grid gap-8 [&>*]:min-w-0 sm:gap-10">{rows.map((row) => <ProductRow key={row.id} {...row} />)}</div>
       </div>
+
+      <OurPromise />
 
       <RoutineStory steps={story} />
 
