@@ -18,6 +18,7 @@ type Cart = {
   setQuantity: (id: string, quantity: number) => void
   clear: () => void
   openCart: () => void
+  markSoldOut: (slugs: string[]) => void
 }
 
 /** Sent before signing out. A listener can add a promise to the list to finish saving first. */
@@ -137,10 +138,14 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     fetch('/api/cart-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) }).then((response) => (response.ok ? response.json() : null)).then((data: { products: CardProduct[] } | null) => {
       if (stopped || !data?.products?.length) return
       const today = new Map(data.products.map((product) => [product.slug, product]))
+      const checked = new Set(items.map((item) => item.slug))
       setLines((current) => {
         const next = current.map((line) => {
+          if (!checked.has(line.product.slug)) return line
           const product = today.get(line.product.slug)
-          return product && product.price !== null && product.price !== line.product.price ? { ...line, product: { ...line.product, price: product.price } } : line
+          const price = product?.price ?? line.product.price
+          const inStock = Boolean(product && canOrder(product)) // a product that left the shop cannot be ordered either
+          return price !== line.product.price || inStock !== line.product.inStock ? { ...line, product: { ...line.product, price, inStock } } : line
         })
         return next.some((line, index) => line !== current[index]) ? next : current
       })
@@ -170,10 +175,11 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     window.location.assign('/')
   }, [])
   const openCart = useCallback(() => setOpen(true), [])
+  const markSoldOut = useCallback((slugs: string[]) => setLines((current) => current.map((line) => (slugs.includes(line.product.slug) ? { ...line, product: { ...line.product, inStock: false } } : line))), [])
 
   const count = lines.reduce((total, line) => total + line.quantity, 0)
-  const subtotal = lines.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
-  const value = useMemo(() => ({ loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart }), [loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart])
+  const subtotal = lines.reduce((total, line) => total + (canOrder(line.product) ? (line.product.price || 0) * line.quantity : 0), 0)
+  const value = useMemo(() => ({ loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart, markSoldOut }), [loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart, markSoldOut])
 
   return (
     <CartContext.Provider value={value}>

@@ -19,6 +19,7 @@ import { canOrder, toCard, type Product } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
 import { pageMetadata, pharmacySchema, websiteSchema } from '@/lib/seo'
 import { getShelfBays } from '@/lib/shelf'
+import { buildSearchIndex, searchShop } from '@/lib/shop-search'
 import { photoKey } from '@/lib/product-photos'
 import { getBrandLogos } from '@/lib/site-content'
 import { siteConfig } from '@/lib/site-config'
@@ -122,8 +123,8 @@ export default async function HomePage() {
     const list = collections.get(path) || []
     return { id: `row-${path.split('/').pop()}`, title, href: path, total: list.length, products: pickFor(list, 12).map(toCard) }
   })
-  const searchText = products.map((product) => { const card = toCard(product); return `${card.brand} ${card.name} ${card.category} ${card.search}`.toLowerCase() })
-  const ingredients = INGREDIENTS.map(([name, query]) => ({ name, query, count: searchText.filter((text) => query.split(' ').every((term) => text.includes(term))).length })).filter((item) => item.count >= 3)
+  const searchIndex = buildSearchIndex(products.map(toCard))
+  const ingredients = INGREDIENTS.map(([name, query]) => ({ name, query, count: searchShop(searchIndex, query).found.length })).filter((item) => item.count >= 3)
   const brands = getBrandCollections(products)
   // Brands with a logo come first, then the biggest other brands by name.
   const brandOf = new Map(brands.map((brand) => [photoKey(brand.name), brand]))

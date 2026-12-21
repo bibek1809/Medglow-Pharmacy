@@ -5,7 +5,8 @@ import { Minus, Plus, ShoppingBag, X } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/AccountMenu'
 import { useCart, type CartLine } from '@/components/CartProvider'
-import { formatNPR } from '@/lib/product-types'
+import { normalizePhone } from '@/lib/form-input'
+import { canOrder, formatNPR } from '@/lib/product-types'
 
 type Result = { orderNumber: string | null; subtotal: number; whatsappLink: string }
 
@@ -18,11 +19,12 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   const [firstOrder, setFirstOrder] = useState('') // the WhatsApp link of an order that was already placed
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
-  const { loginOn, user } = useCart()
+  const { loginOn, user, markSoldOut } = useCart()
   const [inApp, setInApp] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const askLogin = loginOn && !user
-  const subtotal = lines.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
+  const available = lines.filter((line) => canOrder(line.product))
+  const subtotal = available.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
 
   useEffect(() => {
     try {
@@ -55,17 +57,18 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     event.preventDefault()
     if (busy) return
     setError(''); setFirstOrder('')
-    if (!/^9[78]\d{8}$/.test(details.phone.replace(/\D/g, '').replace(/^977/, ''))) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); return }
+    if (!normalizePhone(details.phone)) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); return }
     setBusy(true)
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...details, website, items: lines.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
+        body: JSON.stringify({ ...details, website, items: available.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         if (response.status === 409 && typeof data.whatsappLink === 'string') setFirstOrder(data.whatsappLink)
+        if (Array.isArray(data.soldOut)) markSoldOut(data.soldOut)
         throw new Error(data.error || 'Could not place the order.')
       }
       const delivery = { name: details.name, phone: details.phone, location: details.location, landmark: details.landmark }
@@ -110,12 +113,12 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
               {lines.map(({ product, quantity }) => (
                 <li key={product.id} className="flex items-center gap-3 py-3.5">
                   {product.image ? <img src={product.image} alt="" className="size-14 rounded-xl border border-border bg-white object-contain p-1" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><ShoppingBag className="size-5" aria-hidden="true" /></span>}
-                  <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{product.name}</p><p className="text-sm text-muted-foreground">{formatNPR((product.price || 0) * quantity)}</p></div>
-                  <div className="flex items-center rounded-full border border-border">
+                  <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{product.name}</p>{canOrder(product) ? <p className="text-sm text-muted-foreground">{formatNPR((product.price || 0) * quantity)}</p> : <p className="text-sm font-medium text-destructive">Sold out now, not in this order</p>}</div>
+                  {!canOrder(product) ? <button type="button" onClick={() => onQuantity(product.id, 0)} className="btn btn-outline btn-small">Remove<span className="sr-only"> {product.name}</span></button> : <div className="flex items-center rounded-full border border-border">
                     <button type="button" aria-label={`Fewer ${product.name}`} onClick={() => onQuantity(product.id, quantity - 1)} className="flex size-9 items-center justify-center rounded-full hover:bg-muted"><Minus className="size-4" /></button>
                     <span className="min-w-5 text-center text-sm font-medium" aria-live="polite">{quantity}</span>
                     <button type="button" aria-label={`More ${product.name}`} onClick={() => onQuantity(product.id, quantity + 1)} className="flex size-9 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-4" /></button>
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ul>
@@ -143,7 +146,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
 
             {error && <div role="alert" className="note-error mx-5 mb-4"><p>{error}</p>{firstOrder && <a href={firstOrder} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
             <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
-              <button type="submit" disabled={busy} className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />{busy ? 'Preparing your order…' : 'Send order on WhatsApp'}</button>
+              <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />{busy ? 'Preparing your order…' : 'Send order on WhatsApp'}</button>
               <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We agree on payment in the chat.</p>
             </div>
             </>}

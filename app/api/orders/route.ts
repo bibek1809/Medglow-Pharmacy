@@ -3,6 +3,7 @@ import { after } from 'next/server'
 import { isGoogleLoginOn } from '@/lib/account'
 import { getProducts } from '@/lib/products'
 import { getCustomer } from '@/lib/customer'
+import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
 import { customerWhatsAppLink, dispatchOrderAlerts, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
 import { normalizePhone, text } from '@/lib/form-input'
@@ -52,13 +53,20 @@ export async function POST(request: Request) {
   // Product ids change when the list is loaded into the database, so an older cart is matched by slug.
   const bySlug = new Map(catalogue.map((product) => [product.slug, product]))
   const items: OrderItem[] = []
+  const soldOut: { slug: string; name: string }[] = []
   for (const entry of requested) {
     const product = byId.get(String(entry?.id ?? '')) || bySlug.get(String(entry?.slug ?? ''))
     const quantity = Math.floor(Number(entry?.quantity))
     if (items.some((item) => item.id === product?.id)) continue
-    if (!product || !product.inStock || product.price === null || !Number.isFinite(quantity) || quantity < 1 || quantity > 20) continue
+    if (!Number.isFinite(quantity) || quantity < 1 || quantity > 20) continue
+    if (!product || !canOrder(product) || product.price === null) {
+      soldOut.push({ slug: text(entry?.slug, 200), name: product?.name || 'One product' })
+      continue
+    }
     items.push({ id: product.id, slug: product.slug, name: product.name, size: product.size, price: product.price, quantity })
   }
+  // Never leave something out of an order without telling the customer.
+  if (soldOut.length) return Response.json({ error: `${soldOut.map((item) => item.name).join(', ')} ${soldOut.length > 1 ? 'are' : 'is'} sold out now. Check your order and send it again without ${soldOut.length > 1 ? 'them' : 'it'}.`, soldOut: soldOut.map((item) => item.slug) }, { status: 409 })
   if (!items.length) return Response.json({ error: 'The items in your cart are no longer available. Please refresh the shop.' }, { status: 409 })
   const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0)
 

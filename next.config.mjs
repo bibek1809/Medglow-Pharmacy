@@ -22,6 +22,8 @@ const nextConfig = {
     return [
       { source: '/careers', destination: '/career', permanent: true },
       { source: '/track', destination: '/how-to-order', permanent: false },
+      // Addresses people guess.
+      ...Object.entries({ '/products': '/shop', '/cart': '/shop', '/search': '/shop', '/login': '/account', '/privacy': '/privacy-policy', '/about': '/contact', '/contact-us': '/contact', '/faq': '/how-to-order', '/delivery': '/how-to-order' }).map(([source, destination]) => ({ source, destination, permanent: false })),
       // Products that were listed twice.
       { source: '/products/ad-antiacne-facewash', destination: '/products/ad-anti-acne-facewash', permanent: true },
       { source: '/products/aiwibi-nb-22-pcs', destination: '/products/aiwibi-nb22-pcs', permanent: true },

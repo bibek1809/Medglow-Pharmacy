@@ -41,7 +41,7 @@ export function toCard(product: Product): CardProduct {
     price: product.price,
     currency: product.currency,
     inStock: product.inStock,
-    search: [product.keyIngredients, ...SEARCH_WORDS.filter((word) => details.includes(word))].filter(Boolean).join(' ').toLowerCase().slice(0, 200),
+    search: [...SEARCH_WORDS.filter((word) => details.includes(word)), product.keyIngredients].filter(Boolean).join(' ').toLowerCase().slice(0, 200),
   }
 }
 
