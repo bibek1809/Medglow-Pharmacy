@@ -8,7 +8,7 @@ import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
 import { countRequest } from '@/lib/rate-limit'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
-import { EXPERT_RULES, HEALTH_TOPICS, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
+import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -391,6 +391,10 @@ export async function POST(request: Request) {
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.
     const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !MEDICINE_NAMES.test(`${message.toLowerCase()} ${inEnglish(message)}`) && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
     if (simple) return Response.json({ reply: simple, products: [], source: 'shop' })
+    if (!matches[0]?.exact && isBabyRash(`${message} ${inEnglish(message)}`)) {
+      const nepali = nepaliKind(message) !== null
+      return Response.json({ reply: `${skinAdvice(`${message} ${inEnglish(message)}`, nepali)}\n\n${nepali ? 'हाम्रो फार्मासिस्टलाई पसलमा वा WhatsApp मा सोध्नुहोस्' : 'You can also ask our pharmacist in the shop or on WhatsApp'}: ${PHONE}`, products: [], source: 'safety' })
+    }
     // Google does not allow Gemini for medical advice, so illness and medicine questions go to the other AI services, with the checked notes.
     const isMedical = MEDICINE_NAMES.test(subject) || /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
     const services = ([['gemini', askGemini], ['groq', askGroq], ['chatgpt', askOpenAI], ['ai-gateway', askGateway]] as const).filter(([source]) => !isMedical || source !== 'gemini')
