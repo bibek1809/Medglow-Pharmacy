@@ -148,7 +148,13 @@ async function askGeminiModel(model: string, apiKey: string, instructions: strin
   try {
     let response = await ask(true)
     if (response.status === 400) response = await ask(false) // a model that does not know this setting
-    if (!response.ok) { console.error('Chat: Gemini failed', model, response.status); return null }
+    if (!response.ok) {
+      // Only Google's short reason is logged. Its full message can contain the key.
+      const problem = (await response.json().catch(() => null))?.error
+      const reason = Array.isArray(problem?.details) ? problem.details.map((detail: { reason?: string }) => detail?.reason).filter(Boolean).join(' ') : ''
+      console.error('Chat: Gemini failed', model, response.status, String(problem?.status || '').slice(0, 60), reason.slice(0, 80), /leaked/i.test(String(problem?.message)) ? 'key reported as leaked' : '')
+      return null
+    }
     const data = await response.json()
     const candidate = data.candidates?.[0]
     const text = candidate?.content?.parts?.map((part: { text?: string; thought?: boolean }) => (part.thought ? '' : part.text || '')).join('').trim()

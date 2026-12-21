@@ -76,7 +76,9 @@ const ALL_TOPICS = [...INGREDIENTS, ...HEALTH_TOPICS, ...SKIN_TOPICS]
 /** The built-in answer: the pregnancy warning first when it applies, then at most two topics. */
 export function skinAdvice(question: string, nepali = false) {
   const text = question.toLowerCase()
-  const found = ALL_TOPICS.filter(({ test }) => test.test(text))
+  // "Can I use niacinamide with vitamin C?" names two ingredients: the answer is how they go together.
+  const pair = INGREDIENTS.filter(({ id, test }) => !['together', 'patch-test', 'pores'].includes(id) && test.test(text)).length > 1
+  const found = ALL_TOPICS.filter(({ id, test }) => test.test(text) || (pair && id === 'together'))
   found.sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY))
   return found.slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
 }
