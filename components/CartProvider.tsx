@@ -54,7 +54,7 @@ function readSaved(): CartLine[] {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
     if (!Array.isArray(saved)) return []
-    return saved.filter((line) => line && typeof line.product?.id === 'string' && typeof line.product?.name === 'string' && typeof line.product?.price === 'number' && Number.isInteger(line.quantity) && line.quantity > 0).slice(0, 50)
+    return saved.filter((line) => line && typeof line.product?.id === 'string' && typeof line.product?.slug === 'string' && typeof line.product?.name === 'string' && typeof line.product?.price === 'number' && Number.isInteger(line.quantity) && line.quantity > 0).slice(0, 50).map((line) => ({ ...line, quantity: Math.min(MAX_QUANTITY, line.quantity) }))
   } catch {
     return []
   }
@@ -136,7 +136,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     let stopped = false
     const items = latest.current.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity }))
     fetch('/api/cart-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) }).then((response) => (response.ok ? response.json() : null)).then((data: { products: CardProduct[] } | null) => {
-      if (stopped || !data?.products?.length) return
+      if (stopped || !Array.isArray(data?.products)) return
       const today = new Map(data.products.map((product) => [product.slug, product]))
       const checked = new Set(items.map((item) => item.slug))
       setLines((current) => {

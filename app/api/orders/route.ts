@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const product = byId.get(String(entry?.id ?? '')) || bySlug.get(String(entry?.slug ?? ''))
     const quantity = Math.floor(Number(entry?.quantity))
     if (items.some((item) => item.id === product?.id)) continue
-    if (!Number.isFinite(quantity) || quantity < 1 || quantity > 20) continue
+    if (!Number.isFinite(quantity) || quantity < 1 || quantity > 20) return Response.json({ error: 'Please choose an amount from 1 to 20 for each product.' }, { status: 400 })
     if (!product || !canOrder(product) || product.price === null) {
       soldOut.push({ slug: text(entry?.slug, 200), name: product?.name || 'One product' })
       continue

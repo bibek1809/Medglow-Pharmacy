@@ -18,16 +18,16 @@ export function plain(value: string) {
 }
 
 // Words that say nothing about the product.
-const IGNORED = new Set('a an and any best buy cheap cost for from good i in is me my need nepal of on or please price product products shop some the to want which with'.split(' '))
+const IGNORED = new Set('a an and any best buy cheap cost for from good i in is ka ko lai me my need nepal of on or please price product products shop some the to want which with'.split(' '))
 // These words count only when there is nothing else: "oily skin" is about "oily".
 const WEAK = new Set(['skin', 'face', 'care', 'type'])
 // What customers write, and the words that stand on the products.
-const ALSO: Record<string, string[]> = {
+const ALSO = new Map(Object.entries({
   pimple: ['acne', 'salicylic'], acne: ['pimple'], darkspot: ['pigment', 'arbutin', 'kojic', 'tranexamic'], pigmentation: ['pigment', 'arbutin', 'kojic', 'darkspot'],
   antiaging: ['aging', 'ageing', 'anti age', 'wrinkle', 'retinol', 'peptide'], wrinkle: ['antiaging', 'aging', 'ageing', 'retinol'],
   oily: ['oil free', 'oil control', 'matte', 'aqua'], whitening: ['whiten', 'lighten', 'bright'], brightening: ['bright', 'lighten', 'glow'], glowing: ['glow', 'bright'],
   cica: ['centella'], centella: ['cica'], cleanser: ['facewash'], facewash: ['cleanser'],
-}
+}))
 
 // These come later in the list, unless the customer asks for a child.
 const FOR_CHILDREN = /\b(baby|babies|kids?|child(ren)?|diapers?)\b/i
@@ -57,25 +57,34 @@ export function buildSearchIndex<T extends Searchable>(products: T[]): SearchInd
     // The space in front makes it possible to look for the start of a word.
     return { product, title: ` ${title}`, all: ` ${title} ${plain(`${product.category} ${product.search}`)}`, child: FOR_CHILDREN.test(`${product.category} ${product.name}`) }
   })
-  const vocabulary = [...new Set([...entries.flatMap((entry) => entry.all.split(' ')), ...Object.keys(ALSO)])].filter((word) => word.length > 3 && !/\d/.test(word))
+  const vocabulary = [...new Set([...entries.flatMap((entry) => entry.all.split(' ')), ...ALSO.keys()])].filter((word) => word.length > 3 && !/\d/.test(word))
   return { entries, vocabulary }
 }
 
 export function searchShop<T>({ entries, vocabulary }: SearchIndex<T>, query: string): SearchResult<T> {
   const wanted = plain(query)
   const words = [...new Set(wanted.split(' ').filter(Boolean))].slice(0, 12)
-  const useful = words.filter((word) => !IGNORED.has(word)).map(singular)
+  const has = (word: string) => entries.some(({ all }) => all.includes(word))
+  const useful = words.filter((word) => !IGNORED.has(word)).map(singular).flatMap((word) => {
+    if (word.length < 6 || ALSO.has(word) || has(word)) return [word]
+    // Two words written together: "cetaphillotion", "nightcream".
+    for (let cut = word.length - 3; cut > 2; cut -= 1) if (has(` ${word.slice(0, cut)} `) && has(` ${word.slice(cut)}`)) return [word.slice(0, cut), word.slice(cut)]
+    const kind = /^(.{3,})(cream|lotion|serum|shampoo|soap|powder)$/.exec(word)
+    return kind ? [kind[1], kind[2]] : [word]
+  })
   const strong = useful.filter((word) => !WEAK.has(word))
-  const terms = strong.length ? strong : useful.length ? useful : words
+  // "best price" alone names no product, but "the good" is a brand.
+  const named = useful.length || !words.length || !has(` ${wanted}`) ? useful : words
+  const terms = strong.length ? strong : named
   if (!terms.length) return { found: entries.map(({ product }) => ({ product, score: 0 })), close: false, corrected: '' }
 
   const forChild = FOR_CHILDREN.test(wanted)
   let corrected = ''
   // For each word: the ways to find it in a product.
   const tests = terms.map((term) => {
-    const starts = [term, ...(ALSO[term] || [])].map((word) => ` ${word}`)
+    const starts = [term, ...(ALSO.get(term) || [])].map((word) => ` ${word}`)
     if (entries.some(({ all }) => starts.some((word) => all.includes(word)))) return starts
-    if (term.length > 2 && entries.some(({ all }) => all.includes(term))) return [term]
+    if (term.length > 2 && has(term)) return [term]
     if (term.length < 4 || /\d/.test(term)) return starts
     const limit = term.length > 6 ? 2 : 1
     let nearest = limit + 1
@@ -89,14 +98,14 @@ export function searchShop<T>({ entries, vocabulary }: SearchIndex<T>, query: st
     }
     if (!closest.length) return starts
     corrected = (corrected || terms.join(' ')).replace(term, closest[0])
-    return closest.flatMap((word) => [word, ...(ALSO[word] || [])]).map((word) => ` ${word}`)
+    return closest.flatMap((word) => [word, ...(ALSO.get(word) || [])]).map((word) => ` ${word}`)
   })
 
   const scored = entries.map(({ product, title, all, child }) => {
     const hits = tests.filter((ways) => ways.some((word) => all.includes(word))).length
     const inTitle = tests.filter((ways) => ways.some((word) => title.includes(word))).length
-    const named = tests.filter((ways) => title.includes(ways[0])).length
-    return { product, hits, score: hits * 100 + inTitle * 10 + named + (title.includes(` ${wanted}`) ? 50 : 0) - (child && !forChild ? 60 : 0) }
+    const exact = tests.filter((ways) => title.includes(ways[0])).length
+    return { product, hits, score: hits * 100 + inTitle * 10 + exact + (title.includes(` ${wanted}`) ? 50 : 0) - (child && !forChild ? 60 : 0) }
   })
   const most = scored.reduce((best, { hits }) => Math.max(best, hits), 0)
   return { found: most ? scored.filter(({ hits }) => hits === most) : [], close: most > 0 && most < terms.length, corrected }
