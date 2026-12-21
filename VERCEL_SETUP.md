@@ -25,7 +25,7 @@ Settings -> Environment Variables -> Import .env -> choose `vercel-import.env` (
 
 Keep everything already in Vercel: the Supabase variables, `BLOB_READ_WRITE_TOKEN` and the chatbot keys.
 
-Chatbot: it asks Google Gemini first (`GEMINI_API_KEY` or `GEMINI_KEY`, free key from Google AI Studio), then Groq (`GROQ_API_KEY`, free key from console.groq.com), then ChatGPT (`CHAT_GPT_TOKEN`, paid), then the Vercel AI Gateway. Only short, simple questions about the shop get a fixed answer. Google does not allow Gemini for medical advice, so illness and medicine questions go to Groq or ChatGPT; without one of those keys they get the checked answers in `lib/skin-guide.ts`. After adding a key, redeploy, open the chat and ask "Can I use niacinamide with vitamin C?".
+Chatbot: it asks Google Gemini first (`GEMINI_API_KEY` or `GEMINI_KEY`, free key from Google AI Studio), then Groq (`GROQ_API_KEY`, free key from console.groq.com), then ChatGPT (`CHAT_GPT_API_KEY`, paid), then the Vercel AI Gateway. Only short, simple questions about the shop get a fixed answer. Google does not allow Gemini for medical advice, so illness and medicine questions go to Groq or ChatGPT; without one of those keys they get the checked answers in `lib/skin-guide.ts`. After adding a key, redeploy, open the chat and ask "Can I use niacinamide with vitamin C?".
 
 ## 3. Deploy
 1. Push the branch and wait for the Vercel **preview** build to pass.

@@ -196,13 +196,13 @@ async function askGemini(instructions: string, messages: ChatMessage[]) {
   return answer
 }
 /** Services that work the same way as ChatGPT. Groq has a free plan. ChatGPT is paid. */
-async function askCompatible(url: string, key: string | undefined, model: string, instructions: string, messages: ChatMessage[], signal: AbortSignal = AbortSignal.timeout(7_000)) {
+async function askCompatible(url: string, key: string | undefined, model: string, instructions: string, messages: ChatMessage[], signal: AbortSignal) {
   if (!key?.trim()) return null
   try {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key.trim()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, ...messages.map((item) => ({ ...item, content: withoutContacts(item.content) }))], max_completion_tokens: 2000 }),
+      body: JSON.stringify({ model, ...(model.startsWith('gpt-6') && { reasoning_effort: 'none' }), messages: [{ role: 'system', content: instructions }, ...messages.map((item) => ({ ...item, content: withoutContacts(item.content) }))], max_completion_tokens: 2000 }),
       signal,
     })
     if (!response.ok) { console.error('Chat: AI failed', model, response.status); return null }
@@ -212,16 +212,19 @@ async function askCompatible(url: string, key: string | undefined, model: string
 }
 // Each Groq model has its own free limit, so the smaller one answers when the first has reached its limit.
 const GROQ_MODELS = [...new Set([process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].filter((model): model is string => Boolean(model)))]
-async function askGroq(instructions: string, messages: ChatMessage[]) {
+// OpenAI switches gpt-4o-mini off on 14 January 2027. Until then it is the spare.
+const CHATGPT_MODELS = ['gpt-6-luna', 'gpt-4o-mini']
+async function askInTurn(url: string, key: string | undefined, models: string[], instructions: string, messages: ChatMessage[]) {
   const allModels = AbortSignal.timeout(10_000)
-  for (const model of GROQ_MODELS) {
+  for (const model of models) {
     if (allModels.aborted) return null
-    const text = await askCompatible('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, model, instructions, messages, AbortSignal.any([allModels, AbortSignal.timeout(7_000)]))
+    const text = await askCompatible(url, key, model, instructions, messages, AbortSignal.any([allModels, AbortSignal.timeout(7_000)]))
     if (text) return text
   }
   return null
 }
-const askOpenAI = (instructions: string, messages: ChatMessage[]) => askCompatible('https://api.openai.com/v1/chat/completions', process.env.CHAT_GPT_TOKEN, 'gpt-4o-mini', instructions, messages)
+const askGroq = (instructions: string, messages: ChatMessage[]) => askInTurn('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, GROQ_MODELS, instructions, messages)
+const askOpenAI = (instructions: string, messages: ChatMessage[]) => askInTurn('https://api.openai.com/v1/chat/completions', process.env.CHAT_GPT_API_KEY || process.env.CHAT_GPT_TOKEN, CHATGPT_MODELS, instructions, messages)
 /** Simple questions about the shop. These facts never change from one customer to the next, so they need no AI. */
 function shopAnswer(message: string, camps: Camp[]): string | null {
   const query = `${message.toLowerCase()} ${inEnglish(message)}`
