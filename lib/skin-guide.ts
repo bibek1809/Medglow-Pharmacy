@@ -54,6 +54,8 @@ export const INGREDIENTS: SkinTopic[] = [
 
 /** Everyday health. No medicine doses here: the pharmacist gives those. */
 export const HEALTH_TOPICS: SkinTopic[] = [
+  { id: 'baby-rash', test: /^(?!.*(nappy|diaper|heat rash|prickly heat)).*((baby|babies|newborn|infant).*\brash|\brash.*(baby|babies|newborn|infant))/s, advice: 'A rash on a baby can have many causes, so it is best to have it looked at. If the baby is under 3 months, show a doctor soon, before you put any cream on it. Until then, keep the skin clean, cool and dry, use soft cotton clothes, and do not use steroid creams, powder or home remedies. Go to a hospital now for a fever, blisters or pus, red or purple spots that do not fade when pressed, strong sleepiness, poor feeding or trouble breathing.' },
+  { id: 'rash', test: /^(?!.*(nappy|diaper|heat rash|prickly heat|baby|babies|newborn|infant)).*\brash/s, advice: 'A rash can come from an allergy, heat, an infection or a new product, so it is hard to know without seeing it. Stop any new product, wash gently with cool water, use only a plain fragrance-free moisturizer, do not scratch, and do not use steroid or mixed creams without advice. Our pharmacist can look at it. See a doctor for fever, blisters, pus, strong pain, fast spreading, or no improvement in a few days.' },
   { id: 'bite', test: /(dog|cat|monkey|animal|kukur).*(bit|bite|scratch|tok)|(bit|bite|bitten).*(dog|cat|monkey|animal)|कुकुर/, advice: 'For any animal bite or scratch, wash the wound with soap and running water for 15 minutes now, then go to a hospital the same day for rabies treatment. Do not wait for signs, because rabies cannot be treated once they start.' },
   { id: 'burn', test: /\bburn(t|ed)?\b.*(hand|water|oil|fire|finger|arm|leg|stove|steam)|(hot|boiling) (water|oil)|polyo|पोल्यो/, advice: 'For a small burn, hold it under cool running water for 20 minutes. Take off rings, then cover it with a clean cloth or cling film. Do not use ice, toothpaste or butter. Go to a hospital if it is bigger than the palm, on the face, hands or private parts, deep or white, or on a small child.' },
   { id: 'diarrhoea', test: /diarrh|loose motion|\bpakhala\b|jhada|पखाला|झाडा|vomit|\bbanta\b|वान्ता/, advice: 'The main danger is losing water. Take small sips of ORS often, keep eating light food, and keep breastfeeding a baby. See a doctor today for blood in the stool, very little urine, strong sleepiness, high fever, vomiting everything, a baby or an older person, or no improvement in 2 days.' },
@@ -78,7 +80,8 @@ export function skinAdvice(question: string, nepali = false) {
   const text = question.toLowerCase()
   // "Can I use niacinamide with vitamin C?" names two ingredients: the answer is how they go together.
   const pair = INGREDIENTS.filter(({ id, test }) => !['together', 'patch-test', 'pores'].includes(id) && test.test(text)).length > 1
-  const found = ALL_TOPICS.filter(({ id, test }) => test.test(text) || (pair && id === 'together'))
+  const babyRash = ALL_TOPICS.some(({ id, test }) => id === 'baby-rash' && test.test(text))
+  const found = ALL_TOPICS.filter(({ id, test }) => (test.test(text) && !(babyRash && id === 'baby')) || (pair && id === 'together'))
   found.sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY))
   return found.slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
 }

@@ -20,6 +20,9 @@ const PHONE = '+977 9763259854'
 // Baby and skin care from the health list: no medicine is involved.
 const CARE_TOPICS = new Set(['diaper-size', 'teething', 'cradle-cap', 'heat-rash'])
 
+// Medicines people often ask for by name. The website does not sell them.
+const MEDICINE_NAMES = /\bm[io]no?[xk]+[iy]d[iy]l+|मि?नो?क्सि?डि?ल|ketocona[zs]ol|केटोकोनाजोल|tretinoin|hydroquinone|clobetasol|betamethasone|clotrimazole|doxycycline|azithromycin|amoxicillin|clindamycin|paracetamol|\bcetamol\b|सिटामोल|ibuprofen|cetirizine|finasteride/i
+
 // For each server.
 const MAX_AI_AT_ONCE = 20
 const MAX_AI_PER_HOUR = 600
@@ -50,7 +53,7 @@ SHOP FACTS
 - Delivery across Nepal, usually 1-3 business days. Free above NPR 20,000; otherwise the team confirms the charge on WhatsApp
 - How to order: add products to the cart at /shop, sign in with Google (needed for every order), fill in name, phone and location, then send the ready-made order on WhatsApp. The team confirms stock, delivery and payment there. Nothing is paid on the website
 - There is no order tracking on the website. For news about an order, the customer writes to the shop on WhatsApp with the order number
-- The website sells skin care, hair care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp
+- The website sells skin care, hair care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp. Minoxidil, ketoconazole and other medicines are not sold on the website: say so clearly when a customer asks for one
 - In the shop: prescription service, skin care advice, blood testing, baby care, vitamins, first aid and elderly care products
 - Health camps are booked at /camps after signing in with Google. One person can book a camp once. Never guess a date, price or number of seats. Give the Nepali date first and the English date in brackets. Camps now:
 ${campList(camps) || 'No camp is planned right now.'}
@@ -193,21 +196,31 @@ async function askGemini(instructions: string, messages: ChatMessage[]) {
   return answer
 }
 /** Services that work the same way as ChatGPT. Groq has a free plan. ChatGPT is paid. */
-async function askCompatible(url: string, key: string | undefined, model: string, instructions: string, messages: ChatMessage[]) {
+async function askCompatible(url: string, key: string | undefined, model: string, instructions: string, messages: ChatMessage[], signal: AbortSignal = AbortSignal.timeout(7_000)) {
   if (!key?.trim()) return null
   try {
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key.trim()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages: [{ role: 'system', content: instructions }, ...messages.map((item) => ({ ...item, content: withoutContacts(item.content) }))], max_completion_tokens: 2000 }),
-      signal: AbortSignal.timeout(7_000),
+      signal,
     })
     if (!response.ok) { console.error('Chat: AI failed', model, response.status); return null }
     const data = await response.json()
     return (data.choices?.[0]?.message?.content?.trim() || null) as string | null
   } catch { return null }
 }
-const askGroq = (instructions: string, messages: ChatMessage[]) => askCompatible('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, process.env.GROQ_MODEL || 'openai/gpt-oss-120b', instructions, messages)
+// Each Groq model has its own free limit, so the smaller one answers when the first has reached its limit.
+const GROQ_MODELS = [...new Set([process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].filter((model): model is string => Boolean(model)))]
+async function askGroq(instructions: string, messages: ChatMessage[]) {
+  const allModels = AbortSignal.timeout(10_000)
+  for (const model of GROQ_MODELS) {
+    if (allModels.aborted) return null
+    const text = await askCompatible('https://api.groq.com/openai/v1/chat/completions', process.env.GROQ_API_KEY, model, instructions, messages, AbortSignal.any([allModels, AbortSignal.timeout(7_000)]))
+    if (text) return text
+  }
+  return null
+}
 const askOpenAI = (instructions: string, messages: ChatMessage[]) => askCompatible('https://api.openai.com/v1/chat/completions', process.env.CHAT_GPT_TOKEN, 'gpt-4o-mini', instructions, messages)
 /** Simple questions about the shop. These facts never change from one customer to the next, so they need no AI. */
 function shopAnswer(message: string, camps: Camp[]): string | null {
@@ -259,6 +272,7 @@ function offlineReply(message: string, matches: ProductMatch[], camps: Camp[], v
     if (nepali) return { reply: `${named.name}: ${named.price === null ? 'मूल्यका लागि हामीलाई सोध्नुहोस्' : `मूल्य ${formatNPR(named.price, named.currency)}`}, ${named.inStock ? 'पसलमा उपलब्ध छ' : 'अहिले सकिएको छ'}। अर्डर गर्दा हाम्रो टोलीले स्टक पक्का गर्छ।${advice ? `\n\n${advice}` : ''}${others.length ? '\n\nमिल्दोजुल्दो अरू प्रडक्ट पनि तल राखेको छु।' : ''}`, products: [named, ...others] }
     return { reply: `${named.name}: ${formatNPR(named.price, named.currency)}, ${named.inStock ? 'listed in stock' : 'out of stock now'}. Our team confirms stock when you order.${about ? `\n\n${about}` : ''}${others.length ? '\n\nI added similar products too.' : ''}`, products: [named, ...others] }
   }
+  if (MEDICINE_NAMES.test(query)) return only(`${advice ? `${advice}\n\n` : ''}${say(`That is a medicine, so we do not sell it on the website. Please ask our pharmacist in the shop or on WhatsApp if it suits you and if we have it: ${PHONE}`, `त्यो औषधि हो, त्यसैले हामी वेबसाइटमा बेच्दैनौं। तपाईंलाई मिल्छ कि मिल्दैन र पसलमा छ कि छैन, हाम्रो फार्मासिस्टलाई पसलमा वा WhatsApp मा सोध्नुहोस्: ${PHONE}`)}`)
   const fact = shopAnswer(message, camps)
   if (fact) return only(fact)
   if (!advice && has(/prescription|medicine|tablet|antibiotic|blood test|ausadhi/)) return only(say(`Our pharmacist handles medicines, prescriptions and blood tests in the shop or on WhatsApp: ${PHONE}. The website sells skin care, hair care and baby care only.`, `औषधि, डाक्टरको पुर्जा र रगत जाँचका लागि पसलमा आउनुहोस् वा हाम्रो फार्मासिस्टलाई WhatsApp गर्नुहोस्: ${PHONE}। वेबसाइटमा छाला, कपाल र बच्चाको हेरचाहका सामान मात्र पाइन्छ।`))
@@ -372,10 +386,10 @@ export async function POST(request: Request) {
     const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk)
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.
-    const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
+    const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !MEDICINE_NAMES.test(`${message.toLowerCase()} ${inEnglish(message)}`) && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
     if (simple) return Response.json({ reply: simple, products: [], source: 'shop' })
     // Google does not allow Gemini for medical advice, so illness and medicine questions go to the other AI services, with the checked notes.
-    const isMedical = /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
+    const isMedical = MEDICINE_NAMES.test(subject) || /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
     const services = ([['gemini', askGemini], ['groq', askGroq], ['chatgpt', askOpenAI], ['ai-gateway', askGateway]] as const).filter(([source]) => !isMedical || source !== 'gemini')
     // When very many people write at once, some get the built-in answer, so the AI cost and the waiting time stay small.
     if (aiRunning < MAX_AI_AT_ONCE && !countRequest('ai-answers', MAX_AI_PER_HOUR, 60 * 60_000)) {
