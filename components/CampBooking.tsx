@@ -52,7 +52,7 @@ export default function CampBooking({ camps }: { camps: Camp[] }) {
       // Now the team gets it on WhatsApp, the same way as an order.
       window.setTimeout(() => { window.location.href = data.whatsappLink }, 1500)
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Could not save your booking. Please book on WhatsApp.')
+      setError(problem instanceof TypeError ? 'No internet connection. Check your internet and try again.' : problem instanceof Error ? problem.message : 'Could not save your booking. Please book on WhatsApp.')
     } finally { setSending(false) }
   }
   async function cancel(booking: MyBooking) {

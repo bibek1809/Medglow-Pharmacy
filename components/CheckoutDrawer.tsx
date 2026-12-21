@@ -22,6 +22,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   const { loginOn, user, markSoldOut } = useCart()
   const [inApp, setInApp] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const phoneInput = useRef<HTMLInputElement>(null)
   const askLogin = loginOn && !user
   const available = lines.filter((line) => canOrder(line.product))
   const subtotal = available.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
@@ -57,7 +58,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     event.preventDefault()
     if (busy) return
     setError(''); setFirstOrder('')
-    if (!normalizePhone(details.phone)) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); return }
+    if (!normalizePhone(details.phone)) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); phoneInput.current?.focus(); return }
     setBusy(true)
     try {
       const response = await fetch('/api/orders', {
@@ -80,7 +81,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
       // Hand over to WhatsApp after a moment, so the emptied cart is saved first.
       window.setTimeout(() => window.location.assign(data.whatsappLink), 800)
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Could not place the order.')
+      // The browser reports a lost connection as a TypeError, in words that mean nothing to a customer.
+      setError(problem instanceof TypeError ? 'No internet connection. Your order was not confirmed. Check your internet and press the button again.' : problem instanceof Error ? problem.message : 'Could not place the order.')
     } finally {
       setBusy(false)
     }
@@ -137,15 +139,16 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
             <fieldset className="space-y-4 px-5 pb-5 pt-5">
               <legend className="mb-4 text-base font-semibold">Where should we deliver?</legend>
               <label className="label">Full name<input required minLength={2} maxLength={80} autoComplete="name" value={details.name} onChange={(event) => setDetails({ ...details, name: event.target.value })} className="field" /></label>
-              <label className="label">Mobile number<input required inputMode="numeric" autoComplete="tel" placeholder="98XXXXXXXX" value={details.phone} onChange={(event) => setDetails({ ...details, phone: event.target.value })} className="field" /></label>
+              <label className="label">Mobile number<input ref={phoneInput} required inputMode="numeric" autoComplete="tel" placeholder="98XXXXXXXX" value={details.phone} onChange={(event) => setDetails({ ...details, phone: event.target.value })} className="field" /></label>
               <label className="label">Area, tole and ward<input required minLength={3} maxLength={300} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
               <label className="label">Landmark (optional)<input maxLength={200} value={details.landmark} onChange={(event) => setDetails({ ...details, landmark: event.target.value })} className="field" /></label>
               <label className="label">Note (optional)<textarea maxLength={500} rows={2} value={details.note} onChange={(event) => setDetails({ ...details, note: event.target.value })} className="field" /></label>
               <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(event) => setWebsite(event.target.value)} className="hidden" name="website" />
             </fieldset>
 
-            {error && <div role="alert" className="note-error mx-5 mb-4"><p>{error}</p>{firstOrder && <a href={firstOrder} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
             <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
+              {/* Next to the button, so that it is always on the screen. */}
+              {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder && <a href={firstOrder} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
               <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />{busy ? 'Preparing your order…' : 'Send order on WhatsApp'}</button>
               <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We agree on payment in the chat.</p>
             </div>

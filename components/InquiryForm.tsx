@@ -19,7 +19,7 @@ export default function InquiryForm() {
       if (!response.ok) throw new Error(data.error || 'Could not send your message. Please use WhatsApp.')
       setForm(EMPTY); setState('sent')
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : 'Could not send your message. Please use WhatsApp.'); setState('idle')
+      setError(problem instanceof TypeError ? 'No internet connection. Check your internet and try again.' : problem instanceof Error ? problem.message : 'Could not send your message. Please use WhatsApp.'); setState('idle')
     }
   }
 
