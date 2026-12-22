@@ -19,6 +19,8 @@ const PHONE = '+977 9763259854'
 
 // Baby and skin care from the health list: no medicine is involved.
 const CARE_TOPICS = new Set(['diaper-size', 'teething', 'cradle-cap', 'heat-rash'])
+const RASH_FOLLOW_UP = /\b(creams?|lotions?|powder|ointment|medicines?|oil|something|products?|apply|use|put|buy|give|recommend|suggest|lagau\w*|kun|aus?h?adhi)\b|क्रिम|लगाउ|औषधि|पाउडर|तेल/i
+const OTHER_SUBJECT = /diaper|nappy|sunscreen|shampoo|wipes|soap|hair|deliver|heat rash|\bfor me\b|\bmyself\b|\bmy (own )?(face|skin)\b|डाइपर|सनस्क्रिन|मेरो (अनुहार|छाला|कपाल)|\bmero (anuhar|chh?ala|kapal)/i
 
 // Medicines people often ask for by name. The website does not sell them.
 const MEDICINE_NAMES = /\bm[io]no?[xk]+[iy]d[iy]l+|मि?नो?क्सि?डि?ल|ketocona[zs]ol|केटोकोनाजोल|tretinoin|hydroquinone|clobetasol|betamethasone|clotrimazole|doxycycline|azithromycin|amoxicillin|clindamycin|paracetamol|\bcetamol\b|सिटामोल|ibuprofen|cetirizine|finasteride/i
@@ -391,9 +393,13 @@ export async function POST(request: Request) {
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.
     const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !MEDICINE_NAMES.test(`${message.toLowerCase()} ${inEnglish(message)}`) && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
     if (simple) return Response.json({ reply: simple, products: [], source: 'shop' })
-    if (!matches[0]?.exact && isBabyRash(`${message} ${inEnglish(message)}`)) {
+    // "Which cream then?" after a question about a baby's rash is still about that rash.
+    const asksAgain = RASH_FOLLOW_UP.test(message) && !OTHER_SUBJECT.test(message) && message.split(/\s+/).length <= 14
+    const before = asksAgain ? history.filter((item) => item.role === 'user').slice(-2).map((item) => item.content) : []
+    const rashQuestion = [message, ...before].map((text) => `${text} ${inEnglish(text)}`).find(isBabyRash)
+    if (!matches[0]?.exact && rashQuestion) {
       const nepali = nepaliKind(message) !== null
-      return Response.json({ reply: `${skinAdvice(`${message} ${inEnglish(message)}`, nepali)}\n\n${nepali ? 'हाम्रो फार्मासिस्टलाई पसलमा वा WhatsApp मा सोध्नुहोस्' : 'You can also ask our pharmacist in the shop or on WhatsApp'}: ${PHONE}`, products: [], source: 'safety' })
+      return Response.json({ reply: `${skinAdvice(rashQuestion, nepali)}\n\n${nepali ? 'हाम्रो फार्मासिस्टलाई पसलमा वा WhatsApp मा सोध्नुहोस्' : 'You can also ask our pharmacist in the shop or on WhatsApp'}: ${PHONE}`, products: [], source: 'safety' })
     }
     // Google does not allow Gemini for medical advice, so illness and medicine questions go to the other AI services, with the checked notes.
     const isMedical = MEDICINE_NAMES.test(subject) || /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
