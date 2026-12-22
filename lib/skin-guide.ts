@@ -12,6 +12,8 @@ const NOT_IN_PREGNANCY = /retin|adapalene|hydroquinone/i
 export const CHILD_WORDS = /\b(bab(y|ies)|newborns?|infants?|toddlers?|kids?|child(ren)?|nappy|nappies|diapers?|teeth(er|ing)|cradle cap|(my|our) (little )?(son|daughter)|bach?cha(ko)?|nani(ko)?|babu(ko)?)\b|\b\d+[- ]?(months?|mahina)\b(?! ago)|बच्चा|शिशु|नानी|डाइपर/i
 /** "after having a baby", "since my son was born", "baccha janmepachhi": the baby only tells when it started. */
 const AFTER_BIRTH = /\b(after|since)\s+(i\s+)?(having|had|giving birth to|delivering|delivered)\s+(a|my|the|our)?\s*((first|second|third|new|\d+(st|nd|rd))\s+)?(baby|child|kid|son|daughter)\b|\b(after|since)\s+(my|the|our)?\s*(baby|child|kid|son|daughter)('s)?\s+(was born|birth|delivery)\b|\bafter (the |my )?baby\s*(?=$|[,.?!]|\b(what|which|how|can|and|please)\b)|\bchild ?birth\b|\b(baccha|bachcha|bacha|baby)\s+(janm\w*|bhay\w*|bhae\w*)\s*pach?h?i\b|(बच्चा|baby)\s*(जन्म\S*|भए)\s?पछि/gi
+/** "My baby was just born", "I just had a baby": only a time when the rest is about the parent's own skin. */
+const NEW_BABY = /\b(my|our|the) (baby|child|son|daughter) (was |is |has been )?(just |only |recently |newly )*born\b(?! with)|\bi (have )?(just |recently )*(had|got|delivered|gave birth to|given birth to) (a |my |our )?(\w+ )?(baby|child|son|daughter)\b|\b(baccha|bachcha|bacha|baby) (bhar?kh?ar )?(janm\w*|bhay\w*|bhae\w*)\b|बच्चा (भर्खर )?(जन्म\S*|भए\S*|भयो)/gi
 const OWN_BODY = /\bmy (own )?(face|skin|hair|cheeks?|nose|chin|forehead|neck|back|belly|stomach|hands?|legs?|arms?|lips?|scalp)\b(?! (cream|wash|lotion|powder|oil|product|moistur|serum|soap))|\bmero (anuhar|chh?h?ala|kapal|gala)|मेरो (अनुहार|छाला|कपाल|गाला)/i
 const ABOUT_CHILD = /\b(baby|child|kid|son|daughter|newborn|infant|old)('s|s)?\s+(has|have|had|is|was|got|gets|with|skin|face|body|cheeks?|head|hair|lotion|cream|oil|powder|wash|soap|shampoo|products?|wipes|rash|too|also)\b|\b(for|on|to|of) (my |the |our |a |his |her )?(\d+\S* \w+ old )?(little )?(baby|child|kid|son|daughter|newborn|infant|him|her)\b|\b(baby|child|son|daughter)'s\b|\bba(ch|c)?cha ?(ko|lai|haru)\b|\b(nani|babu) ?(ko|lai)\b|(बच्चा|नानी|शिशु)\s?(को|लाई|का|मा)/i
 
@@ -19,7 +21,7 @@ const ABOUT_CHILD = /\b(baby|child|kid|son|daughter|newborn|infant|old)('s|s)?\s
 export function isParentsOwnSkin(question: string) {
   const rest = question.replace(AFTER_BIRTH, ' ')
   if (rest !== question && !CHILD_WORDS.test(rest)) return true
-  return CHILD_WORDS.test(rest) && OWN_BODY.test(rest) && !ABOUT_CHILD.test(rest)
+  return CHILD_WORDS.test(rest) && OWN_BODY.test(rest) && !ABOUT_CHILD.test(rest.replace(NEW_BABY, ' '))
 }
 
 /** True when a product must not be suggested in this conversation. */

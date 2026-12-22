@@ -37,7 +37,7 @@ type Talk = { previous: string; shown: Product[]; followUp: boolean }
 
 const campList = (camps: Camp[]) => camps.map((camp) => `- ${camp.title}: ${campWhen(camp)}`).join('\n')
 
-function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk) {
+function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
     formatNPR(product.price, product.currency), product.inStock ? 'listed in stock' : 'out of stock',
@@ -71,6 +71,8 @@ The customer is on the page of: ${viewing.name} (/products/${viewing.slug}). "Th
 THE NEWEST MESSAGE IS A FOLLOW-UP. The customer's question before it was: "${talk.previous.slice(0, 400)}". Answer the newest message about that same subject.
 ` : ''}${talk?.shown.length ? `
 Products you already showed, in order: ${talk.shown.map((product) => `${product.name} (/products/${product.slug})`).join('; ')}. "It", "this", "that one", "the first one" and "which one" mean these.
+` : ''}${ownSkin ? `
+THE CUSTOMER ASKS ABOUT THEIR OWN ADULT SKIN OR HAIR, not the baby's. The baby only tells you when it started. Do not give baby care, baby products or ask the baby's age. The customer may be breastfeeding: do not suggest retinol, adapalene, tretinoin or hydroquinone.
 ` : ''}
 ${EXPERT_RULES}
 ${notes ? `
@@ -388,7 +390,7 @@ export async function POST(request: Request) {
     // Notes about an older subject would pull the answer away from the question. Only a pregnancy is always remembered.
     const subject = talk.followUp ? `${talk.previous} ${message}` : message
     const notes = skinNotes(`${subject} ${inEnglish(subject)}${PREGNANCY.test(asked.toLowerCase()) || isParentsOwnSkin(asked) ? ' pregnant' : ''}`)
-    const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk)
+    const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk, !forChild && isParentsOwnSkin(`${subject} ${inEnglish(subject)}`))
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.
     const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !MEDICINE_NAMES.test(`${message.toLowerCase()} ${inEnglish(message)}`) && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
