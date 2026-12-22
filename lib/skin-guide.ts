@@ -109,6 +109,13 @@ export function skinAdvice(question: string, nepali = false) {
   return found.filter(({ id }) => !(careful && (id === 'retinol' || id === 'lines'))).slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
 }
 
+/** What the question is about, in English words, such as "hair fall". */
+export function skinTopics(question: string) {
+  const text = question.toLowerCase()
+  const ownSkin = isParentsOwnSkin(text)
+  return ALL_TOPICS.filter(({ id, test }) => test.test(text) && id !== 'pregnancy' && !(ownSkin && (id === 'baby' || id === 'baby-rash'))).slice(0, 3).map(({ id }) => id.replace(/-/g, ' '))
+}
+
 /** The topics that fit this conversation are given to the AI as its reference. */
 export function skinNotes(conversation: string) {
   const text = conversation.toLowerCase()

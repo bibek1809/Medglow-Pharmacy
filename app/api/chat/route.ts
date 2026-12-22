@@ -8,7 +8,7 @@ import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
 import { countRequest } from '@/lib/rate-limit'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
-import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isParentsOwnSkin, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
+import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isParentsOwnSkin, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes, skinTopics } from '@/lib/skin-guide'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -49,7 +49,7 @@ NEPALI STYLE. Write like these sentences, with plain English letters only (no ā
 Short sentences, one idea in each. Do not mix English grammar into a Nepali sentence. If you are not sure of a Nepali word, use a simpler one.`,
 }
 
-function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false) {
+function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false, topics: string[] = []) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
     formatNPR(product.price, product.currency), product.inStock ? 'listed in stock' : 'out of stock',
@@ -90,6 +90,8 @@ ${EXPERT_RULES}
 ${notes ? `
 Reference notes for this question:
 ${notes}
+` : ''}${nepali && topics.length ? `
+IN ENGLISH, THE CUSTOMER ASKS ABOUT: ${topics.join(', ')}. Answer about exactly that, not another problem. Take the causes, care and warning signs from the reference notes. Do not add a cause, a treatment, or how often to do something, unless it is in the notes or in a product's "how to use". A short, correct answer is better than a long one.
 ` : ''}
 RULES
 - ${nepali === 'nepali' ? 'The customer writes in Nepali. Write the whole answer in Nepali letters (Devanagari), in the simple everyday Nepali people speak in Bhaktapur.' : nepali === 'roman' ? 'The customer writes Nepali with English letters. Answer the same way: simple everyday Nepali in English letters, such as "Tapai ko chhala sukkha chha bhane...".' : 'Answer in the language of the customer\'s newest message: English, Nepali, or Nepali in English letters.'}${nepali ? NEPALI_STYLE[nepali] : ''}
@@ -344,12 +346,16 @@ function finishReply(text: string, catalogue: Product[], named?: Product) {
   const reply = known
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1 $2')
     .replace(/\*\*|__|^#+\s*/gm, '')
-    .replace(/([\s([:–—‑-]*)(?:https?:\/\/[^\s/]+)?\/products\/([a-z0-9-]+)(\s*[)\]])?/g, (_match, before: string, slug: string, close: string | undefined) => {
+    .replace(/([\s([`:–—‑-]*)(?:https?:\/\/[^\s/]+)?\/products\/([a-z0-9-]+)`*(\s*[)\]])?`*/g, (_match, before: string, slug: string, close: string | undefined, at: number, whole: string) => {
       const product = bySlug.get(slug)
       if (product && products.length < 4 && !products.includes(product)) products.push(product)
+      // A path alone at the start of a line, with no name before it, becomes the name: "`/products/x` cleans well".
+      const starts = at === 0 || before.includes('\n')
+      if (product && starts && !whole.slice(Math.max(0, at - 160), at).toLowerCase().includes(product.name.toLowerCase().split(' ').slice(0, 2).join(' '))) return before.replace(/[([`]/g, '') + product.name
       // A bracket that opened before the product name keeps its closing one.
       return /[([]/.test(before) || !close ? '' : close.trim()
     })
+    .replace(/`+/g, '')
     .trim()
   return { reply: reply || 'Here is what I found:', products }
 }
@@ -403,7 +409,7 @@ export async function POST(request: Request) {
     // Notes about an older subject would pull the answer away from the question. Only a pregnancy is always remembered.
     const subject = talk.followUp ? `${talk.previous} ${message}` : message
     const notes = skinNotes(`${subject} ${inEnglish(subject)}${PREGNANCY.test(asked.toLowerCase()) || isParentsOwnSkin(asked) ? ' pregnant' : ''}`)
-    const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk, !forChild && isParentsOwnSkin(`${subject} ${inEnglish(subject)}`))
+    const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk, !forChild && isParentsOwnSkin(`${subject} ${inEnglish(subject)}`), skinTopics(`${subject} ${inEnglish(subject)}`))
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.
     const simple = message.split(/\s+/).length <= 8 && !matches[0]?.exact && !MEDICINE_NAMES.test(`${message.toLowerCase()} ${inEnglish(message)}`) && !skinAdvice(`${message} ${inEnglish(message)}`) ? shopAnswer(message, camps) : null
