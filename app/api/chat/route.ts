@@ -37,6 +37,18 @@ type Talk = { previous: string; shown: Product[]; followUp: boolean }
 
 const campList = (camps: Camp[]) => camps.map((camp) => `- ${camp.title}: ${campWhen(camp)}`).join('\n')
 
+// Checked example sentences: the free AI writes better Nepali when it can copy a natural style.
+const NEPALI_STYLE = {
+  nepali: `
+NEPALI STYLE. Write like these sentences:
+"बिहान र बेलुका हल्का फेस वासले मुख धुनुहोस्।" "त्यसपछि सिरम २-३ थोपा लगाउनुहोस्, अनि मोइस्चराइजर लगाउनुहोस्।" "बिहान अन्तिममा सनस्क्रिन लगाउनुहोस्।" "नयाँ सामान पहिले सानो ठाउँमा लगाएर हेर्नुहोस्।" "नतिजा देखिन ८ देखि १२ हप्ता लाग्न सक्छ।" "धेरै चिलायो वा पोल्यो भने लगाउन बन्द गर्नुहोस्।" "ठीक भएन भने डाक्टरलाई देखाउनुहोस्।"
+Use these words: बिहान, बेलुका, दाग, चाया, डन्डिफोर, सुक्खा छाला, चिल्लो छाला, घाम, थोपा. Never use Hindi or Marathi words (such as सकाळ, सुबह, त्वचा पर, के लिए). Do not translate a science word by word: leave it out or say it simply. Short sentences, one idea in each. If you are not sure of a Nepali word, use a simpler one.`,
+  roman: `
+NEPALI STYLE. Write like these sentences, with plain English letters only (no ā, ī, ū):
+"Bihana ra beluka halka face wash le mukh dhunuhos." "Tyaspachhi serum 2-3 thopa lagaunuhos, ani moisturizer lagaunuhos." "Bihana antim ma sunscreen lagaunuhos." "Naya saman pahile sano thau ma lagayera hernuhos." "Natija dekhina 8 dekhi 12 hapta lagna sakchha." "Dherai chilayo wa polyo bhane lagauna banda garnuhos." "Thik bhayena bhane doctor lai dekhaunuhos."
+Short sentences, one idea in each. Do not mix English grammar into a Nepali sentence. If you are not sure of a Nepali word, use a simpler one.`,
+}
+
 function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
@@ -80,7 +92,7 @@ Reference notes for this question:
 ${notes}
 ` : ''}
 RULES
-- ${nepali === 'nepali' ? 'The customer writes in Nepali. Write the whole answer in Nepali letters (Devanagari), in the simple everyday Nepali people speak in Bhaktapur.' : nepali === 'roman' ? 'The customer writes Nepali with English letters. Answer the same way: simple everyday Nepali in English letters, such as "Tapai ko chhala sukkha chha bhane...".' : 'Answer in the language of the customer\'s newest message: English, Nepali, or Nepali in English letters.'}
+- ${nepali === 'nepali' ? 'The customer writes in Nepali. Write the whole answer in Nepali letters (Devanagari), in the simple everyday Nepali people speak in Bhaktapur.' : nepali === 'roman' ? 'The customer writes Nepali with English letters. Answer the same way: simple everyday Nepali in English letters, such as "Tapai ko chhala sukkha chha bhane...".' : 'Answer in the language of the customer\'s newest message: English, Nepali, or Nepali in English letters.'}${nepali ? NEPALI_STYLE[nepali] : ''}
 - In Nepali, always use the polite "tapai" form. Do not use Hindi words or word-by-word translation. Keep product names, brand names and /products/ paths in English letters. Customers spell Nepali in many ways (chha, cha, xa): work out what they mean. "Chaya" on the face is dark patches; on the head it is dandruff. "Dandifor" is acne.
 - ANSWER THE QUESTION FIRST, in full, in your own words: what it is, why it happens, what to do step by step, how long it takes, what to avoid, and when to see a doctor, as far as each one matters here. A product link is never the whole answer.
 - Give the useful answer now, then ask at most one or two questions if they would improve it. Do not reply only with questions, and do not send people to WhatsApp for something you can explain yourself.
@@ -332,10 +344,11 @@ function finishReply(text: string, catalogue: Product[], named?: Product) {
   const reply = known
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1 $2')
     .replace(/\*\*|__|^#+\s*/gm, '')
-    .replace(/\s*[(:–—-]*\s*(?:https?:\/\/[^\s/]+)?\/products\/([a-z0-9-]+)\)?/g, (_match, slug: string) => {
+    .replace(/([\s([:–—‑-]*)(?:https?:\/\/[^\s/]+)?\/products\/([a-z0-9-]+)(\s*[)\]])?/g, (_match, before: string, slug: string, close: string | undefined) => {
       const product = bySlug.get(slug)
       if (product && products.length < 4 && !products.includes(product)) products.push(product)
-      return ''
+      // A bracket that opened before the product name keeps its closing one.
+      return /[([]/.test(before) || !close ? '' : close.trim()
     })
     .trim()
   return { reply: reply || 'Here is what I found:', products }

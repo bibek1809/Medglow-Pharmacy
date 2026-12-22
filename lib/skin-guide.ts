@@ -102,8 +102,11 @@ export function skinAdvice(question: string, nepali = false) {
   const babyRash = isBabyRash(text)
   const ownSkin = isParentsOwnSkin(text)
   const found = ALL_TOPICS.filter(({ id, test }) => babyRash ? id === 'baby-rash' : (test.test(text) && !(ownSkin && (id === 'baby' || id === 'baby-rash'))) || (pair && id === 'together'))
+  // A new mother may be breastfeeding: she reads that warning first, and not how to use retinol.
+  if (ownSkin && !found.some(({ test }) => test === PREGNANCY)) found.push(...ALL_TOPICS.filter(({ test }) => test === PREGNANCY))
+  const careful = found.some(({ test }) => test === PREGNANCY)
   found.sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY))
-  return found.slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
+  return found.filter(({ id }) => !(careful && (id === 'retinol' || id === 'lines'))).slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
 }
 
 /** The topics that fit this conversation are given to the AI as its reference. */
