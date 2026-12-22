@@ -336,7 +336,9 @@ function offlineFollowUp(message: string, { shown }: Talk): { reply: string; pro
 }
 
 /** Turns product paths into cards, and drops any product path that is not in the catalogue. */
-function finishReply(text: string, catalogue: Product[], named?: Product) {
+function finishReply(answer: string, catalogue: Product[], named?: Product) {
+  // The AI sometimes types a path with invisible characters or special hyphens, and then it is no longer a link.
+  const text = answer.replace(/\/[\u200B-\u200D\u2060\uFEFF]*products[\u200B-\u200D\u2060\uFEFF]*\/[a-z0-9\u200B-\u200D\u2060\uFEFF\u2010\u2011-]+/gi, (path) => path.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/[\u2010\u2011]/g, '-').replace(/-+$/, '').toLowerCase())
   const bySlug = new Map(catalogue.map((product) => [product.slug, product]))
   const products: Product[] = named ? [named] : [] // the exact product asked for always gets its link
   const known = text.split('\n').filter((line) => {
