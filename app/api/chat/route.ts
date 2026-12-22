@@ -8,7 +8,7 @@ import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
 import { countRequest } from '@/lib/rate-limit'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
-import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
+import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isParentsOwnSkin, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes } from '@/lib/skin-guide'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -241,7 +241,7 @@ function shopAnswer(message: string, camps: Camp[]): string | null {
   if (has(/track|my order|order status/)) return (say(`Please message our team on WhatsApp (${PHONE}) with your order number. They will tell you where your order is.`, `कृपया आफ्नो अर्डर नम्बरसहित WhatsApp (${PHONE}) मा लेख्नुहोस्। तपाईंको अर्डर कहाँ पुग्यो हाम्रो टोलीले बताउँछ।`))
   if (has(/\b(location|address|located|dadhikot|map)\b|where (are|is)/)) return (say(`MedGlow Pharmacy is at ${siteConfig.address}. Map: https://maps.app.goo.gl/PgU5XyrT5geDbR3p9`, `MedGlow Pharmacy यहाँ छ: ${siteConfig.address}। नक्सा: https://maps.app.goo.gl/PgU5XyrT5geDbR3p9`))
   if (has(/\b(hours?|open|opening|close|closing|holiday|saturday)\b/) && !has(/pore|comedone/)) return (say(`We are open every day, 7:00 AM to 8:00 PM. WhatsApp: ${PHONE}`, `हामी हरेक दिन (शनिबार पनि) बिहान 7 बजेदेखि बेलुका 8 बजेसम्म खुला छौं। WhatsApp: ${PHONE}`))
-  if (has(/deliver|shipping|courier/)) return (say(`We deliver across Nepal, usually in 1-3 business days. Delivery is free above NPR 20,000. For smaller orders our team confirms the charge on WhatsApp: ${PHONE}`, `हामी नेपालभर डेलिभरी गर्छौं, सामान्यतया 1-3 कार्यदिनमा। NPR 20,000 भन्दा माथिको अर्डरमा डेलिभरी निःशुल्क छ। सानो अर्डरको शुल्क हाम्रो टोलीले WhatsApp मा बताउँछ: ${PHONE}`))
+  if (has(/deliver|shipping|courier/) && !has(/(hair|skin|face|acne|pimple|spot|stretch mark|melasma|baby|newborn).{0,40}(after|since) (my )?delivery/)) return (say(`We deliver across Nepal, usually in 1-3 business days. Delivery is free above NPR 20,000. For smaller orders our team confirms the charge on WhatsApp: ${PHONE}`, `हामी नेपालभर डेलिभरी गर्छौं, सामान्यतया 1-3 कार्यदिनमा। NPR 20,000 भन्दा माथिको अर्डरमा डेलिभरी निःशुल्क छ। सानो अर्डरको शुल्क हाम्रो टोलीले WhatsApp मा बताउँछ: ${PHONE}`))
   if (has(/\b(pay|payment|esewa|khalti|cash|cod)\b/)) return (say(`Nothing is paid on the website. Send your order on WhatsApp and our team will confirm how to pay: ${PHONE}`, `वेबसाइटमा केही तिर्नु पर्दैन। अर्डर WhatsApp मा पठाउनुहोस्, कसरी तिर्ने हाम्रो टोलीले बताउँछ: ${PHONE}`))
   if (has(/how (do|can|to).*(order|buy)|order garn/)) return (say('Add products to your cart at /shop, sign in with Google, enter your name, phone and location, then send the ready-made order on WhatsApp. Our team confirms stock and delivery.', '/shop मा गएर प्रडक्ट कार्टमा राख्नुहोस्, Google बाट साइन इन गर्नुहोस्, नाम, फोन र ठेगाना लेख्नुहोस्, अनि तयार भएको अर्डर WhatsApp मा पठाउनुहोस्। स्टक र डेलिभरी हाम्रो टोलीले पक्का गर्छ।'))
   if (has(/\b(contact|phone|whatsapp|instagram|tiktok|email)\b/)) return (`WhatsApp and phone: ${PHONE}\nEmail: pharmacymedglow@gmail.com\nInstagram: ${siteConfig.instagram}\nTikTok: ${siteConfig.tiktok}`)
@@ -387,7 +387,7 @@ export async function POST(request: Request) {
 
     // Notes about an older subject would pull the answer away from the question. Only a pregnancy is always remembered.
     const subject = talk.followUp ? `${talk.previous} ${message}` : message
-    const notes = skinNotes(`${subject} ${inEnglish(subject)}${PREGNANCY.test(asked.toLowerCase()) ? ' pregnant' : ''}`)
+    const notes = skinNotes(`${subject} ${inEnglish(subject)}${PREGNANCY.test(asked.toLowerCase()) || isParentsOwnSkin(asked) ? ' pregnant' : ''}`)
     const instructions = buildInstructions(matches, notes, camps, forChild, nepaliKind(message), viewing, talk)
     const messages: ChatMessage[] = [...history, { role: 'user', content: message }]
     // A short, simple question about the shop gets its fixed answer at once. Everything else goes to the AI.

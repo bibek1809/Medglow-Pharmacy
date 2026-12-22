@@ -6,12 +6,25 @@ import { NEPALI_ADVICE } from '@/lib/nepali-words'
 
 type SkinTopic = { id: string; test: RegExp; advice: string }
 
-export const PREGNANCY = /pregnan|breast ?feed|garbhavati|गर्भवती|stan ?pan/
+export const PREGNANCY = /pregnan|breast[- ]?fe+d|garbhavati|गर्भवती|stan ?pan|post[- ]?partum|sutkeri|सुत्केरी|\b(after|since) (i )?(having|had|giving birth|delivering)\b.{0,15}\b(baby|child|son|daughter)|(after|since) (my |the |our )?(baby|child|son|daughter) was born|child ?birth|janm\w* ?pach?h?i|जन्म\S* ?पछि|(hair|acne|pimple|skin|spot|melasma|stretch mark).{0,30}after (my )?delivery/
 const NOT_IN_PREGNANCY = /retin|adapalene|hydroquinone/i
+
+export const CHILD_WORDS = /\b(bab(y|ies)|newborns?|infants?|toddlers?|kids?|child(ren)?|nappy|nappies|diapers?|teeth(er|ing)|cradle cap|(my|our) (little )?(son|daughter)|bach?cha(ko)?|nani(ko)?|babu(ko)?)\b|\b\d+[- ]?(months?|mahina)\b(?! ago)|बच्चा|शिशु|नानी|डाइपर/i
+/** "after having a baby", "since my son was born", "baccha janmepachhi": the baby only tells when it started. */
+const AFTER_BIRTH = /\b(after|since)\s+(i\s+)?(having|had|giving birth to|delivering|delivered)\s+(a|my|the|our)?\s*((first|second|third|new|\d+(st|nd|rd))\s+)?(baby|child|kid|son|daughter)\b|\b(after|since)\s+(my|the|our)?\s*(baby|child|kid|son|daughter)('s)?\s+(was born|birth|delivery)\b|\bafter (the |my )?baby\s*(?=$|[,.?!]|\b(what|which|how|can|and|please)\b)|\bchild ?birth\b|\b(baccha|bachcha|bacha|baby)\s+(janm\w*|bhay\w*|bhae\w*)\s*pach?h?i\b|(बच्चा|baby)\s*(जन्म\S*|भए)\s?पछि/gi
+const OWN_BODY = /\bmy (own )?(face|skin|hair|cheeks?|nose|chin|forehead|neck|back|belly|stomach|hands?|legs?|arms?|lips?|scalp)\b(?! (cream|wash|lotion|powder|oil|product|moistur|serum|soap))|\bmero (anuhar|chh?h?ala|kapal|gala)|मेरो (अनुहार|छाला|कपाल|गाला)/i
+const ABOUT_CHILD = /\b(baby|child|kid|son|daughter|newborn|infant|old)('s|s)?\s+(has|have|had|is|was|got|gets|with|skin|face|body|cheeks?|head|hair|lotion|cream|oil|powder|wash|soap|shampoo|products?|wipes|rash|too|also)\b|\b(for|on|to|of) (my |the |our |a |his |her )?(\d+\S* \w+ old )?(little )?(baby|child|kid|son|daughter|newborn|infant|him|her)\b|\b(baby|child|son|daughter)'s\b|\bba(ch|c)?cha ?(ko|lai|haru)\b|\b(nani|babu) ?(ko|lai)\b|(बच्चा|नानी|शिशु)\s?(को|लाई|का|मा)/i
+
+/** A mother (or father) asking about their own skin: a baby is named, but the products are for an adult. */
+export function isParentsOwnSkin(question: string) {
+  const rest = question.replace(AFTER_BIRTH, ' ')
+  if (rest !== question && !CHILD_WORDS.test(rest)) return true
+  return CHILD_WORDS.test(rest) && OWN_BODY.test(rest) && !ABOUT_CHILD.test(rest)
+}
 
 /** True when a product must not be suggested in this conversation. */
 export function isUnsafeFor(conversation: string, product: { name: string; keyIngredients: string; description: string }) {
-  return PREGNANCY.test(conversation.toLowerCase()) && NOT_IN_PREGNANCY.test(`${product.name} ${product.keyIngredients} ${product.description}`)
+  return (PREGNANCY.test(conversation.toLowerCase()) || isParentsOwnSkin(conversation)) && NOT_IN_PREGNANCY.test(`${product.name} ${product.keyIngredients} ${product.description}`)
 }
 
 export const SKIN_TOPICS: SkinTopic[] = [
@@ -76,7 +89,7 @@ export const HEALTH_TOPICS: SkinTopic[] = [
 const ALL_TOPICS = [...INGREDIENTS, ...HEALTH_TOPICS, ...SKIN_TOPICS]
 
 /** A rash on a baby always gets the checked answer: an AI may name a cream before a doctor has seen the baby. */
-export const isBabyRash = (question: string) => HEALTH_TOPICS.some(({ id, test }) => id === 'baby-rash' && test.test(question.toLowerCase()))
+export const isBabyRash = (question: string) => !(isParentsOwnSkin(question) && (!CHILD_WORDS.test(question.replace(AFTER_BIRTH, ' ')) || /\b(rash|spots?|pimples?|acne|bumps?|redness)\b.{0,12}\bmy (own )?(face|skin|neck|back|belly|hands?|legs?|arms?)\b/i.test(question))) && HEALTH_TOPICS.some(({ id, test }) => id === 'baby-rash' && test.test(question.toLowerCase()))
 
 /** The built-in answer: the pregnancy warning first when it applies, then at most two topics. */
 export function skinAdvice(question: string, nepali = false) {
@@ -85,7 +98,8 @@ export function skinAdvice(question: string, nepali = false) {
   const pair = INGREDIENTS.filter(({ id, test }) => !['together', 'patch-test', 'pores'].includes(id) && test.test(text)).length > 1
   // Advice for adult skin, such as acne or dark spot care, must not follow the baby rash answer.
   const babyRash = isBabyRash(text)
-  const found = ALL_TOPICS.filter(({ id, test }) => babyRash ? id === 'baby-rash' : test.test(text) || (pair && id === 'together'))
+  const ownSkin = isParentsOwnSkin(text)
+  const found = ALL_TOPICS.filter(({ id, test }) => babyRash ? id === 'baby-rash' : (test.test(text) && !(ownSkin && (id === 'baby' || id === 'baby-rash'))) || (pair && id === 'together'))
   found.sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY))
   return found.slice(0, 2).map(({ id, advice }) => (nepali && NEPALI_ADVICE[id]) || advice).join('\n\n')
 }
@@ -93,7 +107,8 @@ export function skinAdvice(question: string, nepali = false) {
 /** The topics that fit this conversation are given to the AI as its reference. */
 export function skinNotes(conversation: string) {
   const text = conversation.toLowerCase()
-  return ALL_TOPICS.filter(({ test }) => test.test(text)).sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY)).slice(0, 7).map(({ advice }) => `- ${advice}`).join('\n')
+  const ownSkin = isParentsOwnSkin(text)
+  return ALL_TOPICS.filter(({ id, test }) => test.test(text) && !(ownSkin && (id === 'baby' || id === 'baby-rash'))).sort((a, b) => Number(b.test === PREGNANCY) - Number(a.test === PREGNANCY)).slice(0, 7).map(({ advice }) => `- ${advice}`).join('\n')
 }
 
 export const EXPERT_RULES = `SKIN AND PRODUCT EXPERT

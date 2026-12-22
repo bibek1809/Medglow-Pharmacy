@@ -1,6 +1,7 @@
 import { inEnglish } from '@/lib/nepali-words'
 import { getProducts } from '@/lib/products'
 import type { Product } from '@/lib/product-types'
+import { CHILD_WORDS, isParentsOwnSkin } from '@/lib/skin-guide'
 
 const CACHE_MS = 60_000
 let cached: { at: number; products: Product[] } | null = null
@@ -64,7 +65,6 @@ function getIndex(catalogue: Product[]) {
   return index
 }
 
-const CHILD_WORDS = /\b(bab(y|ies)|newborns?|infants?|toddlers?|kids?|child(ren)?|nappy|nappies|diapers?|teeth(er|ing)|cradle cap|(my|our) (little )?(son|daughter)|bach?cha(ko)?|nani(ko)?|babu(ko)?)\b|\b\d+[- ]?(months?|mahina)\b(?! ago)|बच्चा|शिशु|नानी|डाइपर/i
 const ADULT_WORDS = /\b(adults?|for (me|myself|men|women)|my (own )?(face|skin)|mero|malai)\b|मेरो|मलाई/i
 
 /** Made for babies or children, whatever shelf it is on. */
@@ -72,8 +72,9 @@ export const isForChildren = (product: Product) => product.department === 'baby-
 
 /** True when the customer asks for a baby or a child. The newest message decides, then the ones before it. */
 export function asksForChild(message: string, earlier = '') {
+  if (isParentsOwnSkin(message)) return false
   if (CHILD_WORDS.test(message)) return true
-  return !ADULT_WORDS.test(message) && CHILD_WORDS.test(earlier)
+  return !ADULT_WORDS.test(message) && CHILD_WORDS.test(earlier) && !isParentsOwnSkin(earlier)
 }
 
 const BUDGET = /(?:under|below|less than|within|up ?to|max(?:imum)?|bhanda kam)\s*(?:npr|rs\.?|रु\.?)?\s*(\d[\d,]*)(?!\s*(?:ml|g|%))/
@@ -85,6 +86,8 @@ export type ProductMatch = { product: Product; score: number; exact: boolean }
 export function searchProducts(catalogue: Product[], question: string, limit = 12, forChild = asksForChild(question)): ProductMatch[] {
   const { entries, vocabulary } = getIndex(catalogue)
   let query = inEnglish(question)
+  // "Pimples after having a baby": the word baby must not bring up baby products.
+  if (!forChild && isParentsOwnSkin(`${question} ${query}`)) query = query.replace(new RegExp(CHILD_WORDS, 'gi'), ' ')
   const budgetMatch = query.match(BUDGET)
   const budget = budgetMatch ? Number(budgetMatch[1].replace(/,/g, '')) : null
   if (budgetMatch) query = query.replace(budgetMatch[0], ' ')
