@@ -44,6 +44,18 @@ const readStore = unstable_cache(
   { revalidate: 3 * 60 * 60, tags: [BLOB_PHOTOS_TAG] },
 )
 
+let addresses: { at: number; byPath: Map<string, string> } | null = null
+
+/** File name -> the one address that the website uses for it. null when the list is not available. */
+export async function getPhotoAddresses() {
+  if (addresses && Date.now() - addresses.at < 60_000) return addresses.byPath
+  const photos = await getBlobPhotos()
+  if (!photos) return null
+  const byPath = new Map([...Object.values(photos.products), ...Object.values(photos.logos)].map(({ url }) => [decodeURIComponent(url.replace(/^\/product-photo\//, '').replace(/\?.*$/, '')), url]))
+  addresses = { at: Date.now(), byPath }
+  return byPath
+}
+
 /** null when the store is not connected or does not answer. The website then uses its own photos. */
 export async function getBlobPhotos(): Promise<BlobPhotos | null> {
   if (!isBlobConfigured()) return null

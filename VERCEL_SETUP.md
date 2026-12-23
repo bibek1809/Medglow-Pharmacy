@@ -117,7 +117,7 @@ Earlier changes:
   - Admin checks use `app_metadata` (only Supabase can set it) or the e-mail allow-list, never `user_metadata`.
   - Row Level Security is on for `brand_listing`, `news` and `inquiries`.
   - The WhatsApp webhook is exempt from rate limits and checks Meta's signature.
-  - Rate limits: admin login 8 per 15 min, orders 5/min, chat 20/min. Counts are kept per server instance.
+  - Rate limits for one address: admin login 8 per 15 min, orders 15/min, messages 5/min, chat 20/min. Only 6 chat answers a minute (40 an hour, 120 a day) come from the AI; after that the built-in answers reply. ChatGPT, the spare, answers at most 60 an hour. Orders (10 a day), camp bookings (15 a day) and saved chats are limited for each account. Counts are kept per server instance, so also set a monthly budget at OpenAI.
   - Every API request that changes data must come from this website (checked in `middleware.ts`).
   - A Content Security Policy limits where code, styles and connections may come from. If something new from another site does not load, add it in `middleware.ts`.
   - Public pages and login no longer show raw database errors.

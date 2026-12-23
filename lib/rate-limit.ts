@@ -33,6 +33,15 @@ export function countRequest(key: string, limit: number, windowMs: number, now =
   return counter.count > limit ? Math.max(1, Math.ceil((counter.startedAt + windowMs - now) / 1000)) : 0
 }
 
+/** Counts one request against several limits: [number, time]. Returns the seconds to wait, or 0. A refused request does not use up the longer limits. */
+export function countLimits(key: string, limits: [number, number][]) {
+  for (const [limit, windowMs] of limits) {
+    const wait = countRequest(`${key}:${windowMs}`, limit, windowMs)
+    if (wait) return wait
+  }
+  return 0
+}
+
 /** One visitor. An IPv6 connection owns a whole /64 block of addresses, so the block counts as one visitor. */
 export function visitorKey(headers: Headers) {
   const ip = (headers.get('x-forwarded-for')?.split(',')[0] || headers.get('x-real-ip') || 'unknown').trim().toLowerCase()

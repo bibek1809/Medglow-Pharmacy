@@ -13,10 +13,15 @@ import { isWhatsAppConfigured } from '@/lib/whatsapp'
 export const dynamic = 'force-dynamic'
 
 const DAY_MS = 86_400_000
+const MAX_ORDERS_A_DAY = 10 // for one account
 const sameItems = (items: OrderItem[]) => items.map((item) => `${item.slug} x${item.quantity}`).sort().join('|')
 
-/** The customer already sent these products today. They get the link to their first order, so it can still reach the team. */
-function alreadyOrdered(order: OrderRow) {
+/**
+ * The customer already sent these products today. They get the link to their first order, so it can still reach the team.
+ * The link holds a name and an address, so an order that was only found by its phone number is never shown.
+ */
+function alreadyOrdered(order: OrderRow & { user_id?: string | null }, userId?: string) {
+  if (!userId || order.user_id !== userId) return Response.json({ error: 'These products were already ordered today with this phone number. To change the order or add more, send us a message on WhatsApp.' }, { status: 409 })
   return Response.json({
     error: `You already placed this order. Its number is ${order.order_number}, so you do not need to order again. To change it or add more, send us a message on WhatsApp.`,
     whatsappLink: customerWhatsAppLink(order),
@@ -83,7 +88,11 @@ export async function POST(request: Request) {
       return ((data || []) as OrderRow[]).find((order) => sameItems(order.items) === wanted)
     }
     const before = await findSame()
-    if (before) return alreadyOrdered(before)
+    if (before) return alreadyOrdered(before, user?.id)
+    // Every order alerts the team, so one account cannot send them without end.
+    const recent = db.from('website_orders').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - DAY_MS).toISOString())
+    const { count } = await (user ? recent.eq('user_id', user.id) : recent.eq('customer_phone', phone))
+    if ((count ?? 0) >= MAX_ORDERS_A_DAY) return Response.json({ error: 'You placed many orders today. To order more, please send us a message on WhatsApp.' }, { status: 429 })
     // The database refuses a second order with the same key, also when the button is pressed on two devices at once.
     const nepalDay = new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)
     const once_key = createHash('sha256').update(`${user?.id || phone}|${nepalDay}|${wanted}`).digest('hex')
@@ -105,7 +114,7 @@ export async function POST(request: Request) {
       if (!error) saved = data as OrderRow
       else if (error.code === '23505' && error.message.includes('website_orders_once_idx')) {
         const first = await findSame()
-        if (first) return alreadyOrdered(first)
+        if (first) return alreadyOrdered(first, user?.id)
         break
       } else if (error.code !== '23505') {
         console.error('Order insert failed', error.code, error.message)

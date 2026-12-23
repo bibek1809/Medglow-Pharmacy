@@ -12,9 +12,9 @@ const HOUR = 60 * MINUTE
 const RATE_LIMIT_RULES: { name: string; matcher: RegExp; limits: [number, number][] }[] = [
   { name: 'admin-login', matcher: /^\/api\/admin\/login$/, limits: [[8, 15 * MINUTE]] },
   { name: 'admin', matcher: /^\/api\/admin\//, limits: [[240, MINUTE]] },
-  { name: 'inquiries', matcher: /^\/api\/inquiries$/, limits: [[20, MINUTE], [100, HOUR]] },
+  { name: 'inquiries', matcher: /^\/api\/inquiries$/, limits: [[5, MINUTE], [20, HOUR]] },
   { name: 'orders', matcher: /^\/api\/orders$/, limits: [[15, MINUTE], [150, HOUR]] },
-  { name: 'chat', matcher: /^\/api\/chat$/, limits: [[40, MINUTE], [500, HOUR]] },
+  { name: 'chat', matcher: /^\/api\/chat$/, limits: [[20, MINUTE], [200, HOUR]] },
   { name: 'account', matcher: /^\/api\/account$/, limits: [[240, MINUTE]] },
   { name: 'camps', matcher: /^\/api\/camps$/, limits: [[40, MINUTE]] },
   { name: 'auth', matcher: /^\/auth\//, limits: [[60, MINUTE]] },

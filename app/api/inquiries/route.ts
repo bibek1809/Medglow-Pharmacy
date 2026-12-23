@@ -1,5 +1,6 @@
 import { after } from 'next/server'
 import { sendShopMail } from '@/lib/mail'
+import { countLimits } from '@/lib/rate-limit'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 
@@ -31,7 +32,8 @@ export async function POST(request: Request) {
   const { error } = await db.from('inquiries').insert({ name, email: null, phone: digits, message, product_interest: interest, created_at: now, updated_at: now })
   if (error) { console.error('Inquiry insert failed', error.code, error.message); return failed() }
   // The message is already safe in Admin -> Messages, so the visitor does not wait for the email.
-  after(() => sendShopMail({
+  // The email service allows only so many a day, so a flood of messages stays in Admin.
+  if (!countLimits('inquiry-mails', [[20, 60 * 60_000], [60, 24 * 60 * 60_000]])) after(() => sendShopMail({
     subject: `New question from ${name}: ${interest}`,
     text: `${message}\n\nName: ${name}\nPhone: ${digits}\nTopic: ${interest}\n\nAnswer by phone or WhatsApp. All messages: ${siteConfig.url}/admin/messages`,
   }))

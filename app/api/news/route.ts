@@ -13,5 +13,5 @@ export async function GET() {
     return Response.json({ error: 'News could not load.' }, { status: 500 })
   }
 
-  return Response.json({ news: data })
+  return Response.json({ news: data }, { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } })
 }

@@ -9,6 +9,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 export const dynamic = 'force-dynamic'
 const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
 const MAX_PER_CAMP = 6 // one family
+const MAX_A_DAY = 15 // for one account, with the cancelled ones: every booking alerts the team
 const fail = (error: string, status: number) => Response.json({ error }, { status, ...PRIVATE })
 
 const signedInUser = async () => (await getCustomer())?.user ?? null
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
 
   const db = createAdminClient()
   // Everyone already booked for this camp and date, by this account or with this mobile number.
-  const booked = db.from('camp_bookings').select('booking_number,full_name,age').eq('camp_id', camp.id).in('status', ['new', 'confirmed']).or(`user_id.eq.${user.id},phone.eq.${phone}`)
+  const booked = db.from('camp_bookings').select('booking_number,full_name,age,user_id').eq('camp_id', camp.id).in('status', ['new', 'confirmed']).or(`user_id.eq.${user.id},phone.eq.${phone}`)
   const { data: people, error: readError } = await (camp.date ? booked.eq('camp_date', camp.date) : booked.is('camp_date', null))
   if (readError) {
     console.error('Camp booking failed', readError.code, readError.message)
@@ -63,8 +64,13 @@ export async function POST(request: Request) {
   }
   const firstName = (name: string) => personKey(name.split(' ')[0])
   const same = (people || []).find((person) => personKey(person.full_name) === personKey(full_name) || (person.age === age && firstName(person.full_name) === firstName(full_name)))
+  // A booking that was only found by its phone number belongs to someone else: its name and number are not shown.
+  if (same && same.user_id !== user.id) return fail('This person is already booked for this camp with this phone number. One person can book only once.', 409)
   if (same) return fail(`${same.full_name} is already booked for this camp. The booking number is ${same.booking_number}. One person can book only once.`, 409)
   if ((people || []).length >= MAX_PER_CAMP) return fail(`You can book up to ${MAX_PER_CAMP} people for one camp. Please message us for a bigger group.`, 409)
+
+  const { count } = await db.from('camp_bookings').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString())
+  if ((count ?? 0) >= MAX_A_DAY) return fail('You made many bookings today. Please message us on WhatsApp.', 429)
 
   let saved: CampBooking | null = null
   for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {

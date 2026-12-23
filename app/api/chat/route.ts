@@ -5,7 +5,7 @@ import { campWhen, type Camp } from '@/lib/camps'
 import { inEnglish, nepaliKind } from '@/lib/nepali-words'
 import { asksForChild, getCachedProducts, isForChildren, searchProducts, searchRoutine, type ProductMatch } from '@/lib/product-search'
 import { chatCard as card, formatNPR, type Product } from '@/lib/product-types'
-import { countRequest } from '@/lib/rate-limit'
+import { countLimits, visitorKey } from '@/lib/rate-limit'
 import { buildRoutine, readRoutineChoice } from '@/lib/routine'
 import { siteConfig } from '@/lib/site-config'
 import { EXPERT_RULES, HEALTH_TOPICS, isBabyRash, isParentsOwnSkin, isUnsafeFor, PREGNANCY, skinAdvice, skinNotes, skinTopics } from '@/lib/skin-guide'
@@ -27,8 +27,16 @@ const MEDICINE_NAMES = /\bm[io]no?[xk]+[iy]d[iy]l+|मि?नो?क्सि?�
 
 // For each server.
 const MAX_AI_AT_ONCE = 20
-const MAX_AI_PER_HOUR = 600
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const AI_LIMITS: [number, number][] = [[600, HOUR]]
+// ChatGPT is only the spare and can cost money, so it has a smaller limit of its own.
+const CHATGPT_LIMITS: [number, number][] = [[60, HOUR], [300, 24 * HOUR]]
+// For one visitor. After this they still get an answer, but the built-in one, so nobody can use up the AI of all the others.
+const VISITOR_AI_LIMITS: [number, number][] = [[6, MINUTE], [40, HOUR], [120, 24 * HOUR]]
+const MAX_AI_AT_ONCE_PER_VISITOR = 2
 let aiRunning = 0
+const aiRunningFor = new Map<string, number>()
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
@@ -428,19 +436,28 @@ export async function POST(request: Request) {
     const isMedical = MEDICINE_NAMES.test(subject) || /prescription|medicine|tablet|antibiotic|\bdose/i.test(`${subject} ${inEnglish(subject)}`) || HEALTH_TOPICS.some(({ id, test }) => !CARE_TOPICS.has(id) && test.test(`${subject.toLowerCase()} ${inEnglish(subject)}`))
     const services = ([['gemini', askGemini], ['groq', askGroq], ['chatgpt', askOpenAI], ['ai-gateway', askGateway]] as const).filter(([source]) => !isMedical || source !== 'gemini')
     // When very many people write at once, some get the built-in answer, so the AI cost and the waiting time stay small.
-    if (aiRunning < MAX_AI_AT_ONCE && !countRequest('ai-answers', MAX_AI_PER_HOUR, 60 * 60_000)) {
+    const visitor = visitorKey(request.headers)
+    const running = aiRunningFor.get(visitor) || 0
+    if (aiRunning < MAX_AI_AT_ONCE && running < MAX_AI_AT_ONCE_PER_VISITOR && !countLimits(`ai:${visitor}`, VISITOR_AI_LIMITS) && !countLimits('ai-answers', AI_LIMITS)) {
       aiRunning += 1
+      aiRunningFor.set(visitor, running + 1)
       try {
         const started = Date.now()
         for (const [source, ask] of services) {
           if (Date.now() - started > 18_500) break // leave time for the built-in answer
+          if (source === 'chatgpt' && countLimits('chatgpt', CHATGPT_LIMITS)) continue
           const text = await ask(instructions, messages)
           if (text) {
             const { reply, products } = finishReply(text, allowed, matches[0]?.exact ? matches[0].product : undefined)
             return Response.json({ reply, products: products.map(card), source })
           }
         }
-      } finally { aiRunning -= 1 }
+      } finally {
+        aiRunning -= 1
+        const left = (aiRunningFor.get(visitor) || 1) - 1
+        if (left > 0) aiRunningFor.set(visitor, left)
+        else aiRunningFor.delete(visitor)
+      }
     }
     const offline = talk.followUp && !shopAnswer(message, camps) ? offlineFollowUp(message, talk) : offlineReply(message, matches, camps, viewing)
     return Response.json({ reply: offline.reply, products: offline.products.map(card), source: 'fallback' })
