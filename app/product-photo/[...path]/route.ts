@@ -7,8 +7,8 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 const pleaseWait = (seconds: number) => new Response('Please wait a moment', { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': String(seconds) } })
 
-// Shows product photos: from Supabase, then from the second copy at Backblaze (both in lib/photo-store.ts), then from the
-// website's own files. Only image files in the product folders are served.
+// Shows product photos: from Backblaze (lib/photo-store.ts), or from the website's own files when
+// it does not answer. Only image files in the product folders are served.
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   // Vercel keeps copies of the photos, so only new ones come this far. Nobody needs more than this in a minute.
   const visitor = visitorKey(request.headers)

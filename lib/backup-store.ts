@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
-// A second copy of the shop files, at Backblaze B2. It is used only when these two are set in Vercel:
+// Backblaze B2: the main place of the photos, and the second copy of the customer files (see lib/photo-store.ts).
+// It is used only when these two are set in Vercel:
 //   B2_KEY_ID, B2_APPLICATION_KEY
 // The key must be limited to one private bucket. A master key, or a key for all buckets, is refused on purpose:
 // it could delete everything in the Backblaze account.
@@ -71,14 +72,30 @@ async function deleteVersions(pathname: string, keepId?: string) {
   }
 }
 
-export async function saveBackup(pathname: string, content: Uint8Array<ArrayBuffer>, contentType: string) {
+async function upload(pathname: string, content: Uint8Array<ArrayBuffer>, contentType: string) {
   const place = await answer(await api('b2_get_upload_url', {}))
-  const saved = await answer(await call(place.uploadUrl, {
+  return answer(await call(place.uploadUrl, {
     method: 'POST',
     headers: { Authorization: place.authorizationToken, 'X-Bz-File-Name': encodePath(pathname), 'Content-Type': contentType, 'X-Bz-Content-Sha1': createHash('sha1').update(content).digest('hex') },
     body: content,
   }))
+}
+
+export async function saveBackup(pathname: string, content: Uint8Array<ArrayBuffer>, contentType: string) {
+  // Backblaze sometimes refuses one upload address and asks to take a new one.
+  const saved = await upload(pathname, content, contentType).catch(() => upload(pathname, content, contentType))
   await deleteVersions(pathname, saved.fileId)
+}
+
+export async function listBackup(folder: string) {
+  const found: { pathname: string; etag: string; size: number }[] = []
+  let startFileName: string | null = null
+  do {
+    const page: { files: { fileName: string; contentMd5?: string | null; contentSha1?: string; contentLength: number }[]; nextFileName: string | null } = await answer(await api('b2_list_file_names', { prefix: folder, maxFileCount: 1000, ...(startFileName ? { startFileName } : {}) }))
+    for (const file of page.files) if (file.contentLength > 0) found.push({ pathname: file.fileName, etag: file.contentMd5 || file.contentSha1 || '', size: file.contentLength })
+    startFileName = page.nextFileName
+  } while (startFileName)
+  return found
 }
 
 export const deleteBackup = (pathname: string) => deleteVersions(pathname)

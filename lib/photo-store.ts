@@ -1,19 +1,20 @@
 import { createHash } from 'node:crypto'
-import { deleteBackup, isBackupReady, readBackup, saveBackup } from '@/lib/backup-store'
+import { deleteBackup, isBackupReady, listBackup, readBackup, saveBackup } from '@/lib/backup-store'
 import { createAdminClient } from '@/lib/supabase/server'
 
-// All shop files are kept in one private folder of Supabase Storage:
-//   products/  catalog/  logos/   photos, shown by app/product-photo
-//   customers/<id>/               the last chat and delivery details of a signed-in customer
-//   settings/                     the festival dates
-// Only the server can open it. Until 27 December 2026 the files were in Vercel Blob, which stops for up to
+// Where the shop files are kept. Both places are private: only the server can open them.
+//   products/  catalog/  logos/   photos, shown by app/product-photo: Backblaze (lib/backup-store.ts)
+//   customers/<id>/               the last chat and delivery details of a signed-in customer: Supabase, copy at Backblaze
+//   settings/                     the festival dates: Supabase, copy at Backblaze
+// Without a Backblaze key everything is kept in Supabase.
+// Until 27 December 2026 the files were in Vercel Blob, which stops for up to
 // 30 days when its small monthly number of uploads is used up.
-// With a Backblaze key, every new file also gets a second copy there (lib/backup-store.ts), read when Supabase does not answer.
 
 const FOLDER = 'shop-files'
 export type StoredFile = { pathname: string; etag: string; size: number }
 
 const files = () => createAdminClient().storage.from(FOLDER)
+const isInBackblaze = (pathname: string) => isBackupReady() && /^(products|catalog|logos)\//.test(pathname)
 const isMissing = (error: { message?: string }) => /not found/i.test(error.message || '')
 
 export function isStoreReady() {
@@ -22,6 +23,14 @@ export function isStoreReady() {
 
 /** null when the file does not exist. */
 export async function readFile(pathname: string): Promise<Blob | null> {
+  if (isInBackblaze(pathname)) {
+    try {
+      const photo = await readBackup(pathname)
+      if (photo) return photo
+    } catch (error) { console.error('Backblaze does not answer', error instanceof Error ? error.message : 'unknown error') }
+    // Photos from the first days can still be in Supabase.
+    return readMain(pathname)
+  }
   try { return await readMain(pathname) } catch (error) {
     if (!isBackupReady()) throw error
     console.error('Supabase storage does not answer, using Backblaze', error instanceof Error ? error.message : 'unknown error')
@@ -40,9 +49,15 @@ async function readMain(pathname: string): Promise<Blob | null> {
   throw new Error(error.message || 'The file could not be read')
 }
 
-/** Saves a file and returns its version. The storage folder is made the first time. */
+/** Saves a file and returns its version. The Supabase folder is made the first time. */
 export async function saveFile(pathname: string, body: ArrayBuffer | string, contentType: string, overwrite = true) {
   const content = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body)
+  if (isInBackblaze(pathname)) {
+    await saveBackup(pathname, content, contentType)
+    // An older copy of this photo in Supabase must not come back later.
+    await files().remove([pathname]).catch(() => undefined)
+    return createHash('md5').update(content).digest('hex')
+  }
   const save = () => files().upload(pathname, content, { contentType, upsert: overwrite })
   let { error } = await save()
   if (error && /bucket not found/i.test(error.message)) {
@@ -64,6 +79,12 @@ export async function deleteFile(pathname: string) {
 }
 
 export async function listFiles(folder: string): Promise<StoredFile[]> {
+  if (!isInBackblaze(folder)) return listMain(folder)
+  const [photos, older] = await Promise.all([listBackup(folder), listMain(folder).catch(() => [])])
+  return [...new Map([...older, ...photos].map((file) => [file.pathname, file])).values()]
+}
+
+async function listMain(folder: string): Promise<StoredFile[]> {
   const found: StoredFile[] = []
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await files().list(folder.replace(/\/$/, ''), { limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } })
