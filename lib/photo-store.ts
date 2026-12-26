@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { deleteBackup, isBackupReady, readBackup, saveBackup } from '@/lib/backup-store'
 import { createAdminClient } from '@/lib/supabase/server'
 
 // All shop files are kept in one private folder of Supabase Storage:
@@ -7,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 //   settings/                     the festival dates
 // Only the server can open it. Until 27 December 2026 the files were in Vercel Blob, which stops for up to
 // 30 days when its small monthly number of uploads is used up.
+// With a Backblaze key, every new file also gets a second copy there (lib/backup-store.ts), read when Supabase does not answer.
 
 const FOLDER = 'shop-files'
 export type StoredFile = { pathname: string; etag: string; size: number }
@@ -20,6 +22,14 @@ export function isStoreReady() {
 
 /** null when the file does not exist. */
 export async function readFile(pathname: string): Promise<Blob | null> {
+  try { return await readMain(pathname) } catch (error) {
+    if (!isBackupReady()) throw error
+    console.error('Supabase storage does not answer, using Backblaze', error instanceof Error ? error.message : 'unknown error')
+    return readBackup(pathname)
+  }
+}
+
+async function readMain(pathname: string): Promise<Blob | null> {
   const { data, error } = await files().download(pathname)
   if (!error) return data
   if (isMissing(error)) return null
@@ -41,12 +51,16 @@ export async function saveFile(pathname: string, body: ArrayBuffer | string, con
     error = (await save()).error
   }
   if (error) throw new Error(error.message)
+  // The file is safe already: a problem with the second copy must not stop the customer or the admin.
+  if (isBackupReady()) await saveBackup(pathname, content, contentType).catch((problem) => console.error('No second copy at Backblaze', problem instanceof Error ? problem.message : 'unknown error'))
   return createHash('md5').update(content).digest('hex')
 }
 
 export async function deleteFile(pathname: string) {
   const { error } = await files().remove([pathname])
   if (error && !isMissing(error)) throw new Error(error.message)
+  // A customer who clears the chat must be sure that it is gone everywhere.
+  if (isBackupReady()) await deleteBackup(pathname)
 }
 
 export async function listFiles(folder: string): Promise<StoredFile[]> {
