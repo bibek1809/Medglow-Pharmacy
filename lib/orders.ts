@@ -37,6 +37,7 @@ export type OrderRow = {
   claimed_at: string | null
   is_test: boolean
   created_at: string
+  deleted_at?: string | null
 }
 
 export function formatRs(value: number) {
@@ -80,7 +81,7 @@ export async function dispatchOrderAlerts(orderId: string) {
   const db = createAdminClient()
   const { data } = await db.from('website_orders').select('*').eq('id', orderId).single()
   const order = data as OrderRow | null
-  if (!order || order.claimed_by_phone) return
+  if (!order || order.claimed_by_phone || order.deleted_at) return
   const staff = getStaff()
   if (!isWhatsAppConfigured() || staff.length === 0) {
     await db.from('website_orders').update({ alert_status: 'not_configured', alert_attempts: order.alert_attempts + 1, updated_at: new Date().toISOString() }).eq('id', orderId)
@@ -117,9 +118,9 @@ export async function claimOrder(orderNumber: string, phone: string) {
   if (!isStaff) return
   const name = staffName(digits)
   const now = new Date().toISOString()
-  const { data: current } = await db.from('website_orders').select('status_history').eq('order_number', orderNumber).maybeSingle()
-  if (!current) {
-    await sendText(digits, `Order ${orderNumber} was not found.`)
+  const { data: current } = await db.from('website_orders').select('*').eq('order_number', orderNumber).maybeSingle()
+  if (!current || current.deleted_at) {
+    await sendText(digits, `Order ${orderNumber} was not found. It may have been deleted.`)
     return
   }
   const history = [...((current.status_history as OrderRow['status_history']) || []), { status: 'accepted', at: now, by: name }]

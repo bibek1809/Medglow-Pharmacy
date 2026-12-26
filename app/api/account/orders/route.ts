@@ -1,5 +1,5 @@
 import { getCustomer } from '@/lib/customer'
-import { STATUS_LABELS, type OrderItem, type OrderStatus } from '@/lib/orders'
+import { STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -12,10 +12,11 @@ export async function GET() {
   const customer = await getCustomer()
   if (!customer) return Response.json({ error: 'Please sign in first.' }, { status: 401, ...PRIVATE })
   try {
-    const { data, error } = await createAdminClient().from('website_orders').select('order_number,status,items,subtotal,created_at').eq('user_id', customer.user.id).order('created_at', { ascending: false }).limit(30)
+    const { data, error } = await createAdminClient().from('website_orders').select('*').eq('user_id', customer.user.id).order('created_at', { ascending: false }).limit(30)
     if (error) throw new Error(error.code)
     const catalogue = await getCachedProducts()
-    const orders = (data || []).map((order) => {
+    // An order the team removed is gone here too. A finished one stays in the customer's history.
+    const orders = ((data || []) as OrderRow[]).filter((order) => !order.deleted_at || ['delivered', 'cancelled'].includes(order.status)).map((order) => {
       const items = (Array.isArray(order.items) ? order.items : []) as OrderItem[]
       return {
         number: order.order_number,

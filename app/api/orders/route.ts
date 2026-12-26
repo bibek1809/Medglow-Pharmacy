@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     const owner = user ? `user_id.eq.${user.id},customer_phone.eq.${phone}` : `customer_phone.eq.${phone}`
     const findSame = async () => {
       const { data } = await db.from('website_orders').select('*').or(owner).gte('created_at', new Date(Date.now() - DAY_MS).toISOString()).not('status', 'in', '(cancelled,delivered)').order('created_at', { ascending: false }).limit(30)
-      return ((data || []) as OrderRow[]).find((order) => sameItems(order.items) === wanted)
+      return ((data || []) as OrderRow[]).find((order) => !order.deleted_at && sameItems(order.items) === wanted)
     }
     const before = await findSame()
     if (before) return alreadyOrdered(before, user?.id)

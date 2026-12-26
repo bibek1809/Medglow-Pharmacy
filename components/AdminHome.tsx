@@ -2,8 +2,9 @@
 
 import Link from '@/components/AppLink'
 import { useEffect, useState } from 'react'
-import { CalendarCheck, ImageOff, MessageSquare, Megaphone, PackageX, Plus, ShoppingBag } from 'lucide-react'
+import { CalendarCheck, ImageOff, MessageSquare, Megaphone, PackageX, Plus, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
+import type { SavedCart } from '@/components/AdminCarts'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
 import { formatNPR, type Product } from '@/lib/product-types'
@@ -17,6 +18,7 @@ const isNew = (status?: string) => !status || ['pending', 'inquiry received'].in
 export default function AdminHome() {
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [bookings, setBookings] = useState<Booking[] | null>(null)
+  const [carts, setCarts] = useState<SavedCart[] | null>(null)
   const [messages, setMessages] = useState<Message[] | null>(null)
   const [products, setProducts] = useState<Product[] | null>(null)
   const [errors, setErrors] = useState<string[]>([])
@@ -24,6 +26,7 @@ export default function AdminHome() {
   useEffect(() => {
     const problem = (name: string) => (error: unknown) => setErrors((list) => [...list, `${name}: ${errorText(error)}`])
     adminFetch<{ orders: Order[] }>('/api/admin/orders').then((data) => setOrders((data.orders || []).filter((order) => !order.is_test))).catch(problem('Orders'))
+    adminFetch<{ carts: SavedCart[] }>('/api/admin/carts').then((data) => setCarts((data.carts || []).filter((cart) => !cart.team))).catch(problem('Carts'))
     adminFetch<{ bookings: Booking[] }>('/api/admin/camps').then((data) => setBookings(data.bookings || [])).catch(problem('Camps'))
     adminFetch<{ inquiries: Message[] }>('/api/admin/inquiries').then((data) => setMessages(data.inquiries || [])).catch(problem('Messages'))
     adminFetch<{ products: Product[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || [])).catch(problem('Products'))
@@ -37,6 +40,7 @@ export default function AdminHome() {
   const tiles = [
     { href: '/admin/orders', label: 'Orders to accept', value: orders && waiting.length, icon: ShoppingBag, urgent: waiting.length > 0 },
     { href: '/admin/camps', label: 'Camp bookings to accept', value: bookings && newBookings.length, icon: CalendarCheck, urgent: newBookings.length > 0 },
+    { href: '/admin/carts', label: 'Carts not ordered', value: carts && carts.length, icon: ShoppingCart, urgent: false },
     { href: '/admin/messages', label: 'New messages', value: messages && messages.filter((item) => isNew(item.status)).length, icon: MessageSquare, urgent: false },
     { href: '/admin/products?show=no-photo', label: 'Products without a photo', value: products && products.filter((item) => !item.image).length, icon: ImageOff, urgent: false },
     { href: '/admin/products?show=out', label: 'Products out of stock', value: products && products.filter((item) => !item.inStock).length, icon: PackageX, urgent: false },
@@ -49,8 +53,8 @@ export default function AdminHome() {
         <Link href="/admin/notices" className="btn btn-outline"><Megaphone className="size-4" aria-hidden="true" />Post notice</Link>
       </AdminHeading>
       {errors.map((error) => <p key={error} role="alert" className="note-error mb-3">{error}</p>)}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-        {tiles.map(({ href, label, value, icon: Icon, urgent }) => <Link key={label} href={href} className={`rounded-2xl border p-4 transition-colors max-lg:last:col-span-2 hover:border-primary sm:p-5 ${urgent ? 'border-accent bg-amber-50' : 'border-border bg-card'}`}><Icon className="size-5 text-primary" aria-hidden="true" /><p className="mt-3 text-3xl font-bold tabular-nums">{value ?? '–'}</p><p className="mt-0.5 text-sm text-muted-foreground">{label}</p></Link>)}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        {tiles.map(({ href, label, value, icon: Icon, urgent }) => <Link key={label} href={href} className={`rounded-2xl border p-4 transition-colors hover:border-primary sm:p-5 ${urgent ? 'border-accent bg-amber-50' : 'border-border bg-card'}`}><Icon className="size-5 text-primary" aria-hidden="true" /><p className="mt-3 text-3xl font-bold tabular-nums">{value ?? '–'}</p><p className="mt-0.5 text-sm text-muted-foreground">{label}</p></Link>)}
       </div>
       <section className="mt-9" aria-labelledby="waiting-title">
         <div className="mb-3 flex items-center justify-between gap-4"><h2 id="waiting-title" className="text-lg font-semibold">Orders waiting for you</h2><Link href="/admin/orders" className="text-link text-sm">All orders</Link></div>

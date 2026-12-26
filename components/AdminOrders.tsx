@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Download, Phone, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Download, Phone, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
@@ -12,6 +12,7 @@ type Order = {
   id: string; order_number: string; customer_name: string; customer_phone: string; location: string; landmark: string; note: string
   payment_method: string; items: Item[]; subtotal: number; status: string; alert_status: string
   alert_results: { to: string; ok: boolean; error?: string }[]; claimed_by_name: string | null; claimed_at: string | null; is_test: boolean; created_at: string
+  deleted_at?: string | null; deleted_by?: string | null
 }
 
 const STATUSES = ['received', 'accepted', 'packed', 'out_for_delivery', 'delivered', 'cancelled']
@@ -31,18 +32,34 @@ export default function AdminOrders() {
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [askId, setAskId] = useState('') // the order that is about to be deleted forever
+  const [message, setMessage] = useState('')
+  const latest = useRef(0)
 
-  const load = useCallback(() => adminFetch<{ orders: Order[]; staff: { phone: string; name: string }[] }>(`/api/admin/orders${filter ? `?status=${filter}` : ''}`).then((data) => { setOrders(data.orders || []); setStaff(data.staff || []); setError('') }).catch((problem) => { setError(errorText(problem)); setOrders((value) => value || []) }), [filter])
+  const load = useCallback(async () => {
+    const turn = ++latest.current // a slow answer for another list must not replace the one on screen
+    try {
+      const data = await adminFetch<{ orders: Order[]; staff: { phone: string; name: string }[] }>(`/api/admin/orders${filter ? `?status=${filter}` : ''}`)
+      if (turn === latest.current) { setOrders(data.orders || []); setStaff(data.staff || []); setError('') }
+    } catch (problem) {
+      if (turn === latest.current) { setError(errorText(problem)); setOrders((value) => value || []) }
+    }
+  }, [filter])
   useEffect(() => {
     load()
     const timer = window.setInterval(load, 30_000)
     return () => window.clearInterval(timer)
   }, [load])
 
-  async function act(id: string, body: Record<string, string>) {
-    setBusyId(id)
+  function show(status: string) {
+    setFilter(status); setAskId(''); setMessage('')
+    if (status !== filter) setOrders(null)
+  }
+
+  async function act(id: string, body: Record<string, string>, done = '', method = 'PATCH') {
+    setBusyId(id); setMessage('')
     let problem = ''
-    try { await adminFetch('/api/admin/orders', { method: 'PATCH', body: { id, ...body } }) } catch (failure) { problem = errorText(failure) }
+    try { await adminFetch('/api/admin/orders', { method, body: { id, ...body } }); setMessage(done); setAskId('') } catch (failure) { problem = errorText(failure) }
     await load()
     if (problem) setError(problem)
     setBusyId('')
@@ -55,13 +72,14 @@ export default function AdminOrders() {
 
   return (
     <>
-      <AdminHeading title="Orders" text="This list updates by itself every 30 seconds.">
+      <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here until you delete them forever.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days.'}>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
         <button type="button" onClick={exportCsv} disabled={!orders?.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
-      <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!filter} onClick={() => setFilter('')} className="chip">All</button>{STATUSES.map((status) => <button key={status} type="button" aria-pressed={filter === status} onClick={() => setFilter(status)} className="chip">{LABELS[status]}</button>)}</div>
-      {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer sends one.'}</AdminEmpty> : null}
+      <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
+      <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!filter} onClick={() => show('')} className="chip">All</button>{STATUSES.map((status) => <button key={status} type="button" aria-pressed={filter === status} onClick={() => show(status)} className="chip">{LABELS[status]}</button>)}<button type="button" aria-pressed={filter === 'deleted'} onClick={() => show('deleted')} className="chip"><Trash2 className="size-4" aria-hidden="true" />Deleted</button></div>
+      {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter === 'deleted' ? 'No deleted orders.' : filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer sends one.'}</AdminEmpty> : null}
       <ul className="space-y-4">
         {(orders || []).map((order) => {
           const next = NEXT[order.status]
@@ -77,12 +95,20 @@ export default function AdminOrders() {
                 <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal))}</span></li></ul>
                 <div className="space-y-1.5"><p className="font-medium">{order.location}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}<p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
               </div>
+              {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}</p>}
+              {askId === order.id && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                <p className="font-medium">Delete order {order.order_number} of {order.customer_name} forever? You cannot get it back.</p>
+                <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(order.id, {}, `Order ${order.order_number} was deleted forever.`, 'DELETE')} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete forever</button><button type="button" disabled={busy} onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep it</button></div>
+              </div>}
               <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
-                {next && <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
+                {next && !order.deleted_at && <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
                 <a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>
                 <a href={`tel:+${order.customer_phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
+                {order.deleted_at
+                  ? <><button type="button" disabled={busy} onClick={() => act(order.id, { action: 'restore' }, `Order ${order.order_number} is back in Orders.`)} className="btn btn-outline btn-small"><Undo2 className="size-4" aria-hidden="true" />Bring back</button>{askId !== order.id && <button type="button" disabled={busy} onClick={() => setAskId(order.id)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete forever</button>}</>
+                  : <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'delete' }, `Order ${order.order_number} was moved to Deleted. You can bring it back from there.`)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>}
               </div>
-              <details className="mt-4 border-t border-border pt-3 text-sm print:hidden">
+              {!order.deleted_at && <details className="mt-4 border-t border-border pt-3 text-sm print:hidden">
                 <summary className="text-muted-foreground">More options</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <select aria-label={`Status of ${order.order_number}`} disabled={busy} value={order.status} onChange={(event) => act(order.id, { action: 'status', status: event.target.value })} className="field mt-0 w-auto py-1.5">{STATUSES.map((status) => <option key={status} value={status}>{LABELS[status]}</option>)}</select>
@@ -91,7 +117,7 @@ export default function AdminOrders() {
                   <button type="button" onClick={() => window.print()} className="btn btn-outline btn-small">Print list</button>
                 </div>
                 {failed.map((result) => <p key={result.to} className="mt-2 text-xs text-red-800">Alert to +{result.to} failed: {result.error}</p>)}
-              </details>
+              </details>}
             </li>
           )
         })}
