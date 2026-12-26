@@ -1,4 +1,5 @@
 import { getAdminUser } from '@/lib/admin-auth'
+import { getProducts } from '@/lib/products'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -67,6 +68,13 @@ function validateProduct(value: unknown) {
   }
 }
 
+function quickChange(body: Record<string, unknown>) {
+  const change: { image?: string; in_stock?: boolean } = {}
+  if (typeof body.image === 'string' && body.image.length <= 1000 && isAllowedImage(body.image)) change.image = body.image
+  if (typeof body.inStock === 'boolean') change.in_stock = body.inStock
+  return Object.keys(change).length ? change : null
+}
+
 function serializeProduct(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -99,7 +107,10 @@ export async function GET() {
     data.push(...(rows || []))
     if (!rows || rows.length < 1000) break
   }
-  return Response.json({ products: data.map((row) => serializeProduct(row as Record<string, unknown>)) })
+  // The website also finds photos in storage by their file name, so the admin sees the same picture as the customers.
+  const photos = new Map<string, string>()
+  for (const product of await getProducts()) photos.set(product.slug, product.image)
+  return Response.json({ products: data.map((row) => { const product = serializeProduct(row as Record<string, unknown>); return { ...product, photo: photos.get(String(product.slug)) ?? product.image } }) })
 }
 
 export async function POST(request: Request) {
@@ -118,10 +129,13 @@ export async function PATCH(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const body = await request.json().catch(() => null)
   if (!body || typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid product id.' }, { status: 400 })
-  const product = validateProduct(body)
+  // One tap in the list changes only the photo or the stock, so it never undoes what a colleague changed at the same time.
+  const quick = 'name' in body ? null : quickChange(body)
+  const product = quick || validateProduct(body)
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
-  const { error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id)
+  const { data, error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id).select('id')
   if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to update product.' }, { status: error.code === '23505' ? 409 : 503 })
+  if (!data?.length) return Response.json({ error: 'This product was deleted by someone else. Refresh the page.' }, { status: 409 })
   refreshWebsite()
   return Response.json({ success: true })
 }

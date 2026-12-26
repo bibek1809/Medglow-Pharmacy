@@ -21,6 +21,9 @@ export type Product = {
   featured?: boolean
 }
 
+/** "photo" is the picture that customers see. "image" is only the address saved in the database, which can be empty. */
+export type AdminProduct = Product & { photo: string }
+
 /** The small part of a product that cards, the cart and the shop filters need. Keeps pages light. */
 export type CardProduct = Pick<Product, 'id' | 'slug' | 'name' | 'brand' | 'department' | 'category' | 'size' | 'image' | 'price' | 'currency' | 'inStock'> & { search: string }
 

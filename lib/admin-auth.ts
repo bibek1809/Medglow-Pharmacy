@@ -9,10 +9,15 @@ export function adminEmails() {
   return list.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)
 }
 
+/** The people named in the Vercel settings. Only they can add or remove other admins (Admin -> Team). */
+export function isOwner(user: User | null | undefined) {
+  return !!user?.email && adminEmails().includes(user.email.toLowerCase())
+}
+
 export function isAdminUser(user: User | null | undefined) {
   if (!user) return false
   if (user.app_metadata?.is_admin === true) return true
-  return !!user.email && adminEmails().includes(user.email.toLowerCase())
+  return isOwner(user)
 }
 
 export async function getAdminUser() {

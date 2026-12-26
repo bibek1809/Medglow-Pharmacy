@@ -2,8 +2,8 @@
 
 import Link from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, type ReactNode } from 'react'
-import { CalendarCheck, ChartColumn, ExternalLink, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CalendarCheck, ChartColumn, ExternalLink, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
@@ -18,11 +18,19 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/brands', label: 'Brands', icon: Tag },
   { href: '/admin/reports', label: 'Reports', icon: ChartColumn },
   { href: '/admin/whatsapp', label: 'WhatsApp alerts', icon: Smartphone },
+  { href: '/admin/team', label: 'Team', icon: Users },
 ]
 
 export default function AdminShell({ email, children }: { email: string; children: ReactNode }) {
   const pathname = usePathname()
   const [leaving, setLeaving] = useState(false)
+
+  // On a phone the menu is one long row: show the open page in it.
+  const menu = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = menu.current, link = row?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (row && link) row.scrollLeft = link.offsetLeft - (row.clientWidth - link.clientWidth) / 2
+  }, [pathname])
 
   // Keeps the login fresh while the page stays open on the counter.
   useEffect(() => {
@@ -43,7 +51,7 @@ export default function AdminShell({ email, children }: { email: string; childre
           <Link href="/admin" className="flex items-center gap-2.5 font-bold"><LogoMark />MedGlow admin</Link>
           <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small lg:hidden"><LogOut className="size-4" aria-hidden="true" />Log out</button>
         </div>
-        <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] lg:flex-col lg:overflow-visible">
+        <nav ref={menu} aria-label="Admin" className="relative flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] lg:flex-col lg:overflow-visible">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = href === '/admin' ? pathname === href : pathname?.startsWith(href)
             return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}><Icon className="size-5" aria-hidden="true" />{label}</Link>

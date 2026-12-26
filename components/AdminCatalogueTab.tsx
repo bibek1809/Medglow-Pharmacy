@@ -1,17 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Plus } from 'lucide-react'
+import { Grid2x2, ImagePlus, List, Plus } from 'lucide-react'
+import AdminPhotoViewer, { canRemovePhoto } from '@/components/AdminPhotoViewer'
 import PhotoField from '@/components/PhotoField'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, sendPhoto } from '@/lib/admin-client'
-import { departmentLabel, formatNPR, type Product, type ProductDepartment } from '@/lib/product-types'
+import { departmentLabel, formatNPR, type AdminProduct, type Product, type ProductDepartment } from '@/lib/product-types'
 
 type Draft = Omit<Product, 'id' | 'featured'> & { featured: boolean }
 const EMPTY: Draft = { externalId: '', slug: '', name: '', brand: '', department: 'skincare', category: '', keyIngredients: '', size: '', description: '', howToUse: '', image: '', price: null, currency: 'NPR', inStock: true, posCodes: '', featured: false }
 const CSV_FIELDS = ['id', 'slug', 'name', 'brand', 'department', 'category', 'keyIngredients', 'size', 'price', 'currency', 'inStock', 'description', 'howToUse', 'image', 'posCodes', 'featured'] as const
-const FILTERS = [['', 'All'], ['no-photo', 'No photo'], ['out', 'Out of stock'], ['featured', 'On home page']] as const
+const FILTERS = [['', 'All'], ['photo', 'With photo'], ['no-photo', 'No photo'], ['out', 'Out of stock'], ['featured', 'On home page']] as const
 const PAGE_SIZE = 30
+const fits = (product: AdminProduct, filter: string) => (filter === 'photo' ? Boolean(product.photo) : filter === 'no-photo' ? !product.photo : filter === 'out' ? !product.inStock : filter === 'featured' ? product.featured === true : true)
 
 type SyncResult = { photos: number; linked: number; uploaded: number; unmatched?: string[]; failed?: string[] }
 
@@ -19,7 +21,7 @@ function makeSlug(name: string) { return name.toLowerCase().trim().replace(/[^a-
 const few = (list: string[]) => `${list.slice(0, 10).join(', ')}${list.length > 10 ? ` and ${list.length - 10} more` : ''}`
 
 export default function AdminCatalogueTab() {
-  const [products, setProducts] = useState<Product[] | null>(null)
+  const [products, setProducts] = useState<AdminProduct[] | null>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -29,9 +31,11 @@ export default function AdminCatalogueTab() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const [visible, setVisible] = useState(PAGE_SIZE)
+  const [pictures, setPictures] = useState(false) // big pictures instead of the list
+  const [viewing, setViewing] = useState<{ ids: string[]; index: number } | null>(null) // the open photo, and the products to page through
   const dialog = useRef<HTMLDialogElement>(null)
 
-  const refresh = () => adminFetch<{ products: Product[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || []))
+  const refresh = () => adminFetch<{ products: AdminProduct[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || []))
   useEffect(() => {
     refresh().catch((problem) => { setError(errorText(problem)); setProducts([]) })
     const params = new URLSearchParams(window.location.search) // links from the Today page
@@ -47,7 +51,7 @@ export default function AdminCatalogueTab() {
   }
 
   const startNew = () => { setEditingId(null); setDraft(EMPTY); setError(''); setOpen(true) }
-  const startEdit = (product: Product) => { setEditingId(product.id); setDraft({ ...product, featured: product.featured === true }); setError(''); setOpen(true) }
+  const startEdit = ({ photo: _photo, ...product }: AdminProduct) => { setEditingId(product.id); setDraft({ ...product, featured: product.featured === true }); setError(''); setOpen(true) }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -60,11 +64,27 @@ export default function AdminCatalogueTab() {
   }
 
   // One tap on the list changes stock straight away.
-  const toggleStock = (product: Product) => run('Saving…', async () => {
-    await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { ...product, inStock: !product.inStock } })
+  const toggleStock = (product: AdminProduct) => run('Saving…', async () => {
+    await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { id: product.id, inStock: !product.inStock } })
     setProducts((list) => list?.map((item) => (item.id === product.id ? { ...item, inStock: !product.inStock } : item)) || null)
     return `${product.name} is now ${product.inStock ? 'out of stock' : 'in stock'}.`
   })
+
+  // A photo is saved the moment it is chosen.
+  const savePhoto = (product: AdminProduct, file: File) => run(`Saving the photo of ${product.name}…`, async () => {
+    const image = await sendPhoto(file)
+    await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { id: product.id, image } })
+    setProducts((list) => list?.map((item) => (item.id === product.id ? { ...item, image, photo: image } : item)) || null)
+    return `The photo of ${product.name} is saved.`
+  })
+  const removePhoto = (product: AdminProduct) => {
+    if (!window.confirm(`Take this photo off ${product.name}?`)) return
+    run('Saving…', async () => {
+      await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { id: product.id, image: '' } })
+      await refresh()
+      return `The photo of ${product.name} is taken off.`
+    })
+  }
 
   const remove = async (product: Product) => {
     if (!window.confirm(`Delete ${product.name}? This cannot be undone. To hide it for a while, mark it out of stock instead.`)) return
@@ -106,7 +126,7 @@ export default function AdminCatalogueTab() {
       if (!product) { problems.push(`${file.name} (no product with that name)`); continue }
       try {
         const image = await sendPhoto(file, slug)
-        await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { ...product, image } })
+        await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { id: product.id, image } })
         done += 1
       } catch (problem) { problems.push(`${file.name} (${errorText(problem)})`) }
     }
@@ -115,7 +135,13 @@ export default function AdminCatalogueTab() {
   })
 
   const term = search.trim().toLowerCase()
-  const shown = (products || []).filter((product) => (filter !== 'no-photo' || !product.image) && (filter !== 'out' || !product.inStock) && (filter !== 'featured' || product.featured) && `${product.name} ${product.brand} ${product.category} ${product.posCodes}`.toLowerCase().includes(term))
+  const shown = (products || []).filter((product) => fits(product, filter) && `${product.name} ${product.brand} ${product.category} ${product.posCodes}`.toLowerCase().includes(term))
+  const view = (product: AdminProduct) => { setError(''); const ids = shown.map((item) => item.id); setViewing({ ids, index: ids.indexOf(product.id) }) }
+  const viewed = viewing && products?.find((product) => product.id === viewing.ids[viewing.index])
+  const editing = editingId ? products?.find((product) => product.id === editingId) : undefined
+  const picture = (product: AdminProduct, className: string) => product.photo
+    ? <button type="button" onClick={() => view(product)} aria-label={`See the photo of ${product.name}`} className={`${className} shrink-0 overflow-hidden rounded-xl border border-border bg-white p-1 transition hover:border-primary`}><img src={product.photo} alt="" loading="lazy" className="size-full object-contain" /></button>
+    : <label title="Add a photo" className={`${className} flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input bg-muted text-center text-xs font-medium text-muted-foreground transition focus-within:outline-2 focus-within:outline-ring hover:border-primary hover:text-primary ${busy ? 'opacity-50' : ''}`}><ImagePlus className="size-5" aria-hidden="true" />Add photo<span className="sr-only"> of {product.name}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) savePhoto(product, file); event.currentTarget.value = '' }} className="sr-only" /></label>
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }))
   const known = (key: 'brand' | 'category') => [...new Set((products || []).map((product) => product[key]).filter(Boolean))].sort()
 
@@ -132,22 +158,29 @@ export default function AdminCatalogueTab() {
 
       <div className="mb-5 space-y-3">
         <input type="search" aria-label="Search products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, brand or POS code" className="field mt-0" />
-        <div className="flex flex-wrap gap-2">{FILTERS.map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className="chip">{label}</button>)}</div>
+        <div className="flex flex-wrap items-center gap-2">{FILTERS.map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className="chip">{label}{products && <span className="tabular-nums opacity-70">{products.filter((product) => fits(product, value)).length}</span>}</button>)}<button type="button" onClick={() => setPictures(!pictures)} className="btn btn-outline btn-small ml-auto">{pictures ? <List className="size-4" aria-hidden="true" /> : <Grid2x2 className="size-4" aria-hidden="true" />}{pictures ? 'Show as list' : 'Show big pictures'}</button></div>
       </div>
 
       {products && products.length > 0 && !shown.length && <AdminEmpty>No products match.</AdminEmpty>}
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
+      {pictures ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {shown.slice(0, visible).map((product) => (
+          <li key={product.id} className="rounded-2xl border border-border bg-card p-2.5">
+            {picture(product, 'aspect-square w-full')}
+            <button type="button" onClick={() => startEdit(product)} className="mt-2 block w-full rounded-lg px-1 text-left hover:text-primary"><span className="line-clamp-2 text-sm font-medium">{product.name}</span><span className="block text-sm text-muted-foreground">{formatNPR(product.price, product.currency)}{product.inStock ? '' : ' · Out of stock'}</span></button>
+          </li>
+        ))}
+      </ul> : <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {shown.slice(0, visible).map((product) => (
           <li key={product.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3.5 sm:flex-nowrap">
-            <button type="button" onClick={() => startEdit(product)} className="flex min-w-0 flex-1 basis-60 items-center gap-4 text-left">
-              {product.image ? <img src={product.image} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl border border-border bg-white object-contain" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-center text-[11px] leading-tight text-muted-foreground">No photo</span>}
-              <span className="min-w-0"><span className="block truncate font-medium">{product.name}</span><span className="block truncate text-sm text-muted-foreground">{formatNPR(product.price, product.currency)} · {product.brand || departmentLabel(product.department)}{product.featured ? ' · Home page' : ''}</span></span>
+            {picture(product, 'size-20')}
+            <button type="button" onClick={() => startEdit(product)} className="flex min-w-0 flex-1 basis-40 items-center text-left">
+              <span className="min-w-0"><span className="line-clamp-2 font-medium">{product.name}</span><span className="block truncate text-sm text-muted-foreground">{formatNPR(product.price, product.currency)} · {product.brand || departmentLabel(product.department)}{product.featured ? ' · Home page' : ''}</span></span>
             </button>
             <button type="button" role="switch" aria-checked={product.inStock} aria-label={`${product.name} in stock`} disabled={busy} onClick={() => toggleStock(product)} className={`btn btn-small ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</button>
             <button type="button" onClick={() => startEdit(product)} className="btn btn-outline btn-small">Edit</button>
           </li>
         ))}
-      </ul>
+      </ul>}
       {visible < shown.length && <div className="mt-5 text-center"><button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-outline">Show more ({shown.length - visible} left)</button></div>}
 
       <details className="panel mt-8">
@@ -162,10 +195,12 @@ export default function AdminCatalogueTab() {
         </div>
       </details>
 
+      {viewed && viewing && <AdminPhotoViewer product={viewed} place={`${viewing.index + 1} of ${viewing.ids.length}`} busy={busy} error={error} onStep={viewing.ids.length > 1 ? (step) => { setError(''); setViewing({ ...viewing, index: (viewing.index + step + viewing.ids.length) % viewing.ids.length }) } : null} onPhoto={(file) => savePhoto(viewed, file)} onRemove={() => removePhoto(viewed)} onEdit={() => { setViewing(null); startEdit(viewed) }} onClose={() => setViewing(null)} />}
+
       <dialog ref={dialog} aria-labelledby="product-form-title" onClose={() => setOpen(false)} className="m-auto max-h-[92dvh] w-[min(94vw,42rem)] rounded-3xl bg-card p-0 text-foreground backdrop:bg-black/40">
         <form onSubmit={save} className="space-y-5 p-5 sm:p-7">
           <h2 id="product-form-title" className="text-xl font-bold">{editingId ? 'Edit product' : 'Add a product'}</h2>
-          <PhotoField label="Photo on a white background" value={draft.image} onChange={(image) => set('image', image)} onError={setError} />
+          <PhotoField label="Photo on a white background" value={draft.image} shown={draft.image || (editing && !canRemovePhoto(editing.image) ? editing.photo : '')} removable={canRemovePhoto(draft.image)} onChange={(image) => set('image', image)} onError={setError} />
           <label className="label">Product name<input required maxLength={200} className="field" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value, slug: !editingId && (!draft.slug || draft.slug === makeSlug(draft.name)) ? makeSlug(event.target.value) : draft.slug })} /></label>
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="label">Price in rupees<input type="number" min="0" step="1" inputMode="numeric" className="field" value={draft.price ?? ''} onChange={(event) => set('price', event.target.value ? Number(event.target.value) : null)} /></label>

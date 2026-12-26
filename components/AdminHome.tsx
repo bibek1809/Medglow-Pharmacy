@@ -7,7 +7,7 @@ import { WhatsAppIcon } from '@/components/BrandIcons'
 import type { SavedCart } from '@/components/AdminCarts'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
-import { formatNPR, type Product } from '@/lib/product-types'
+import { formatNPR, type AdminProduct } from '@/lib/product-types'
 
 type Order = { id: string; order_number: string; customer_name: string; customer_phone: string; location: string; subtotal: number; status: string; is_test: boolean; created_at: string }
 type Booking = { id: string; booking_number: string; camp_title: string; full_name: string; phone: string; status: string }
@@ -20,7 +20,7 @@ export default function AdminHome() {
   const [bookings, setBookings] = useState<Booking[] | null>(null)
   const [carts, setCarts] = useState<SavedCart[] | null>(null)
   const [messages, setMessages] = useState<Message[] | null>(null)
-  const [products, setProducts] = useState<Product[] | null>(null)
+  const [products, setProducts] = useState<AdminProduct[] | null>(null)
   const [errors, setErrors] = useState<string[]>([])
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export default function AdminHome() {
     adminFetch<{ carts: SavedCart[] }>('/api/admin/carts').then((data) => setCarts((data.carts || []).filter((cart) => !cart.team))).catch(problem('Carts'))
     adminFetch<{ bookings: Booking[] }>('/api/admin/camps').then((data) => setBookings(data.bookings || [])).catch(problem('Camps'))
     adminFetch<{ inquiries: Message[] }>('/api/admin/inquiries').then((data) => setMessages(data.inquiries || [])).catch(problem('Messages'))
-    adminFetch<{ products: Product[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || [])).catch(problem('Products'))
+    adminFetch<{ products: AdminProduct[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || [])).catch(problem('Products'))
   }, [])
 
   const waiting = orders?.filter((order) => order.status === 'received') || []
@@ -42,7 +42,7 @@ export default function AdminHome() {
     { href: '/admin/camps', label: 'Camp bookings to accept', value: bookings && newBookings.length, icon: CalendarCheck, urgent: newBookings.length > 0 },
     { href: '/admin/carts', label: 'Carts not ordered', value: carts && carts.length, icon: ShoppingCart, urgent: false },
     { href: '/admin/messages', label: 'New messages', value: messages && messages.filter((item) => isNew(item.status)).length, icon: MessageSquare, urgent: false },
-    { href: '/admin/products?show=no-photo', label: 'Products without a photo', value: products && products.filter((item) => !item.image).length, icon: ImageOff, urgent: false },
+    { href: '/admin/products?show=no-photo', label: 'Products without a photo', value: products && products.filter((item) => !item.photo).length, icon: ImageOff, urgent: false },
     { href: '/admin/products?show=out', label: 'Products out of stock', value: products && products.filter((item) => !item.inStock).length, icon: PackageX, urgent: false },
   ]
 
