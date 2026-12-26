@@ -1,4 +1,3 @@
-import { get } from '@vercel/blob'
 import { readFile } from '@/lib/photo-store'
 import { bundledAddress, getPhotoAddresses } from '@/lib/stored-photos'
 import { isPhotoPath } from '@/lib/product-photos'
@@ -8,24 +7,8 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 const pleaseWait = (seconds: number) => new Response('Please wait a moment', { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': String(seconds) } })
 
-// Shows product photos: from Vercel Blob while it works, then from Supabase, then from the website's own files. Only image files in the product folders are served.
-let blobRestsUntil = 0
-/** The photo from Vercel Blob, when it has exactly this version. An older copy there must not hide a new photo. */
-async function fromBlob(pathname: string, version: string) {
-  if (!version || Date.now() < blobRestsUntil || !(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)) return null
-  try {
-    const result = await get(pathname, { access: 'private', abortSignal: AbortSignal.timeout(4000) })
-    if (!result || result.statusCode !== 200) return null
-    if (result.blob.etag.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) !== version || !IMAGE_TYPES.has(result.blob.contentType)) { await result.stream.cancel(); return null }
-    return { body: result.stream, type: result.blob.contentType }
-  } catch (error) {
-    // The store is full for this month, or does not answer: leave it alone for ten minutes.
-    blobRestsUntil = Date.now() + 10 * 60_000
-    console.error('Vercel Blob does not answer, using the other copies', error instanceof Error ? error.message : 'unknown error')
-    return null
-  }
-}
-
+// Shows product photos: from Supabase, then from the second copy at Backblaze (both in lib/photo-store.ts), then from the
+// website's own files. Only image files in the product folders are served.
 export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   // Vercel keeps copies of the photos, so only new ones come this far. Nobody needs more than this in a minute.
   const visitor = visitorKey(request.headers)
@@ -46,11 +29,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   const own = bundledAddress(pathname)
   const useOwn = () => new Response(null, { status: 307, headers: { Location: own || '/', 'Cache-Control': 'public, max-age=300, s-maxage=3600' } })
   try {
-    let photo = await fromBlob(pathname, url.searchParams.get('v') || '')
-    if (!photo) {
-      const saved = await readFile(pathname)
-      if (saved && IMAGE_TYPES.has(saved.type)) photo = { body: saved.stream(), type: saved.type }
-    }
+    const saved = await readFile(pathname)
+    const photo = saved && IMAGE_TYPES.has(saved.type) ? { body: saved.stream(), type: saved.type } : null
     if (!photo) return own ? useOwn() : new Response('Not found', { status: 404 })
     return new Response(photo.body, {
       headers: {
