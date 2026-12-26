@@ -5,12 +5,14 @@ import { InstagramIcon, Logo, TikTokIcon, WhatsAppIcon } from '@/components/Bran
 import { CartButton } from '@/components/CartButtons'
 import AccountMenu from '@/components/AccountMenu'
 import Rise from '@/components/Rise'
+import { FestivalBar, FestivalGarland } from '@/components/FestivalDecor'
 import NoticeBar from '@/components/NoticeBar'
 import SearchForm from '@/components/SearchForm'
 import SiteMenu from '@/components/SiteMenu'
 import { getComingCamps } from '@/lib/camp-bookings'
 import { campDates } from '@/lib/camp-dates'
 import { canBook } from '@/lib/camps'
+import { getFestival } from '@/lib/festival-store'
 import { breadcrumbSchema } from '@/lib/seo'
 import { getActiveNews, type NewsItem } from '@/lib/site-content'
 import { siteConfig } from '@/lib/site-config'
@@ -105,7 +107,7 @@ function SiteFooter() {
 
 /** Same header, notice, footer and spacing on every customer page. */
 export default async function SiteShell({ children }: { children: ReactNode }) {
-  const [notices, camps] = await Promise.all([getActiveNews(), getComingCamps()])
+  const [notices, camps, festival] = await Promise.all([getActiveNews(), getComingCamps(), getFestival()])
   // A camp with a date that has not passed is announced like a notice, until it is switched off in Admin -> Camps.
   const campNews = camps.filter((camp) => camp.popup && camp.date && canBook(camp)).slice(0, 3).map((camp): NewsItem => ({
     id: `camp-${camp.id}`, news_title: camp.title, headline: `${camp.title}: ${campDates(camp.date, camp.end)}`, picture_link: camp.picture || null,
@@ -115,8 +117,10 @@ export default async function SiteShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="btn btn-primary sr-only z-50 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
+      {festival && <FestivalBar festival={festival} />}
       <NoticeBar news={news} />
       <SiteHeader />
+      {festival && <FestivalGarland theme={festival.theme} />}
       <main id="main" className="flex-1">{children}</main>
       <SiteFooter />
     </div>

@@ -79,7 +79,7 @@ export default function GlowMayaChatbot() {
   useEffect(() => { setCanSignIn(loginOn && !user && !isInsideSocialApp()) }, [loginOn, user])
 
   // The chat of a signed-in customer is saved when they leave the page, not after every message:
-  // the Blob plan allows a limited number of saves each month.
+  // so that the storage is not kept busy.
   const userId = user?.id
   const latest = useRef(messages)
   latest.current = messages

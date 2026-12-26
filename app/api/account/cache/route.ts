@@ -1,6 +1,6 @@
 import { getCustomer } from '@/lib/customer'
 import { CACHE_PARTS, cleanChat, cleanDelivery, clearCache, readCache, writeCache, type CachePart } from '@/lib/customer-cache'
-import { isBlobConfigured } from '@/lib/product-photos'
+import { isStoreReady } from '@/lib/photo-store'
 import { getCachedProducts } from '@/lib/product-search'
 import { chatCard } from '@/lib/product-types'
 import { countLimits } from '@/lib/rate-limit'
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
 const MAX_BYTES = 150_000
 const DAY = 24 * 60 * 60_000
-// The store has a monthly limit, and the product photos use the same store. When it is used up, the photos stop.
+// The product photos use the same storage, so nobody may keep it busy.
 const OPEN_LIMITS: [number, number][] = [[30, 60_000], [300, DAY]]
 const SAVE_LIMITS: [number, number][] = [[6, 60_000], [40, DAY]]
 const ALL_SAVES: [number, number][] = [[200, DAY]]
@@ -24,7 +24,7 @@ async function open(request: Request) {
   if (!CACHE_PARTS.includes(part)) return { problem: answer({ error: 'Unknown part.' }, 400) }
   const session = await getCustomer()
   if (!session) return { problem: answer({ error: 'Please sign in first.' }, 401) }
-  if (!isBlobConfigured() || process.env.CUSTOMER_CACHE === 'off') return { problem: answer({ error: 'Saving is not available.' }, 503) }
+  if (!isStoreReady() || process.env.CUSTOMER_CACHE === 'off') return { problem: answer({ error: 'Saving is not available.' }, 503) }
   if (countLimits(`cache:${session.user.id}`, OPEN_LIMITS)) return { problem: answer({ error: 'Please wait a moment.' }, 429) }
   return { part, id: session.user.id }
 }

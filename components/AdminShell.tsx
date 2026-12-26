@@ -3,7 +3,7 @@
 import Link from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarCheck, ChartColumn, ExternalLink, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Users, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, ChartColumn, ExternalLink, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 const NAV: { href: string; label: string; icon: LucideIcon }[] = [
@@ -14,6 +14,7 @@ const NAV: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/admin/camps', label: 'Camps', icon: CalendarCheck },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/notices', label: 'Notices', icon: Megaphone },
+  { href: '/admin/festivals', label: 'Festivals', icon: PartyPopper },
   { href: '/admin/blog', label: 'Blog', icon: PenLine },
   { href: '/admin/brands', label: 'Brands', icon: Tag },
   { href: '/admin/reports', label: 'Reports', icon: ChartColumn },

@@ -1,6 +1,7 @@
 import Link from '@/components/AppLink'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
+import { FestivalFall } from '@/components/FestivalDecor'
 import IngredientToss from '@/components/IngredientToss'
 import OurPromise from '@/components/OurPromise'
 import WaveEdge from '@/components/WaveEdge'
@@ -15,6 +16,7 @@ import SiteShell, { JsonLd } from '@/components/SiteShell'
 import { getComingCamps } from '@/lib/camp-bookings'
 import { campWhen, canBook } from '@/lib/camps'
 import { getBrandCollections, getCollections } from '@/lib/collections'
+import { getFestival } from '@/lib/festival-store'
 import { canOrder, toCard, type Product } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
 import { pageMetadata, pharmacySchema, websiteSchema } from '@/lib/seo'
@@ -116,7 +118,7 @@ function pickFor(products: Product[], count: number) {
 }
 
 export default async function HomePage() {
-  const [products, logos, camps] = await Promise.all([getProducts(), getBrandLogos(), getComingCamps()])
+  const [products, logos, camps, festival] = await Promise.all([getProducts(), getBrandLogos(), getComingCamps(), getFestival()])
   const inStock = products.filter(canOrder)
   const collections = new Map(getCollections(products).map((collection) => [collection.path, collection.products.filter(canOrder)]))
   const rows = ROWS.map(({ path, title }) => {
@@ -160,6 +162,7 @@ export default async function HomePage() {
     <SiteShell>
       <JsonLd data={pharmacySchema} />
       <JsonLd data={websiteSchema} />
+      {festival && <FestivalFall theme={festival.theme} />}
 
       <nav className="bg-primary py-3" aria-label="Quick links">
         <ul className="wrap grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">

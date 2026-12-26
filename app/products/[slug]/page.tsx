@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { MapPin, ShieldCheck, Truck } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AddToCart } from '@/components/CartButtons'
+import Price from '@/components/Price'
 import ProductCard from '@/components/ProductCard'
 import ProductPhoto from '@/components/ProductPhoto'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'
@@ -81,7 +82,7 @@ export default async function ProductPage({ params }: Props) {
           <div>
             {product.brand && <p className="font-medium text-primary">{brandPath ? <Link href={brandPath} className="hover:underline">{product.brand}</Link> : product.brand}</p>}
             <h1 className="mt-1 font-display text-2xl font-semibold leading-tight tracking-[-0.02em] text-balance sm:text-3xl">{product.name}</h1>
-            <div className="mt-4 flex flex-wrap items-center gap-3"><p className="text-2xl font-semibold">{formatNPR(product.price, product.currency)}</p><span className={`rounded-full px-3 py-1 text-sm font-medium ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</span></div>
+            <div className="mt-4 flex flex-wrap items-center gap-3"><p className="text-2xl font-semibold"><Price product={product} large /></p><span className={`rounded-full px-3 py-1 text-sm font-medium ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</span></div>
             {product.description && <p className="mt-5 leading-relaxed text-muted-foreground">{product.description}</p>}
             <div className="mt-7 flex flex-wrap gap-3">
               <AddToCart product={toCard(product)} large />

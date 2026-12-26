@@ -445,3 +445,25 @@ body:has(#product-search) [data-phone-search] {
     animation: none !important;
   }
 }
+
+/* Festivals: lights that glow, and snow, petals or kites that come down twice. */
+@keyframes festival-glow { 50% { opacity: 0.35; } }
+@keyframes festival-fall {
+  0% { opacity: 0; transform: translate3d(0, -5vh, 0) rotate(0deg); }
+  8%, 85% { opacity: 0.8; }
+  50% { transform: translate3d(2.2rem, 50vh, 0) rotate(160deg); }
+  100% { opacity: 0; transform: translate3d(-1rem, 104vh, 0) rotate(330deg); }
+}
+.festival-fall { display: none; }
+.festival-fall span { position: absolute; top: 0; opacity: 0; background: currentColor; }
+.festival-fall [data-kind='snow'] { border-radius: 50%; box-shadow: 0 0 5px rgb(18 58 102 / 0.45); }
+.festival-fall [data-kind='powder'] { border-radius: 50%; filter: blur(1px); }
+.festival-fall [data-kind='petal'] { border-radius: 80% 0 80% 20%; }
+.festival-fall [data-kind='paper'] { border-radius: 1px; scale: 0.6 1; }
+.festival-fall [data-kind='kite'] { clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%); scale: 1.25; }
+@media (prefers-reduced-motion: no-preference) {
+  .festival-light { animation: festival-glow 2.4s ease-in-out 12; }
+  .festival-fall { display: block; }
+  .festival-fall span { animation: festival-fall 10s linear 2 both; }
+}
+@media print { .festival-garland, .festival-fall { display: none; } }

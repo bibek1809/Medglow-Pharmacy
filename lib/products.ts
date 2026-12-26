@@ -1,5 +1,7 @@
 import { cache } from 'react'
+import neverDiscounted from '@/data/never-discounted.json'
 import sourceProducts from '@/data/products.json'
+import { offerPrice } from '@/lib/festivals'
 import { isBundledPhoto, needsPhotoCredit, photoKey } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 
@@ -109,23 +111,34 @@ function fromDatabase(item: Record<string, unknown>): Product {
   }
 }
 
-/** Uses the photo from the Blob store when there is one, unless another photo was chosen for the product in Admin. */
-async function withBlobPhotos(list: Product[]) {
-  const { getBlobPhotos } = await import('@/lib/blob-photos')
-  const photos = (await getBlobPhotos())?.products
-  if (!photos) return list
+/** Uses the photo that is named like the product, unless another photo was chosen for the product in Admin. */
+async function withPhotos(list: Product[]) {
+  const { getStoredPhotos } = await import('@/lib/stored-photos')
+  const photos = (await getStoredPhotos()).products
   return list.map((product) => {
     const linked = product.image.startsWith('/product-photo/products/')
     if (product.image && !linked && !isBundledPhoto(product.image)) return product
     const file = fileProductsByKey.get(product.slug) || (product.externalId ? fileProductsByKey.get(product.externalId) : undefined)
     const photo = photos[photoKey(product.slug)] || photos[photoKey(product.name)]
     if (photo && (!photo.open || file?.imageSource)) return { ...product, image: photo.url, imageSource: photo.open ? file?.imageSource : undefined }
-    return linked ? { ...product, image: file?.image || '', imageSource: file?.imageSource } : product
+    return linked || isBundledPhoto(product.image) ? { ...product, image: '', imageSource: undefined } : product
+  })
+}
+
+const FULL_PRICE = new Set<string>(neverDiscounted)
+/** During a festival almost everything is 2 to 2.5 percent under its normal price. Products with a very small margin are left out. */
+async function withFestivalPrices(list: Product[]) {
+  const { getFestival } = await import('@/lib/festival-store')
+  const festival = await getFestival()
+  if (festival?.mode !== 'on') return list
+  return list.map((product) => {
+    const price = FULL_PRICE.has(product.slug) ? null : offerPrice(product.price, product.slug, festival.key)
+    return price === null || product.price === null ? product : { ...product, price, oldPrice: product.price }
   })
 }
 
 /** The live product list. One page asks for it several times, so it is read once per visit. */
-export const getProducts = cache(async (): Promise<Product[]> => withBlobPhotos(await readProducts()))
+export const getProducts = cache(async (): Promise<Product[]> => withFestivalPrices(await withPhotos(await readProducts())))
 
 /** The last list that came from the database. If the database does not answer, this is better than the built-in list, which can have older prices. */
 let lastGood: Product[] | null = null

@@ -145,6 +145,7 @@ const nextConfig = {
       { source: '/shelf/:path*', headers: keep },
       { source: '/logos/:path*', headers: keep },
       { source: '/scenes/:path*', headers: keep },
+      { source: '/products/:file(.*\\.jpg)', headers: keep },
     ]
   },
   poweredByHeader: false,

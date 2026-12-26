@@ -1,6 +1,7 @@
-import { del, get, put } from '@vercel/blob'
+import { del } from '@vercel/blob'
+import { deleteFile, readFile, saveFile } from '@/lib/photo-store'
 
-// What we remember for a signed-in customer, kept in the private Blob store next to the product photos:
+// What we remember for a signed-in customer, kept in the shop's private storage next to the product photos:
 //   customers/<customer id>/chat.json      the last chat with GlowMaya
 //   customers/<customer id>/delivery.json  the delivery details used last time
 // Only app/api/account/cache reads these files, and only for the customer who is signed in.
@@ -46,16 +47,17 @@ function fileName(customerId: string, part: CachePart) {
 
 /** null when nothing is saved yet. */
 export async function readCache(customerId: string, part: CachePart): Promise<unknown> {
-  const result = await get(fileName(customerId, part), { access: 'private', useCache: false })
-  if (!result || result.statusCode !== 200) return null
-  return new Response(result.stream).json()
+  const file = await readFile(fileName(customerId, part))
+  return file ? JSON.parse(await file.text()) : null
 }
 
-/** Every save counts towards the monthly Blob limit of the Vercel plan, so the browser saves only when the customer leaves. */
+/** The browser saves only when the customer leaves. */
 export async function writeCache(customerId: string, part: CachePart, value: unknown) {
-  await put(fileName(customerId, part), JSON.stringify(value), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 60 })
+  await saveFile(fileName(customerId, part), JSON.stringify(value), 'application/json')
 }
 
 export async function clearCache(customerId: string, part: CachePart) {
-  await del(fileName(customerId, part))
+  await deleteFile(fileName(customerId, part))
+  // Copies from before 27 December 2026 are in Vercel Blob. They go too, when that store answers.
+  if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) await del(fileName(customerId, part)).catch(() => undefined)
 }

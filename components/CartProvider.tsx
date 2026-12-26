@@ -145,7 +145,8 @@ export default function CartProvider({ children, loginOn = false }: { children: 
           const product = today.get(line.product.slug)
           const price = product?.price ?? line.product.price
           const inStock = Boolean(product && canOrder(product)) // a product that left the shop cannot be ordered either
-          return price !== line.product.price || inStock !== line.product.inStock ? { ...line, product: { ...line.product, price, inStock } } : line
+          const oldPrice = product ? product.oldPrice : line.product.oldPrice
+          return price !== line.product.price || oldPrice !== line.product.oldPrice || inStock !== line.product.inStock ? { ...line, product: { ...line.product, price, oldPrice, inStock } } : line
         })
         return next.some((line, index) => line !== current[index]) ? next : current
       })

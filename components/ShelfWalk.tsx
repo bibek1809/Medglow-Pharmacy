@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Pause, Play, X } from 'lucide-react'
 import { AddToCart } from '@/components/CartButtons'
 import { LogoMark } from '@/components/BrandIcons'
 import { useCart } from '@/components/CartProvider'
+import Price from '@/components/Price'
 import { SolidProduct, type Turn } from '@/components/SolidProduct'
 import { bumpCart } from '@/lib/fly-to-cart'
 import { formatNPR } from '@/lib/product-types'
@@ -144,7 +145,7 @@ function PickedProduct({ picked, onDone }: { picked: Picked; onDone: () => void 
           <div className="flex flex-col p-6 sm:p-8">
             <p className="text-sm text-muted-foreground">{product.brand}</p>
             <h2 id="picked-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight tracking-[-0.02em]">{product.name}</h2>
-            <p className="mt-3 text-2xl font-semibold text-primary">{formatNPR(product.price, product.currency)}</p>
+            <p className="mt-3 text-2xl font-semibold text-primary"><Price product={product} large /></p>
             {pack.about && <p className="mt-4 leading-relaxed text-muted-foreground">{pack.about}</p>}
             {pack.howToUse && <p className="mt-3 leading-relaxed"><span className="font-semibold">How to use: </span>{pack.howToUse}</p>}
             <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">

@@ -26,5 +26,6 @@ Medglow_Product_Catalog.xlsx
 *.xlsx
 *.xls
 
-# Product photos live in Vercel Blob. The folder on this PC is only a copy.
+# Only checked photos of this folder are in Git (added with "git add -f", and listed in data/bundled-photos.json).
+# The website shows them when Vercel Blob and Supabase do not answer. Other files here never reach the website.
 /public/products/

@@ -37,10 +37,11 @@ export function downloadCsv(name: string, lines: string[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Phone photos are often too big to upload: shrink them to 1200 px in the browser first. */
+/** Phone photos are often too big to upload: shrink them to 1200 px in the browser first. A small photo is sent as it is. */
 async function shrinkPhoto(file: File): Promise<Blob> {
   let bitmap: ImageBitmap
   try { bitmap = await createImageBitmap(file) } catch { throw new Error(`${file.name}: this photo type cannot be read here. Use JPG, PNG or WebP.`) }
+  if (file.type === 'image/jpeg' && file.size < 400_000 && Math.max(bitmap.width, bitmap.height) <= 1200) { bitmap.close(); return file }
   const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale))

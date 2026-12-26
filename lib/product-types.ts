@@ -15,6 +15,8 @@ export type Product = {
   image: string
   imageSource?: string
   price: number | null
+  /** The normal price, only while a festival offer makes "price" lower. */
+  oldPrice?: number
   currency: string
   inStock: boolean
   posCodes: string
@@ -25,7 +27,7 @@ export type Product = {
 export type AdminProduct = Product & { photo: string }
 
 /** The small part of a product that cards, the cart and the shop filters need. Keeps pages light. */
-export type CardProduct = Pick<Product, 'id' | 'slug' | 'name' | 'brand' | 'department' | 'category' | 'size' | 'image' | 'price' | 'currency' | 'inStock'> & { search: string }
+export type CardProduct = Pick<Product, 'id' | 'slug' | 'name' | 'brand' | 'department' | 'category' | 'size' | 'image' | 'price' | 'oldPrice' | 'currency' | 'inStock'> & { search: string }
 
 // Words customers search for that are only written in the description.
 const SEARCH_WORDS = ['acne', 'pimple', 'oily', 'dry', 'sensitive', 'pigmentation', 'dark spot', 'brighten', 'glow', 'hydrat', 'soothing', 'ageing', 'aging', 'dandruff', 'rash', 'tan', 'pores', 'barrier']
@@ -42,6 +44,7 @@ export function toCard(product: Product): CardProduct {
     size: product.size,
     image: product.image,
     price: product.price,
+    ...(product.oldPrice ? { oldPrice: product.oldPrice } : {}),
     currency: product.currency,
     inStock: product.inStock,
     search: [...SEARCH_WORDS.filter((word) => details.includes(word)), product.keyIngredients].filter(Boolean).join(' ').toLowerCase().slice(0, 200),

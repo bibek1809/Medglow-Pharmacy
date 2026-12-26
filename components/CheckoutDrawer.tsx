@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/AccountMenu'
+import ProductPhoto from '@/components/ProductPhoto'
 import { useCart, type CartLine } from '@/components/CartProvider'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
@@ -26,6 +27,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   const askLogin = loginOn && !user
   const available = lines.filter((line) => canOrder(line.product))
   const subtotal = available.reduce((total, line) => total + (line.product.price || 0) * line.quantity, 0)
+
+  const saving = available.reduce((total, { product, quantity }) => total + (product.oldPrice ? product.oldPrice - (product.price || 0) : 0) * quantity, 0)
 
   useEffect(() => {
     try {
@@ -114,7 +117,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
             <ul className="divide-y divide-border px-5">
               {lines.map(({ product, quantity }) => (
                 <li key={product.id} className="flex items-center gap-3 py-3.5">
-                  {product.image ? <img src={product.image} alt="" className="size-14 rounded-xl border border-border bg-white object-contain p-1" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><ShoppingBag className="size-5" aria-hidden="true" /></span>}
+                  {product.image ? <span className="size-14 shrink-0 overflow-hidden rounded-xl border border-border bg-white"><ProductPhoto product={product} alt="" size={56} className="size-full object-contain p-1" /></span> : <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><ShoppingBag className="size-5" aria-hidden="true" /></span>}
                   <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-medium">{product.name}</p>{canOrder(product) ? <p className="text-sm text-muted-foreground">{formatNPR((product.price || 0) * quantity)}</p> : <p className="text-sm font-medium text-destructive">Sold out now, not in this order</p>}</div>
                   {!canOrder(product) ? <button type="button" onClick={() => onQuantity(product.id, 0)} className="btn btn-outline btn-small">Remove<span className="sr-only"> {product.name}</span></button> : <div className="flex items-center rounded-full border border-border">
                     <button type="button" aria-label={`Fewer ${product.name}`} onClick={() => onQuantity(product.id, quantity - 1)} className="flex size-9 items-center justify-center rounded-full hover:bg-muted"><Minus className="size-4" /></button>
@@ -124,7 +127,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
                 </li>
               ))}
             </ul>
-            <div className="border-y border-border bg-muted px-5 py-3.5"><p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal)}</span></p><p className="mt-0.5 text-sm text-muted-foreground">Delivery charge is extra. We confirm it on WhatsApp.</p></div>
+            <div className="border-y border-border bg-muted px-5 py-3.5"><p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal)}</span></p>{saving > 0 && <p className="mt-0.5 flex justify-between text-sm font-medium text-[#a81f26]"><span>Festival offer, already taken off</span><span>{formatNPR(saving)}</span></p>}<p className="mt-0.5 text-sm text-muted-foreground">Delivery charge is extra. We confirm it on WhatsApp.</p></div>
 
             {askLogin ? (
               <div className="space-y-3 p-5">

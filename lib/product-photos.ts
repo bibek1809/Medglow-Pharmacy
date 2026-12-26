@@ -1,4 +1,4 @@
-// The Vercel Blob store is private, so browsers cannot open blob URLs directly.
+// The shop's storage is private, so browsers cannot open it directly.
 // Product photos are served by app/product-photo/[...path]/route.ts instead.
 
 /** Only these folders of the store are ever shown to visitors. */
@@ -31,15 +31,11 @@ export function photoKey(name: string) {
   return name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 }
 
-/** Photos that are part of the website files, not of the Blob store. */
+/** Old addresses of photos that used to be part of the website files. The photos are in the storage now. */
 export function isBundledPhoto(image: string) {
   return image.startsWith('/products/') || image.startsWith('/products_uploaded/')
 }
 
 export function needsPhotoCredit(image: string) {
   return image.includes(`${OPEN_PHOTO_SUFFIX}.`)
-}
-
-export function isBlobConfigured() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)
 }

@@ -60,7 +60,7 @@ Short sentences, one idea in each. Do not mix English grammar into a Nepali sent
 function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false, topics: string[] = []) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
-    formatNPR(product.price, product.currency), product.inStock ? 'listed in stock' : 'out of stock',
+    `${formatNPR(product.price, product.currency)}${product.oldPrice ? ` (festival offer, normal price ${formatNPR(product.oldPrice, product.currency)})` : ''}`, product.inStock ? 'listed in stock' : 'out of stock',
     product.keyIngredients && `ingredients: ${product.keyIngredients.slice(0, 160)}`, product.category,
     position < 5 && product.description && `about: ${product.description.slice(0, 220)}`, position < 5 && product.howToUse && `how to use: ${product.howToUse.slice(0, 200)}`,
     exact && 'THE CUSTOMER NAMED THIS PRODUCT', `/products/${product.slug}`,

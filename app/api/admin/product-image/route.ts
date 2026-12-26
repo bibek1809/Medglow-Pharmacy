@@ -1,5 +1,5 @@
-import { put } from '@vercel/blob'
 import { getAdminUser } from '@/lib/admin-auth'
+import { saveFile } from '@/lib/photo-store'
 import { photoUrl } from '@/lib/product-photos'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 
@@ -27,8 +27,8 @@ export async function POST(request: Request) {
     const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
     const safeName = file.name.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9-]+/g, '-').slice(0, 60) || 'photo'
     const pathname = slug ? `products/${slug}.${extension}` : `catalog/${crypto.randomUUID()}-${safeName}.${extension}`
-    const blob = await put(pathname, file, { access: 'private', contentType: file.type, addRandomSuffix: false, allowOverwrite: Boolean(slug) })
-    return Response.json({ url: photoUrl(blob.pathname, blob.etag) })
+    const version = await saveFile(pathname, await file.arrayBuffer(), file.type, Boolean(slug))
+    return Response.json({ url: photoUrl(pathname, version) })
   } catch (uploadError) {
     console.error('Product image upload failed', uploadError)
     return Response.json({ error: 'Image upload failed. Please try again.' }, { status: 503 })

@@ -15,7 +15,7 @@ const FILTERS = [['', 'All'], ['photo', 'With photo'], ['no-photo', 'No photo'],
 const PAGE_SIZE = 30
 const fits = (product: AdminProduct, filter: string) => (filter === 'photo' ? Boolean(product.photo) : filter === 'no-photo' ? !product.photo : filter === 'out' ? !product.inStock : filter === 'featured' ? product.featured === true : true)
 
-type SyncResult = { photos: number; linked: number; uploaded: number; unmatched?: string[]; failed?: string[] }
+type SyncResult = { photos: number; linked: number; unmatched?: string[]; failed?: string[] }
 
 function makeSlug(name: string) { return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 180).replace(/-$/, '') }
 const few = (list: string[]) => `${list.slice(0, 10).join(', ')}${list.length > 10 ? ` and ${list.length - 10} more` : ''}`
@@ -118,18 +118,19 @@ export default function AdminCatalogueTab() {
   const uploadMany = (files: File[]) => files.length && run('Uploading photos…', async () => {
     const bySlug = new Map((products || []).map((product) => [product.slug, product]))
     const problems: string[] = []
+    const waiting = [...files]
     let done = 0
-    for (const [index, file] of files.entries()) {
-      setMessage(`Uploading photo ${index + 1} of ${files.length}…`)
-      const slug = file.name.replace(/\.[^.]*$/, '').toLowerCase()
-      const product = bySlug.get(slug.replace(/--obf$/, ''))
-      if (!product) { problems.push(`${file.name} (no product with that name)`); continue }
-      try {
-        const image = await sendPhoto(file, slug)
-        await adminFetch('/api/admin/catalog-products', { method: 'PATCH', body: { id: product.id, image } })
-        done += 1
-      } catch (problem) { problems.push(`${file.name} (${errorText(problem)})`) }
+    // Four at a time. The website finds every photo by its name, so the products are linked once, at the end.
+    const worker = async () => {
+      for (let file = waiting.shift(); file; file = waiting.shift()) {
+        const slug = file.name.replace(/\.[^.]*$/, '').toLowerCase()
+        if (!bySlug.has(slug.replace(/--obf$/, ''))) { problems.push(`${file.name} (no product with that name)`); continue }
+        try { await sendPhoto(file, slug); done += 1 } catch (problem) { problems.push(`${file.name} (${errorText(problem)})`) }
+        setMessage(`Uploading photos: ${done} of ${files.length} done…`)
+      }
     }
+    await Promise.all([worker(), worker(), worker(), worker()])
+    if (done) await adminFetch('/api/admin/catalog-products/sync-images', { method: 'POST' })
     await refresh()
     return `${done} of ${files.length} photos added.${problems.length ? ` Not added: ${few(problems)}.` : ''}`
   })
@@ -185,7 +186,7 @@ export default function AdminCatalogueTab() {
 
       <details className="panel mt-8">
         <summary className="font-semibold">Change many products at once</summary>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Name each photo file after the product’s web address, for example <code className="rounded bg-muted px-1.5 py-0.5">aiwibi-shampoo-300-ml.jpg</code>. If you uploaded photos on the Vercel website, press “Find photos in storage”.</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Name each photo file after the product’s web address, for example <code className="rounded bg-muted px-1.5 py-0.5">aiwibi-shampoo-300-ml.jpg</code>. If you put photos into the storage yourself, press “Find photos in storage”.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <label className="btn btn-outline btn-small cursor-pointer">Upload many photos<input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { uploadMany(Array.from(event.target.files || [])); event.currentTarget.value = '' }} /></label>
           <button type="button" onClick={linkPhotos} disabled={busy} className="btn btn-outline btn-small">Find photos in storage</button>

@@ -1,0 +1,60 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { AdminHeading } from '@/components/AdminShell'
+import { FestivalBar, FestivalGarland } from '@/components/FestivalDecor'
+import { adminFetch, errorText } from '@/lib/admin-client'
+import { festivalDay, type Festival, type FestivalMode } from '@/lib/festivals'
+
+const MODES: [FestivalMode, string][] = [['on', 'Festival look and 2% off'], ['look', 'Festival look only'], ['off', 'Nothing']]
+
+export default function AdminFestivals() {
+  const [festivals, setFestivals] = useState<Festival[] | null>(null)
+  const [now, setNow] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState('') // the festival whose look or dates are shown
+  const [dates, setDates] = useState(['', ''])
+
+  const load = useCallback(() => adminFetch<{ festivals: Festival[]; now: string | null }>('/api/admin/festivals').then((data) => { setFestivals(data.festivals || []); setNow(data.now) }), [])
+  useEffect(() => { load().catch((problem) => { setError(errorText(problem)); setFestivals([]) }) }, [load])
+
+  async function change(body: object, done: string) {
+    setBusy(true); setError(''); setMessage('')
+    try { await adminFetch('/api/admin/festivals', { method: 'PATCH', body }); await load(); setMessage(done); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false) }
+  }
+
+  return (
+    <>
+      <AdminHeading title="Festivals" text="The website puts on the festival look and the 2% offer by itself, and takes them off again. You do not need to do anything." />
+      {error && <p role="alert" className="note-error mb-4">{error}</p>}
+      {message && <p role="status" className="note-ok mb-4">{message}</p>}
+      {!festivals && <p className="text-muted-foreground">Loading…</p>}
+      <ul className="space-y-3">
+        {(festivals || []).map((festival) => (
+          <li key={festival.key} className="overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="font-semibold">{festival.name}{now === festival.key && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">On the website now</span>}</p>
+                <p className="text-sm text-muted-foreground">{festivalDay(festival.start)} to {festivalDay(festival.end, true)}{festival.changed ? ' (your dates)' : ''}</p>
+              </div>
+              <label className="text-sm"><span className="sr-only">What the website shows at {festival.name}</span><select value={festival.mode} disabled={busy} onChange={(event) => { const mode = event.target.value as FestivalMode; change({ key: festival.key, mode }, `${festival.name}: ${MODES.find(([value]) => value === mode)?.[1]}.`) }} className="field mt-0">{MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <button type="button" aria-expanded={open === festival.key} onClick={() => { setOpen(open === festival.key ? '' : festival.key); setDates([festival.start, festival.end]) }} className="btn btn-outline btn-small">{open === festival.key ? 'Close' : 'Look and dates'}</button>
+            </div>
+            {open === festival.key && <div className="border-t border-border">
+              <div inert><FestivalBar festival={festival} /><FestivalGarland theme={festival.theme} /></div>
+              <form onSubmit={(event) => { event.preventDefault(); change({ key: festival.key, dates }, `The dates of ${festival.name} are saved.`) }} className="flex flex-wrap items-end gap-3 p-4">
+                <label className="label">First day<input type="date" required value={dates[0]} onChange={(event) => setDates([event.target.value, dates[1]])} className="field" /></label>
+                <label className="label">Last day<input type="date" required value={dates[1]} onChange={(event) => setDates([dates[0], event.target.value])} className="field" /></label>
+                <button type="submit" disabled={busy} className="btn btn-primary">Save dates</button>
+                {festival.changed && <button type="button" disabled={busy} onClick={async () => { if (await change({ key: festival.key, dates: null }, `${festival.name} uses the automatic dates again.`)) setOpen('') }} className="btn btn-outline">Use automatic dates</button>}
+              </form>
+            </div>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground">The offer takes 2 to 2.5% off your normal price, and the normal price is shown crossed out. Products that would be sold under your cost keep their normal price. Holi, Teej, Dashain and Tihar follow the moon: compare the dates with the Nepali calendar once a year.</p>
+    </>
+  )
+}

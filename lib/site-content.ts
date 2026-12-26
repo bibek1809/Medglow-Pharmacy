@@ -1,6 +1,6 @@
 import { cache } from 'react'
-import { getBlobPhotos } from '@/lib/blob-photos'
 import { photoKey } from '@/lib/product-photos'
+import { getStoredPhotos } from '@/lib/stored-photos'
 
 export type NewsItem = {
   id: string; news_title: string; picture_link: string | null; headline: string | null
@@ -58,14 +58,14 @@ const OFFICIAL_LOGOS: { name: string; file: string; search?: string }[] = [
 ]
 
 /**
- * Brand logos, best source first: Admin -> Brands, then the "logos" folder in the Blob store
+ * Brand logos, best source first: Admin -> Brands, then the "logos" folder in the storage
  * (logos/<brand name>.png), then the official logos that come with the website.
  */
 export const getBrandLogos = cache(async (): Promise<BrandLogo[]> => {
-  const [saved, photos] = await Promise.all([getSavedLogos(), getBlobPhotos()])
+  const [saved, photos] = await Promise.all([getSavedLogos(), getStoredPhotos()])
   const all = [
     ...saved,
-    ...Object.values(photos?.logos || {}).map(({ url, file }) => ({ id: `blob-${file}`, name: file.replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()), logo_url: url })),
+    ...Object.values(photos.logos).map(({ url, file }) => ({ id: `stored-${file}`, name: file.replace(/[-_]+/g, ' ').replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase()), logo_url: url })),
     ...OFFICIAL_LOGOS.map(({ name, file, search }) => ({ id: `official-${name}`, name, search, logo_url: `/logos/official/${file}` })),
   ]
   const seen = new Set<string>()
