@@ -26,6 +26,5 @@ Medglow_Product_Catalog.xlsx
 *.xlsx
 *.xls
 
-# Only checked photos of this folder are in Git (added with "git add -f", and listed in data/bundled-photos.json).
-# The website shows them when Vercel Blob and Supabase do not answer. Other files here never reach the website.
-/public/products/
+# public/products is in Git: a new photo there goes to the photo storage by itself after a push
+# (.github/workflows/new-photos.yml). This code is public, so put only your own or supplier photos there.

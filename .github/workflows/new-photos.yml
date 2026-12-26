@@ -1,0 +1,29 @@
+# New or changed photos in public/products go to the photo storage of the website after every push.
+# No key is needed here: GitHub gives this run a short pass, and the website checks it (lib/github-login.ts).
+# When the working branch or the name of this file changes, change them in lib/github-login.ts too.
+name: New product photos
+
+on:
+  push:
+    branches: [v0/medglow-official]
+    paths: ['public/products/**']
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: new-photos
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Send the new photos
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/send-photos.sh

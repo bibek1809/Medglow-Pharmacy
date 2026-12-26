@@ -23,6 +23,9 @@ const RATE_LIMIT_RULES: { name: string; matcher: RegExp; limits: [number, number
 ]
 
 // Meta's servers call the webhook from shared IPs: never rate-limit it (it is protected by the signature check).
+// These are not opened from our own pages, so they check the sender themselves: Meta by its signature, GitHub by its signed pass.
+const OWN_SENDER_CHECK = ['/api/whatsapp/webhook', '/api/photo-upload']
+
 const RATE_LIMIT_EXEMPT = [/^\/api\/whatsapp\/webhook$/]
 
 // No form on the website sends more text than this. Only the admin uploads files.
@@ -115,13 +118,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Anything that changes data must come from this website. Meta's webhook is checked by its signature instead.
+  // Anything that changes data must come from this website.
   const changesData = !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
-  if (pathname.startsWith('/api/') && changesData && pathname !== '/api/whatsapp/webhook' && !isTrustedMutationOrigin(request)) {
+  if (pathname.startsWith('/api/') && changesData && !OWN_SENDER_CHECK.includes(pathname) && !isTrustedMutationOrigin(request)) {
     return applyHeaders(NextResponse.json({ error: 'Please use the MedGlow website for this.' }, { status: 403 }))
   }
 
-  if (changesData && pathname.startsWith('/api/') && !pathname.startsWith('/api/admin/') && Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {
+  if (changesData && pathname.startsWith('/api/') && !pathname.startsWith('/api/admin/') && pathname !== '/api/photo-upload' && Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {
     return applyHeaders(NextResponse.json({ error: 'This is too much text. Please send less.' }, { status: 413 }))
   }
 
