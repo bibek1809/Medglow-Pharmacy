@@ -1,14 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Mail, Phone, RefreshCw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Mail, Phone, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
 import { formatNPR } from '@/lib/product-types'
 
 type Line = { slug: string; name: string; price: number | null; quantity: number; available: boolean }
-export type SavedCart = { id: string; name: string; email: string; phone: string; team: boolean; orders: number; lastActive: string; lines: Line[]; total: number }
+export type SavedCart = { id: string; name: string; email: string; phone: string; team: boolean; orders: number; lastActive: string; deletedAt: string | null; lines: Line[]; total: number }
 
 function ago(date: string) {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(date).getTime()) / 60_000))
@@ -19,6 +19,8 @@ function ago(date: string) {
   const days = Math.round(hours / 24)
   return `${days} day${days === 1 ? '' : 's'} ago`
 }
+
+const day = (date: string, add = 0) => new Date(Date.parse(date) + add * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 function reminder(cart: SavedCart) {
   const lines = cart.lines.filter((line) => line.available)
@@ -36,29 +38,39 @@ export default function AdminCarts() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busyId, setBusyId] = useState('')
-  const load = useCallback(() => adminFetch<{ carts: SavedCart[] }>('/api/admin/carts').then((data) => { setCarts(data.carts || []); setError('') }).catch((problem) => { setError(errorText(problem)); setCarts((value) => value || []) }), [])
+  const [deleted, setDeleted] = useState(false) // which list is open
+  const [askId, setAskId] = useState('') // the cart that is about to be deleted forever
+  const asked = useRef(0) // only the newest answer counts when someone switches quickly
+  const load = useCallback(() => {
+    const turn = ++asked.current
+    return adminFetch<{ carts: SavedCart[] }>(`/api/admin/carts${deleted ? '?status=deleted' : ''}`)
+      .then((data) => { if (turn === asked.current) { setCarts(data.carts || []); setError('') } })
+      .catch((problem) => { if (turn === asked.current) { setError(errorText(problem)); setCarts((value) => value || []) } })
+  }, [deleted])
   useEffect(() => { load() }, [load])
+  const show = (next: boolean) => { if (next === deleted) return; setCarts(null); setMessage(''); setAskId(''); setDeleted(next) }
 
-  async function remove(cart: SavedCart) {
+  async function act(cart: SavedCart, method: 'DELETE' | 'PATCH', done: string, forever = false) {
     setBusyId(cart.id); setMessage('')
     let problem = ''
     try {
-      await adminFetch('/api/admin/carts', { method: 'DELETE', body: { id: cart.id } })
-      setMessage(`The cart of ${cart.name || cart.email || 'this customer'} was removed from this list. The customer still has the products, and the cart shows here again if they change it.`)
+      await adminFetch('/api/admin/carts', { method, body: { id: cart.id, forever } })
+      setMessage(`The cart of ${cart.name || cart.email || 'this customer'} ${done}`)
     } catch (failure) { problem = errorText(failure) }
     await load()
     if (problem) setError(problem)
-    setBusyId('')
+    setBusyId(''); setAskId('')
   }
 
   return (
     <>
-      <AdminHeading title="Carts not ordered" text="Customers who signed in and added products, but did not order them yet.">
+      <AdminHeading title="Carts not ordered" text={deleted ? 'Carts stay here for 7 days. Then they are deleted forever by themselves. The customer always keeps the products in their own cart.' : 'Customers who signed in and added products, but did not order them yet.'}>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
-      {!carts ? <p className="text-muted-foreground">Loading…</p> : !carts.length && !error ? <AdminEmpty>No one has products waiting in the cart right now.</AdminEmpty> : null}
+      <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!deleted} onClick={() => show(false)} className="chip">Not ordered</button><button type="button" aria-pressed={deleted} onClick={() => show(true)} className="chip"><Trash2 className="size-4" aria-hidden="true" />Deleted</button></div>
+      {!carts ? <p className="text-muted-foreground">Loading…</p> : !carts.length && !error ? <AdminEmpty>{deleted ? 'No deleted carts.' : 'No one has products waiting in the cart right now.'}</AdminEmpty> : null}
       <ul className="space-y-4">
         {(carts || []).map((cart) => {
           const canRemind = cart.lines.some((line) => line.available)
@@ -72,11 +84,18 @@ export default function AdminCarts() {
                 {cart.lines.map((line, index) => <li key={index} className="flex justify-between gap-4"><span>{line.quantity} × {line.slug ? <a href={`/products/${line.slug}`} target="_blank" rel="noopener" className="hover:underline">{line.name}</a> : line.name}</span><span className="shrink-0 text-muted-foreground">{line.available ? formatNPR((line.price || 0) * line.quantity) : 'Not available now'}</span></li>)}
                 <li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(cart.total)}</span></li>
               </ul>
+              {deleted && cart.deletedAt && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {day(cart.deletedAt)}. It will be deleted forever on {day(cart.deletedAt, 7)}.</p>}
+              {askId === cart.id && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-950">
+                <p className="font-medium">Delete this cart forever? You cannot get it back. The customer keeps the products, and the cart shows again only if they change it.</p>
+                <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busyId === cart.id} onClick={() => act(cart, 'DELETE', 'was deleted forever.', true)} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete forever</button><button type="button" disabled={busyId === cart.id} onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep it</button></div>
+              </div>}
               <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
                 {!cart.team && cart.phone && <><a href={`${whatsAppLink(cart.phone)}${canRemind ? `?text=${encodeURIComponent(reminder(cart))}` : ''}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small"><WhatsAppIcon className="size-4" />Remind on WhatsApp</a><a href={`tel:+${cart.phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a></>}
                 {!cart.team && cart.email && <a href={`mailto:${encodeURIComponent(cart.email)}?subject=${encodeURIComponent('Your cart at MedGlow Pharmacy')}${canRemind ? `&body=${encodeURIComponent(reminder(cart).replace(/\n/g, '\r\n'))}` : ''}`} className="btn btn-outline btn-small"><Mail className="size-4" aria-hidden="true" />Email</a>}
-                <button type="button" disabled={busyId === cart.id} onClick={() => remove(cart)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
-                {!cart.team && !cart.phone && <p className="text-sm text-muted-foreground">No phone number yet: it comes with the first order or camp booking.</p>}
+                {deleted
+                  ? <><button type="button" disabled={busyId === cart.id} onClick={() => act(cart, 'PATCH', 'is back in the list.')} className="btn btn-outline btn-small"><Undo2 className="size-4" aria-hidden="true" />Bring back</button>{askId !== cart.id && <button type="button" disabled={busyId === cart.id} onClick={() => setAskId(cart.id)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete forever</button>}</>
+                  : <button type="button" disabled={busyId === cart.id} onClick={() => act(cart, 'DELETE', 'was moved to Deleted. You can bring it back from there.')} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>}
+                {!deleted && !cart.team && !cart.phone && <p className="text-sm text-muted-foreground">No phone number yet: it comes with the first order or camp booking.</p>}
               </div>
             </li>
           )
