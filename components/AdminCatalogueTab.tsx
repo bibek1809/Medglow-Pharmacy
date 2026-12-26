@@ -120,7 +120,7 @@ export default function AdminCatalogueTab() {
     const problems: string[] = []
     const waiting = [...files]
     let done = 0
-    // Four at a time. The website finds every photo by its name, so the products are linked once, at the end.
+    // Two at a time. The website finds every photo by its name, so the products are linked once, at the end.
     const worker = async () => {
       for (let file = waiting.shift(); file; file = waiting.shift()) {
         const slug = file.name.replace(/\.[^.]*$/, '').toLowerCase()
@@ -129,7 +129,7 @@ export default function AdminCatalogueTab() {
         setMessage(`Uploading photos: ${done} of ${files.length} done…`)
       }
     }
-    await Promise.all([worker(), worker(), worker(), worker()])
+    await Promise.all([worker(), worker()])
     if (done) await adminFetch('/api/admin/catalog-products/sync-images', { method: 'POST' })
     await refresh()
     return `${done} of ${files.length} photos added.${problems.length ? ` Not added: ${few(problems)}.` : ''}`

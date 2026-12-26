@@ -1,3 +1,6 @@
+/** The website asked us to slow down. */
+class TooFast extends Error {}
+
 /** Calls an admin API from the browser and turns every problem into a readable message. */
 export async function adminFetch<T = Record<string, unknown>>(url: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const isForm = options.body instanceof FormData
@@ -10,6 +13,7 @@ export async function adminFetch<T = Record<string, unknown>>(url: string, optio
   })
   const data = await response.json().catch(() => ({}))
   if (response.status === 401 || response.status === 403) throw new Error('Your login has ended. Reload this page and log in again.')
+  if (response.status === 429) throw new TooFast(data.error || 'That was very fast. Please wait a minute and try again.')
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.')
   return data as T
 }
@@ -57,5 +61,11 @@ export async function sendPhoto(file: File, slug?: string): Promise<string> {
   const body = new FormData()
   body.set('file', new File([await shrinkPhoto(file)], `${file.name.replace(/\.[^.]*$/, '') || 'photo'}.jpg`, { type: 'image/jpeg' }))
   if (slug) body.set('slug', slug)
-  return (await adminFetch<{ url: string }>('/api/admin/product-image', { method: 'POST', body })).url
+  // Many photos in a row can reach the limit of the website: wait a little and go on.
+  for (let attempt = 0; ; attempt += 1) {
+    try { return (await adminFetch<{ url: string }>('/api/admin/product-image', { method: 'POST', body })).url } catch (problem) {
+      if (!(problem instanceof TooFast) || attempt >= 4) throw problem
+      await new Promise((resolve) => window.setTimeout(resolve, 20_000))
+    }
+  }
 }
