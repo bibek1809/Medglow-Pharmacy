@@ -8,6 +8,7 @@ import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
 export const dynamic = 'force-dynamic'
 
 const DELIVERED_STAYS_MS = 2 * 86_400_000 // then a delivered order moves to Deleted by itself
+const DELETED_STAYS_MS = 7 * 86_400_000 // then an order in Deleted is erased and cannot come back
 const SETUP_NEEDED = 'Deleting orders is not set up yet. Please run the script 20261226000000_deleted_orders.sql in Supabase first.'
 /** The database does not know the column yet: the script was not run. */
 const isMissingColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204'
@@ -17,6 +18,10 @@ export async function GET(request: Request) {
   if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const status = new URL(request.url).searchParams.get('status')
   const db = createAdminClient()
+  const now = Date.now()
+  const { error: eraseError } = await db.from('website_orders').delete().lt('deleted_at', new Date(now - DELETED_STAYS_MS).toISOString())
+  if (eraseError && !isMissingColumn(eraseError)) console.error('Old deleted orders could not be erased', eraseError.code)
+
   const list = () => db.from('website_orders').select('*').limit(300)
   if (status === 'deleted') {
     const { data, error } = await list().not('deleted_at', 'is', null).order('deleted_at', { ascending: false })
@@ -24,7 +29,6 @@ export async function GET(request: Request) {
     return Response.json({ orders: data, staff: getStaff() })
   }
 
-  const now = Date.now()
   const { error: moveError } = await db.from('website_orders')
     .update({ deleted_at: new Date(now).toISOString(), deleted_by: 'automatic' })
     .eq('status', 'delivered').is('deleted_at', null).lt('updated_at', new Date(now - DELIVERED_STAYS_MS).toISOString())

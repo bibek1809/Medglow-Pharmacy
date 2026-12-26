@@ -72,7 +72,7 @@ export default function AdminOrders() {
 
   return (
     <>
-      <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here until you delete them forever.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days.'}>
+      <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here for 7 days. Then they are deleted forever by themselves. Bring back an order that you want to keep.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days.'}>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
         <button type="button" onClick={exportCsv} disabled={!orders?.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
       </AdminHeading>
@@ -95,7 +95,7 @@ export default function AdminOrders() {
                 <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal))}</span></li></ul>
                 <div className="space-y-1.5"><p className="font-medium">{order.location}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}<p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
               </div>
-              {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}</p>}
+              {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}. It will be deleted forever on {new Date(Date.parse(order.deleted_at) + 7 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</p>}
               {askId === order.id && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
                 <p className="font-medium">Delete order {order.order_number} of {order.customer_name} forever? You cannot get it back.</p>
                 <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(order.id, {}, `Order ${order.order_number} was deleted forever.`, 'DELETE')} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete forever</button><button type="button" disabled={busy} onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep it</button></div>
