@@ -3,20 +3,24 @@ import { cleanItems } from '@/lib/account'
 import { getAdminUser, isAdminUser } from '@/lib/admin-auth'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder } from '@/lib/product-types'
+import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
 const MAX_CARTS = 100
 
+/** The products and amounts of a cart as one text, to see if two carts are the same. */
+const contents = (items: unknown) => cleanItems(items).map((item) => `${item.slug} x${item.quantity}`).sort().join('|')
+
 /** Signed-in customers who still have products in their cart, the last active first. The cart is emptied when they order. */
 export async function GET() {
   if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   try {
     const db = createAdminClient()
-    const { data, error } = await db.from('customer_carts').select('user_id,items,updated_at').neq('items', '[]').order('updated_at', { ascending: false }).limit(MAX_CARTS)
+    const { data, error } = await db.from('customer_carts').select('*').neq('items', '[]').order('updated_at', { ascending: false }).limit(MAX_CARTS * 5)
     if (error) throw new Error(`carts ${error.code}`)
-    const saved = (data || []).flatMap((row) => { const items = cleanItems(row.items); return items.length ? [{ userId: String(row.user_id), items, updatedAt: String(row.updated_at) }] : [] })
+    const saved = (data || []).flatMap((row) => { const items = cleanItems(row.items); return items.length && contents(row.items) !== contents(row.hidden_items) ? [{ userId: String(row.user_id), items, updatedAt: String(row.updated_at) }] : [] }).slice(0, MAX_CARTS)
     if (!saved.length) return Response.json({ carts: [] })
     const ids = saved.map((cart) => cart.userId)
 
@@ -60,4 +64,19 @@ export async function GET() {
     console.error('Carts could not be read', error instanceof Error ? error.message : 'unknown error')
     return Response.json({ error: 'The carts could not be loaded. Please try again.' }, { status: 503 })
   }
+}
+
+/** Removes a cart from the team's list. The customer keeps the products, and a cart that the customer changes later shows again. */
+export async function DELETE(request: Request) {
+  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
+  const body = await request.json().catch(() => null)
+  if (typeof body?.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid cart.' }, { status: 400 })
+  const db = createAdminClient()
+  const { data: cart, error: readError } = await db.from('customer_carts').select('items').eq('user_id', body.id).maybeSingle()
+  if (readError) return Response.json({ error: 'The cart could not be deleted. Please try again.' }, { status: 503 })
+  if (!cart) return Response.json({ success: true }) // already gone
+  const { error } = await db.from('customer_carts').update({ hidden_items: cart.items }).eq('user_id', body.id)
+  if (error) return Response.json({ error: ['42703', 'PGRST204'].includes(error.code) ? 'Deleting carts is not set up yet. Please run the script 20261226000000_deleted_orders.sql in Supabase first.' : 'The cart could not be deleted. Please try again.' }, { status: 503 })
+  return Response.json({ success: true })
 }

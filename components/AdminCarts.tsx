@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Mail, Phone, RefreshCw } from 'lucide-react'
+import { Mail, Phone, RefreshCw, Trash2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
@@ -34,8 +34,22 @@ function reminder(cart: SavedCart) {
 export default function AdminCarts() {
   const [carts, setCarts] = useState<SavedCart[] | null>(null)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [busyId, setBusyId] = useState('')
   const load = useCallback(() => adminFetch<{ carts: SavedCart[] }>('/api/admin/carts').then((data) => { setCarts(data.carts || []); setError('') }).catch((problem) => { setError(errorText(problem)); setCarts((value) => value || []) }), [])
   useEffect(() => { load() }, [load])
+
+  async function remove(cart: SavedCart) {
+    setBusyId(cart.id); setMessage('')
+    let problem = ''
+    try {
+      await adminFetch('/api/admin/carts', { method: 'DELETE', body: { id: cart.id } })
+      setMessage(`The cart of ${cart.name || cart.email || 'this customer'} was removed from this list. The customer still has the products, and the cart shows here again if they change it.`)
+    } catch (failure) { problem = errorText(failure) }
+    await load()
+    if (problem) setError(problem)
+    setBusyId('')
+  }
 
   return (
     <>
@@ -43,6 +57,7 @@ export default function AdminCarts() {
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
+      <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
       {!carts ? <p className="text-muted-foreground">Loading…</p> : !carts.length && !error ? <AdminEmpty>No one has products waiting in the cart right now.</AdminEmpty> : null}
       <ul className="space-y-4">
         {(carts || []).map((cart) => {
@@ -57,11 +72,12 @@ export default function AdminCarts() {
                 {cart.lines.map((line, index) => <li key={index} className="flex justify-between gap-4"><span>{line.quantity} × {line.slug ? <a href={`/products/${line.slug}`} target="_blank" rel="noopener" className="hover:underline">{line.name}</a> : line.name}</span><span className="shrink-0 text-muted-foreground">{line.available ? formatNPR((line.price || 0) * line.quantity) : 'Not available now'}</span></li>)}
                 <li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(cart.total)}</span></li>
               </ul>
-              {!cart.team && <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
-                {cart.phone && <><a href={`${whatsAppLink(cart.phone)}${canRemind ? `?text=${encodeURIComponent(reminder(cart))}` : ''}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small"><WhatsAppIcon className="size-4" />Remind on WhatsApp</a><a href={`tel:+${cart.phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a></>}
-                {cart.email && <a href={`mailto:${encodeURIComponent(cart.email)}?subject=${encodeURIComponent('Your cart at MedGlow Pharmacy')}${canRemind ? `&body=${encodeURIComponent(reminder(cart).replace(/\n/g, '\r\n'))}` : ''}`} className="btn btn-outline btn-small"><Mail className="size-4" aria-hidden="true" />Email</a>}
-                {!cart.phone && <p className="text-sm text-muted-foreground">No phone number yet: it comes with the first order or camp booking.</p>}
-              </div>}
+              <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
+                {!cart.team && cart.phone && <><a href={`${whatsAppLink(cart.phone)}${canRemind ? `?text=${encodeURIComponent(reminder(cart))}` : ''}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small"><WhatsAppIcon className="size-4" />Remind on WhatsApp</a><a href={`tel:+${cart.phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a></>}
+                {!cart.team && cart.email && <a href={`mailto:${encodeURIComponent(cart.email)}?subject=${encodeURIComponent('Your cart at MedGlow Pharmacy')}${canRemind ? `&body=${encodeURIComponent(reminder(cart).replace(/\n/g, '\r\n'))}` : ''}`} className="btn btn-outline btn-small"><Mail className="size-4" aria-hidden="true" />Email</a>}
+                <button type="button" disabled={busyId === cart.id} onClick={() => remove(cart)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
+                {!cart.team && !cart.phone && <p className="text-sm text-muted-foreground">No phone number yet: it comes with the first order or camp booking.</p>}
+              </div>
             </li>
           )
         })}
