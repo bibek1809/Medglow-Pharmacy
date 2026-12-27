@@ -4,7 +4,7 @@ import SiteShell, { PageHead } from '@/components/SiteShell'
 import { pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'How to order',

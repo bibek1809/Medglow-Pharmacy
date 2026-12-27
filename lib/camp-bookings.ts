@@ -1,6 +1,7 @@
 import { cache } from 'react'
-import { campDates, readCamps, type CampRow } from '@/lib/camp-dates'
+import { addDays, campDates, readCamps, type CampRow } from '@/lib/camp-dates'
 import type { BookingStatus, Camp } from '@/lib/camps'
+import { renewWithin, RETRY, secondsUntil } from '@/lib/page-life'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
@@ -31,8 +32,14 @@ export type CampBooking = {
 export const getCamps = cache(async (): Promise<Camp[]> => {
   try {
     const { data, error } = await createAdminClient().from('camps').select('*')
-    return readCamps(error || !data ? null : (data as CampRow[]))
+    if (error || !data) throw new Error('no answer')
+    const camps = readCamps(data as CampRow[])
+    // A camp leaves the pages on the day after its last day. The nearest camp comes first.
+    const lastDays = camps.flatMap((camp) => (camp.date && !camp.past ? [camp.end || camp.date] : [])).sort()
+    if (lastDays.length) await renewWithin(secondsUntil(addDays(lastDays[0], 1)))
+    return camps
   } catch {
+    await renewWithin(RETRY)
     return readCamps(null)
   }
 })

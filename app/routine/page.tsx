@@ -2,7 +2,7 @@ import RoutineFinder from '@/components/RoutineFinder'
 import SiteShell, { PageHead } from '@/components/SiteShell'
 import { pageMetadata } from '@/lib/seo'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Find your skin care routine',

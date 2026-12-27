@@ -1,6 +1,6 @@
 import { getAdminUser } from '@/lib/admin-auth'
 import { getProducts } from '@/lib/products'
-import { refreshWebsite } from '@/lib/refresh-website'
+import { refreshProducts } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { data, error } = await createAdminClient().from('catalog_products').insert(product).select('*').single()
   if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to save product.' }, { status: error.code === '23505' ? 409 : 503 })
-  refreshWebsite()
+  refreshProducts([data])
   return Response.json({ product: serializeProduct(data as Record<string, unknown>) }, { status: 201 })
 }
 
@@ -133,10 +133,11 @@ export async function PATCH(request: Request) {
   const quick = 'name' in body ? null : quickChange(body)
   const product = quick || validateProduct(body)
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
-  const { data, error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id).select('id')
+  const { data: before } = await createAdminClient().from('catalog_products').select('slug,subcategory,brand').eq('id', body.id).maybeSingle()
+  const { data, error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id).select('id,slug,subcategory,brand')
   if (error) return Response.json({ error: error.code === '23505' ? 'That product slug or source ID is already in use.' : 'Unable to update product.' }, { status: error.code === '23505' ? 409 : 503 })
   if (!data?.length) return Response.json({ error: 'This product was deleted by someone else. Refresh the page.' }, { status: 409 })
-  refreshWebsite()
+  refreshProducts([...(before ? [before] : []), ...data])
   return Response.json({ success: true })
 }
 
@@ -145,8 +146,8 @@ export async function DELETE(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const body = await request.json().catch(() => null)
   if (!body || typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid product id.' }, { status: 400 })
-  const { error } = await createAdminClient().from('catalog_products').delete().eq('id', body.id)
+  const { data, error } = await createAdminClient().from('catalog_products').delete().eq('id', body.id).select('slug,subcategory,brand')
   if (error) return Response.json({ error: 'Unable to delete product.' }, { status: 503 })
-  refreshWebsite()
+  refreshProducts(data || [])
   return Response.json({ success: true })
 }

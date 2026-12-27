@@ -7,7 +7,7 @@ import { pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 import { REELS } from '@/lib/videos'
 
-export const revalidate = 60
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Skin care videos on TikTok',

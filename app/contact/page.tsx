@@ -7,7 +7,7 @@ import { pageMetadata, pharmacySchema } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 import { DIRECTIONS_VIDEO_ID } from '@/lib/videos'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Contact and directions',

@@ -5,7 +5,7 @@ import { getBrandCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
 import { breadcrumbSchema, pageMetadata } from '@/lib/seo'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Skin care and baby care brands in Nepal',

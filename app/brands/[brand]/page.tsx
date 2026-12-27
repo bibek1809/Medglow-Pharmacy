@@ -8,7 +8,7 @@ import { getProducts } from '@/lib/products'
 import { pageMetadata } from '@/lib/seo'
 import { getBrandLogos } from '@/lib/site-content'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 type Props = { params: Promise<{ brand: string }> }
 

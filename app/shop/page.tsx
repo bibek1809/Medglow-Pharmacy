@@ -3,7 +3,7 @@ import { getCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
 import { pageMetadata } from '@/lib/seo'
 
-export const revalidate = 60
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Shop skin care, hair care and baby care in Nepal',

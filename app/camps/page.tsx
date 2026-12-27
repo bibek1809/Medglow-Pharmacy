@@ -3,7 +3,7 @@ import SiteShell, { PageHead } from '@/components/SiteShell'
 import { getComingCamps } from '@/lib/camp-bookings'
 import { pageMetadata } from '@/lib/seo'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'Free skin camp, free dental camp and blood test camp in Bhaktapur',

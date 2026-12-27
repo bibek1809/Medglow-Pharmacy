@@ -40,7 +40,7 @@ Chatbot: it asks Google Gemini first (`GEMINI_API_KEY` or `GEMINI_KEY`, free key
 4. To add many photos: name each one as listed in `photos-still-needed.csv` (for example `aiwibi-shampoo-300-ml.jpg`). Press **Upload many photos** and choose them. Or upload them in Vercel Blob into a folder named exactly `products`, then press **Find photos in storage**. JPG, PNG and WebP work.
 5. To add one photo: press Edit on a product -> Choose photo -> Save product.
 
-Photos in Blob are used by themselves: a file in `products/` named like the product (`Aiwibi Shampoo-300 ML.jpg` or `aiwibi-shampoo-300-ml.jpg`) shows on that product within 3 hours, or at once after **Find photos in storage**. A photo chosen in Admin for a product always wins. The 36 first photos (hands, shelves) are still in the store but are skipped (`data/retired-photos.json`); you can delete them in Vercel.
+Photos in Blob are used by themselves: a file in `products/` named like the product (`Aiwibi Shampoo-300 ML.jpg` or `aiwibi-shampoo-300-ml.jpg`) shows on that product after **Find photos in storage**. A photo chosen in Admin for a product always wins. The 36 first photos (hands, shelves) are still in the store but are skipped (`data/retired-photos.json`); you can delete them in Vercel.
 
 **Brand logos** work the same way: put them in a Blob folder named `logos`, one file per brand (`cerave.png`, `dot-key.png`), or add them in Admin -> Brands. Real logos for 30 brands come with the website (`public/logos/official`, from the brands' own websites and Wikimedia Commons; the list is in `lib/site-content.ts`). Brands without a logo show their name.
 
@@ -53,7 +53,7 @@ Photos in Blob are used by themselves: a file in `products/` named like the prod
 4. Keep the Google Business Profile up to date: same name, address, phone and hours as `lib/site-config.ts`.
 
 ## 6. Google sign-in for customers
-The "Sign in" button appears by itself within about 5 minutes after step 2 is done. Ordering works without it.
+The "Sign in" button appears by itself after step 2 is done and something was saved in Admin. Ordering works without it.
 1. Google Cloud Console -> new project "MedGlow" -> Google Auth Platform: fill in the app name, support email and `medglowpharmacy.com.np`, and choose **External**. Then Clients -> Create client -> **Web application**.
    - Authorised JavaScript origin: `https://medglowpharmacy.com.np`
    - Authorised redirect URI 1: `https://medglowpharmacy.com.np/auth/google/callback` (the live website; without it Google shows "redirect_uri_mismatch")

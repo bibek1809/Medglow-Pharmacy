@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache'
-import { FESTIVAL_IDS, festivalNow, isOwnTheme, NO_CHANGES, type FestivalMode, type FestivalSettings, type OwnFestival } from '@/lib/festivals'
+import { FESTIVAL_IDS, festivalNow, nepalDay, isOwnTheme, NO_CHANGES, type FestivalMode, type FestivalSettings, type OwnFestival } from '@/lib/festivals'
+import { renewWithin, RETRY, secondsUntil, WEEK } from '@/lib/page-life'
 import { isStoreReady, readFile, saveFile } from '@/lib/photo-store'
 
 export const FESTIVALS_TAG = 'festivals'
@@ -47,7 +48,7 @@ async function readSettings() {
   const file = await readFile(FILE)
   return cleanSettings(file ? JSON.parse(await file.text()) : null)
 }
-const cachedSettings = unstable_cache(readSettings, ['festivals-v2'], { revalidate: 60 * 60, tags: [FESTIVALS_TAG] })
+const cachedSettings = unstable_cache(readSettings, ['festivals-v2'], { revalidate: WEEK, tags: [FESTIVALS_TAG] })
 
 let lastGood: FestivalSettings | null = null
 /** null when the settings cannot be read. Then nothing is shown, because the team may have switched the festival off. */
@@ -58,12 +59,23 @@ export async function getFestivalSettings(fresh = false): Promise<FestivalSettin
     return lastGood
   } catch (error) {
     console.error('Festival settings could not be read', error instanceof Error ? error.message : 'unknown error')
+    await renewWithin(RETRY)
     return lastGood
   }
 }
 export async function getFestival() {
   const settings = await getFestivalSettings()
-  return settings && festivalNow(settings)
+  if (!settings) { await renewWithin(RETRY); return null }
+  const now = Date.now()
+  const festival = festivalNow(settings, now)
+  // The look and the prices change at midnight in Nepal, so the page is made again on the first day that is different.
+  for (let days = 1; days <= 7; days += 1) {
+    const day = nepalDay(now + days * 86_400_000)
+    if (festivalNow(settings, now + days * 86_400_000)?.key === festival?.key) continue
+    await renewWithin(secondsUntil(day, now))
+    break
+  }
+  return festival
 }
 export async function saveFestivalSettings(settings: FestivalSettings) {
   await saveFile(FILE, JSON.stringify(settings), 'application/json')

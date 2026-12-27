@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import starterPosts from '@/data/blog-posts.json'
+import { renewWithin, RETRY } from '@/lib/page-life'
 import { blogPicture, readingMinutes, type BlogCard, type BlogPost } from '@/lib/blog'
 
 const starters = starterPosts.map((post) => ({ ...post, id: post.slug, picture: '', is_published: true })) as BlogPost[]
@@ -13,6 +14,7 @@ export const getBlogPosts = cache(async (): Promise<BlogPost[]> => {
     return (data || []) as BlogPost[]
   } catch (error) {
     console.error('Blog posts could not be read from the database', error instanceof Error ? error.message : 'unknown error')
+    await renewWithin(RETRY)
     return [...starters].sort((a, b) => b.published_at.localeCompare(a.published_at))
   }
 })

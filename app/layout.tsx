@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { Geist, Montserrat } from 'next/font/google'
 import CartProvider from '@/components/CartProvider'
 import CustomerExtras from '@/components/CustomerExtras'
-import { isGoogleLoginOn } from '@/lib/account'
+import { isGoogleLoginOnPage } from '@/lib/account'
 import { siteConfig } from '@/lib/site-config'
 import './globals.css'
 
@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" className={`${geistSans.variable} ${montserrat.variable}`}>
       <body className="font-sans antialiased">
-        <CartProvider loginOn={await isGoogleLoginOn()}>{children}<CustomerExtras /></CartProvider>
+        <CartProvider loginOn={await isGoogleLoginOnPage()}>{children}<CustomerExtras /></CartProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

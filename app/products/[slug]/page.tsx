@@ -10,11 +10,13 @@ import ProductPhoto from '@/components/ProductPhoto'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'
 import { collectionPathFor, getBrandCollections, slugify } from '@/lib/collections'
 import { canOrder, formatNPR, toCard, type Product } from '@/lib/product-types'
+import { namePage } from '@/lib/page-life'
 import { getProductBySlug, getProducts } from '@/lib/products'
+import { brandName, typeName } from '@/lib/refresh-website'
 import { breadcrumbSchema, pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 60
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -44,6 +46,7 @@ export default async function ProductPage({ params }: Props) {
   const products = await getProducts()
   const product = products.find((item) => item.slug === slug)
   if (!product) notFound()
+  await namePage([typeName(product.category), ...(product.brand ? [brandName(product.brand)] : [])])
 
   const type = collectionPathFor(product)
   const brandPath = getBrandCollections(products).find((brand) => brand.slug === slugify(product.brand))?.path

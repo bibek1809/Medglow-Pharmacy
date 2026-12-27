@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { renewWithin, RETRY } from '@/lib/page-life'
 import { photoKey } from '@/lib/product-photos'
 import { getStoredPhotos } from '@/lib/stored-photos'
 
@@ -16,8 +17,10 @@ export const getActiveNews = cache(async (): Promise<NewsItem[]> => {
   try {
     const { createAdminClient } = await import('@/lib/supabase/server')
     const { data, error } = await createAdminClient().from('news').select('id,news_title,picture_link,headline').eq('is_active', true).order('created_at', { ascending: false }).limit(5)
-    return error || !data ? [] : (data as NewsItem[])
+    if (error || !data) throw new Error('no answer')
+    return data as NewsItem[]
   } catch {
+    await renewWithin(RETRY)
     return []
   }
 })
@@ -76,12 +79,13 @@ async function getSavedLogos(): Promise<BrandLogo[]> {
   try {
     const { createAdminClient } = await import('@/lib/supabase/server')
     const { data, error } = await createAdminClient().from('brand_listing').select('id,name,logo_url,type').order('created_at')
-    if (error || !data) return []
+    if (error || !data) throw new Error('no answer')
     return data
       // The first files in /logos were drawn look-alikes, not the real brand logos.
       .filter((brand) => (brand.type ?? 'brand') === 'brand' && brand.name && brand.logo_url && !/^\/logos\/[\w-]+\.png$/.test(String(brand.logo_url)))
       .map(({ id, name, logo_url }) => ({ id: String(id), name: String(name), logo_url: String(logo_url) }))
   } catch {
+    await renewWithin(RETRY)
     return []
   }
 }

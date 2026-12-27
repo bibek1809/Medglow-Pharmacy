@@ -1,14 +1,15 @@
 import { unstable_cache } from 'next/cache'
 import bundled from '@/data/bundled-photos.json'
 import retired from '@/data/retired-photos.json'
+import { renewWithin, RETRY, WEEK } from '@/lib/page-life'
 import { isStoreReady, listFiles } from '@/lib/photo-store'
 import { isPhotoPath, parsePhotoName, photoKey, photoUrl } from '@/lib/product-photos'
 
 // Finds the photos in the shop's private storage, by file name:
 //   products/<product name>.jpg   product photos
 //   logos/<brand name>.png        brand logos
-// Nothing has to be linked by hand. New files appear within 3 hours, or at once after
-// Admin -> Products -> "Find photos in storage".
+// Nothing has to be linked by hand. Photos from Admin or GitHub appear at once.
+// After an upload straight into Backblaze: Admin -> Products -> "Find photos in storage".
 
 export const STORED_PHOTOS_TAG = 'stored-photos'
 export type StoredPhoto = { url: string; open: boolean; file: string }
@@ -36,7 +37,7 @@ const readStore = unstable_cache(
   async (): Promise<StoredPhotos> => ({ products: await readFolder('products/'), logos: await readFolder('logos/') }),
   // Every new version of the website looks at the store again.
   ['stored-photos-v1', process.env.VERCEL_DEPLOYMENT_ID || ''],
-  { revalidate: 3 * 60 * 60, tags: [STORED_PHOTOS_TAG] },
+  { revalidate: WEEK, tags: [STORED_PHOTOS_TAG] },
 )
 
 let addresses: { at: number; byPath: Map<string, string> } | null = null
@@ -64,11 +65,23 @@ export function bundledAddress(pathname: string) {
   return pathname.startsWith('products/') && BUNDLED[name] ? `/products/${encodeURIComponent(name)}?v=${BUNDLED[name]}` : null
 }
 
+/**
+ * When the very same photo also comes with the website, its address there: Vercel sends it without starting the server.
+ * Another version, or a photo that is only in the storage, keeps its /product-photo/ address.
+ */
+export function quickAddress(url: string) {
+  const [, name, version] = url.match(/^\/product-photo\/products\/([^/?]+)\?v=(\w+)$/) || []
+  return name && BUNDLED[decodeURIComponent(name)] === version ? `/products/${name}?v=${version}` : url
+}
+
 /** The photos in the storage, together with the ones that come with the website. */
 export async function getStoredPhotos(): Promise<StoredPhotos> {
   let saved: StoredPhotos = { products: {}, logos: {} }
   if (isStoreReady()) {
-    try { saved = await readStore() } catch (error) { console.error('Photos could not be listed', error instanceof Error ? error.message : 'unknown error') }
+    try { saved = await readStore() } catch (error) {
+      console.error('Photos could not be listed', error instanceof Error ? error.message : 'unknown error')
+      await renewWithin(RETRY)
+    }
   }
   const products = { ...ownPhotos }
   // A photo that was uploaded later beats the one in the website files.

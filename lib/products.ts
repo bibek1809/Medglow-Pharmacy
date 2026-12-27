@@ -2,6 +2,7 @@ import { cache } from 'react'
 import neverDiscounted from '@/data/never-discounted.json'
 import sourceProducts from '@/data/products.json'
 import { offerPrice } from '@/lib/festivals'
+import { renewWithin, RETRY } from '@/lib/page-life'
 import { isBundledPhoto, needsPhotoCredit, photoKey } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
 
@@ -113,14 +114,14 @@ function fromDatabase(item: Record<string, unknown>): Product {
 
 /** Uses the photo that is named like the product, unless another photo was chosen for the product in Admin. */
 async function withPhotos(list: Product[]) {
-  const { getStoredPhotos } = await import('@/lib/stored-photos')
+  const { getStoredPhotos, quickAddress } = await import('@/lib/stored-photos')
   const photos = (await getStoredPhotos()).products
   return list.map((product) => {
     const linked = product.image.startsWith('/product-photo/products/')
     if (product.image && !linked && !isBundledPhoto(product.image)) return product
     const file = fileProductsByKey.get(product.slug) || (product.externalId ? fileProductsByKey.get(product.externalId) : undefined)
     const photo = photos[photoKey(product.slug)] || photos[photoKey(product.name)]
-    if (photo && (!photo.open || file?.imageSource)) return { ...product, image: photo.url, imageSource: photo.open ? file?.imageSource : undefined }
+    if (photo && (!photo.open || file?.imageSource)) return { ...product, image: quickAddress(photo.url), imageSource: photo.open ? file?.imageSource : undefined }
     return linked || isBundledPhoto(product.image) ? { ...product, image: '', imageSource: undefined } : product
   })
 }
@@ -160,11 +161,12 @@ async function readProducts(): Promise<Product[]> {
       rows.push(...((data || []) as Record<string, unknown>[]))
       if (!data || data.length < 1000) break
     }
-    if (!rows.length) return products
+    if (!rows.length) { await renewWithin(RETRY); return products }
     lastGood = rows.map(fromDatabase)
     return lastGood
   } catch (error) {
     console.error('Products could not be read from the database', error instanceof Error ? error.message : 'unknown error')
+    await renewWithin(RETRY)
     return lastGood || products
   }
 }

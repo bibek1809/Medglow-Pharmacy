@@ -9,7 +9,7 @@ import { getBlogPosts, toBlogCard } from '@/lib/blog-posts'
 import { breadcrumbSchema, pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 300
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 type Props = { params: Promise<{ slug: string }> }
 

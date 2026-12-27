@@ -4,7 +4,7 @@ import { getBrandCollections, getCollections } from '@/lib/collections'
 import { getProducts } from '@/lib/products'
 import { siteConfig } from '@/lib/site-config'
 
-export const revalidate = 3600
+export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [products, posts] = await Promise.all([getProducts(), getBlogPosts()])

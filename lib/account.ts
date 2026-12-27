@@ -1,12 +1,13 @@
+import { renewWithin, RETRY, WEEK } from '@/lib/page-life'
 import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
 /** Asks Supabase whether Google is switched on there. null means that it could not be checked. */
-export async function isGoogleReady(): Promise<boolean | null> {
+export async function isGoogleReady(keepFor = 300): Promise<boolean | null> {
   const url = supabaseUrl
   const key = supabaseAnonKey
   if (!url || !key) return null
   try {
-    const options: RequestInit & { next: { revalidate: number } } = { headers: { apikey: key }, next: { revalidate: 300 }, signal: AbortSignal.timeout(4000) }
+    const options: RequestInit & { next: { revalidate: number } } = { headers: { apikey: key }, next: { revalidate: keepFor }, signal: AbortSignal.timeout(4000) }
     const response = await fetch(`${url.replace(/\/+$/, '')}/auth/v1/settings`, options)
     if (!response.ok) return null
     return (await response.json())?.external?.google === true
@@ -22,6 +23,14 @@ export async function isGoogleLoginOn() {
   if (['on', 'true', 'yes', '1'].includes(setting)) return true
   if (['off', 'false', 'no', '0'].includes(setting)) return false
   return (await isGoogleReady()) === true
+}
+
+/** The same for the frame of every page. A page that was made while Supabase did not answer is made again soon. */
+export async function isGoogleLoginOnPage() {
+  if ((process.env.GOOGLE_LOGIN || '').trim()) return isGoogleLoginOn()
+  const ready = await isGoogleReady(WEEK)
+  if (ready === null) await renewWithin(RETRY)
+  return ready === true
 }
 
 /** Only addresses inside this website are allowed after signing in. */
