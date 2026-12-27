@@ -273,6 +273,9 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
   const view = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const [paused, setPaused] = useState(false)
+  // Only the shelves in view and the next one load their pictures. Together they are 80 files, and the free Vercel plan counts every file.
+  const [ready, setReady] = useState<number[]>([0, 1])
+  const readyNow = useRef(new Set([0, 1]))
   const [picked, setPicked] = useState<Picked | null>(null)
   const walk = useRef({ at: 0, push: 0, goal: null as number | null, hold: false, hover: false, down: null as null | { x: number; at: number; last: number; time: number; moved: boolean } })
   const [held, setHeld] = useState<Picked | null>(null)
@@ -312,6 +315,15 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
         state.at = wrapped
       }
       strip.style.transform = `translate3d(${-state.at}px, 0, 0)`
+      if (half && readyNow.current.size < bays.length) {
+        const width = half / bays.length
+        let more = false
+        for (let index = Math.floor(state.at / width); index * width < state.at + frame.clientWidth + width / 2; index += 1) {
+          const bay = index % bays.length
+          if (!readyNow.current.has(bay)) { readyNow.current.add(bay); more = true }
+        }
+        if (more) setReady([...readyNow.current])
+      }
       request = shown ? requestAnimationFrame(draw) : 0
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -321,7 +333,7 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
     observer.observe(frame)
     request = requestAnimationFrame(draw)
     return () => { cancelAnimationFrame(request); observer.disconnect() }
-  }, [stopped])
+  }, [stopped, bays.length])
 
   // Now and then one product steps forward by itself, to show that it can be taken.
   useEffect(() => {
@@ -428,9 +440,9 @@ export default function ShelfWalk({ bays }: { bays: ShelfBay[] }) {
               {row.map((pack, packIndex) => (
                 <li key={pack.product.slug} className="stock" style={{ animationDelay: `${(bayIndex % 2) * 260 + rowIndex * 130 + packIndex * 110}ms` }}>
                   <Link href={`/products/${pack.product.slug}`} tabIndex={copy ? -1 : undefined} draggable={false} onPointerDown={(event) => { const source = (event.target as HTMLElement).closest<HTMLElement>('[data-pack]'); if (!held) touched.current = source ? { pack, source } : null }} onFocus={(event) => show(event.currentTarget)} onClick={(event) => take(event, pack)} aria-haspopup="dialog" aria-label={`${pack.product.name}, ${formatNPR(pack.product.price, pack.product.currency)}`} className="group relative flex items-end gap-[0.3rem] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-                    <Behind photo={pack.photo} />
+                    {ready.includes(bayIndex) && <Behind photo={pack.photo} />}
                     <span aria-hidden="true" className="absolute inset-x-[-3%] bottom-[-0.3rem] h-[0.7rem] rounded-[50%] bg-black/50 blur-[4px]" />
-                    <img data-pack src={pack.photo} alt="" width={pack.width} height={pack.height} loading={!copy && bayIndex < 2 ? 'eager' : 'lazy'} draggable={false} className="relative w-auto max-w-none origin-bottom transition-transform duration-300 hover:translate-y-0.5 hover:scale-105 motion-reduce:transform-none" style={{ height: `calc(var(--shelf) * ${(pack.size / SHELF_HEIGHT).toFixed(4)})` }} />
+                    <img data-pack src={ready.includes(bayIndex) ? pack.photo : undefined} alt="" width={pack.width} height={pack.height} draggable={false} className="relative max-w-none origin-bottom transition-transform duration-300 hover:translate-y-0.5 hover:scale-105 motion-reduce:transform-none" style={{ height: `calc(var(--shelf) * ${(pack.size / SHELF_HEIGHT).toFixed(4)})`, width: `calc(var(--shelf) * ${((pack.size / SHELF_HEIGHT) * (pack.width / pack.height)).toFixed(4)})` }} />
                   </Link>
                 </li>
               ))}
