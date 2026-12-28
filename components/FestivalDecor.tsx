@@ -44,7 +44,7 @@ export function FestivalBar({ festival }: { festival: Festival }) {
   return (
     <div className="text-sm font-medium text-white" style={{ backgroundColor: lookOf(festival.theme).bar }}>
       <p className="wrap flex min-h-10 flex-wrap items-center justify-center gap-x-3 gap-y-1 py-2 text-center">
-        <span><strong>{festival.greeting}</strong>{offer && <span className="max-sm:block"><span className="max-sm:hidden"> · </span>2% off until {festivalDay(festival.end)}</span>}</span>
+        <span><strong>{festival.greeting}</strong>{offer && <span className="max-sm:block"><span className="max-sm:hidden"> · </span>{festival.percent}% off{festival.percent > 2 ? ' most products' : ''} until {festivalDay(festival.end)}</span>}</span>
         {offer && <Link href="/shop" className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1 font-semibold text-foreground transition-colors hover:bg-accent">Shop now<ArrowRight className="size-3.5" aria-hidden="true" /></Link>}
       </p>
     </div>

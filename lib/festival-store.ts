@@ -1,5 +1,5 @@
 import { unstable_cache } from 'next/cache'
-import { FESTIVAL_IDS, festivalNow, nepalDay, isOwnTheme, NO_CHANGES, type FestivalMode, type FestivalSettings, type OwnFestival } from '@/lib/festivals'
+import { FESTIVAL_IDS, festivalNow, isPercent, nepalDay, isOwnTheme, NO_CHANGES, type FestivalMode, type FestivalSettings, type OwnFestival } from '@/lib/festivals'
 import { renewWithin, RETRY, secondsUntil, WEEK } from '@/lib/page-life'
 import { isStoreReady, readFile, saveFile } from '@/lib/photo-store'
 
@@ -20,9 +20,9 @@ export function cleanOwn(value: unknown): OwnFestival | null {
   return { ...own, greeting: own.greeting || `Happy ${own.name}` }
 }
 
-/** Keeps only known festivals, known modes and sensible dates. */
+/** Keeps only known festivals, known modes, possible percentages and sensible dates. */
 export function cleanSettings(value: unknown): FestivalSettings {
-  const modes: FestivalSettings['modes'] = {}, dates: FestivalSettings['dates'] = {}, own: OwnFestival[] = []
+  const modes: FestivalSettings['modes'] = {}, percents: FestivalSettings['percents'] = {}, dates: FestivalSettings['dates'] = {}, own: OwnFestival[] = []
   const saved = record(value).own
   for (const item of Array.isArray(saved) ? saved.slice(0, MOST_OWN) : []) {
     const festival = cleanOwn(item)
@@ -30,12 +30,13 @@ export function cleanSettings(value: unknown): FestivalSettings {
   }
   const ids = [...FESTIVAL_IDS, ...own.map(({ id }) => id)]
   for (const [id, mode] of Object.entries(record(record(value).modes))) if (ids.includes(id) && ['look', 'off'].includes(String(mode))) modes[id] = mode as FestivalMode
+  for (const [id, percent] of Object.entries(record(record(value).percents))) if (ids.includes(id) && isPercent(percent)) percents[id] = percent
   for (const [key, days] of Object.entries(record(record(value).dates))) {
     if (!FESTIVAL_IDS.includes(key.replace(/-\d{4}$/, '')) || !Array.isArray(days)) continue
     const [start, end] = days.map(String)
     if (isRange(start, end)) dates[key] = [start, end]
   }
-  return { modes, dates, own }
+  return { modes, percents, dates, own }
 }
 export function isRange(start: string, end: string) {
   if (!DATE.test(start) || !DATE.test(end) || end < start) return false
@@ -48,7 +49,7 @@ async function readSettings() {
   const file = await readFile(FILE)
   return cleanSettings(file ? JSON.parse(await file.text()) : null)
 }
-const cachedSettings = unstable_cache(readSettings, ['festivals-v2'], { revalidate: WEEK, tags: [FESTIVALS_TAG] })
+const cachedSettings = unstable_cache(readSettings, ['festivals-v3'], { revalidate: WEEK, tags: [FESTIVALS_TAG] })
 
 let lastGood: FestivalSettings | null = null
 /** null when the settings cannot be read. Then nothing is shown, because the team may have switched the festival off. */

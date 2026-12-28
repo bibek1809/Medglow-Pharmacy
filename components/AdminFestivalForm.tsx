@@ -2,17 +2,18 @@
 
 import { useState } from 'react'
 import { FestivalBar, FestivalGarland, Motif } from '@/components/FestivalDecor'
-import { COLOURS, nepalDay, PICTURES, type ColourName, type OwnFestival, type PictureName } from '@/lib/festivals'
+import { COLOURS, nepalDay, NORMAL_PERCENT, PERCENTS, PICTURES, type ColourName, type OwnFestival, type PictureName } from '@/lib/festivals'
 
-type Draft = Omit<OwnFestival, 'id'>
+type Draft = Omit<OwnFestival, 'id'> & { percent: number }
 const LABELS: Record<ColourName, string> = { red: 'Red', pink: 'Pink', orange: 'Orange', gold: 'Gold', green: 'Green', blue: 'Blue', purple: 'Purple' }
 
 /** Makes or changes a festival of the team. The preview shows what customers will see. */
-export default function FestivalForm({ old, busy, onSave, onClose }: { old?: OwnFestival; busy: boolean; onSave: (own: Draft) => void; onClose: () => void }) {
+export default function FestivalForm({ old, oldPercent = NORMAL_PERCENT, busy, onSave, onClose }: { old?: OwnFestival; oldPercent?: number; busy: boolean; onSave: (own: Draft) => void; onClose: () => void }) {
   const [name, setName] = useState(old?.name || '')
   const [greeting, setGreeting] = useState(old?.greeting || '')
   const [start, setStart] = useState(old?.start || '')
   const [end, setEnd] = useState(old?.end || '')
+  const [percent, setPercent] = useState(oldPercent)
   const [yearly, setYearly] = useState(old?.yearly || false)
   const [oldPicture, oldColour] = (old?.theme || 'flower+pink').split('+')
   const [picture, setPicture] = useState(oldPicture as PictureName)
@@ -22,13 +23,14 @@ export default function FestivalForm({ old, busy, onSave, onClose }: { old?: Own
   const [first, second] = COLOURS[colour].colours
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); onSave({ name, greeting, theme, start, end, yearly }) }}>
-      <div inert><FestivalBar festival={{ key: 'preview', id: 'preview', name, greeting: words, theme, start: start || nepalDay(Date.now()), end: end || start || nepalDay(Date.now()), mode: 'on' }} /><FestivalGarland theme={theme} /></div>
+    <form onSubmit={(event) => { event.preventDefault(); onSave({ name, greeting, theme, start, end, yearly, percent }) }}>
+      <div inert><FestivalBar festival={{ key: 'preview', id: 'preview', name, greeting: words, theme, start: start || nepalDay(Date.now()), end: end || start || nepalDay(Date.now()), mode: 'on', percent }} /><FestivalGarland theme={theme} /></div>
       <div className="grid gap-4 p-4 sm:grid-cols-2">
         <label className="label">Festival name<input required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="Mother's Day" className="field" /></label>
         <label className="label">Words on the website (optional)<input maxLength={80} value={greeting} onChange={(event) => setGreeting(event.target.value)} placeholder={words} className="field" /></label>
         <label className="label">First day<input type="date" required value={start} onChange={(event) => setStart(event.target.value)} className="field" /></label>
         <label className="label">Last day<input type="date" required min={start || undefined} value={end} onChange={(event) => setEnd(event.target.value)} className="field" /></label>
+        <label className="label">Offer<select value={percent} onChange={(event) => setPercent(Number(event.target.value))} className="field">{PERCENTS.map((value) => <option key={value} value={value}>{value}% off</option>)}</select></label>
         <fieldset className="sm:col-span-2"><legend className="label mb-2">Picture</legend>
           <div className="flex flex-wrap gap-2">{(Object.keys(PICTURES) as PictureName[]).map((value) => (
             <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-background px-3 text-sm has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-focus-visible:outline-2">

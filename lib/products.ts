@@ -1,7 +1,8 @@
 import { cache } from 'react'
 import neverDiscounted from '@/data/never-discounted.json'
 import sourceProducts from '@/data/products.json'
-import { offerPrice } from '@/lib/festivals'
+import smallOfferOnly from '@/data/small-offer-only.json'
+import { NORMAL_PERCENT, offerPrice } from '@/lib/festivals'
 import { renewWithin, RETRY } from '@/lib/page-life'
 import { isBundledPhoto, needsPhotoCredit, photoKey } from '@/lib/product-photos'
 import type { Product, ProductDepartment } from '@/lib/product-types'
@@ -127,13 +128,23 @@ async function withPhotos(list: Product[]) {
 }
 
 const FULL_PRICE = new Set<string>(neverDiscounted)
-/** During a festival almost everything is 2 to 2.5 percent under its normal price. Products with a very small margin are left out. */
+const SMALL_OFFER = new Set<string>(smallOfferOnly)
+/**
+ * A bigger offer is only for products that were checked against it at their price in data/products.json. All others keep
+ * the small one: new products, products whose price was lowered in Admin, and the ones in data/small-offer-only.json.
+ */
+function percentFor(product: Product, chosen: number) {
+  if (chosen <= NORMAL_PERCENT) return chosen
+  const checked = fileProductsByKey.get(product.slug)?.price
+  return !SMALL_OFFER.has(product.slug) && checked && product.price !== null && product.price >= checked ? chosen : NORMAL_PERCENT
+}
+/** During a festival almost everything costs less: 2 to 2.5 percent, or what the team chose. Products with a very small margin are left out. */
 async function withFestivalPrices(list: Product[]) {
   const { getFestival } = await import('@/lib/festival-store')
   const festival = await getFestival()
   if (festival?.mode !== 'on') return list
   return list.map((product) => {
-    const price = FULL_PRICE.has(product.slug) ? null : offerPrice(product.price, product.slug, festival.key)
+    const price = FULL_PRICE.has(product.slug) ? null : offerPrice(product.price, product.slug, festival.key, percentFor(product, festival.percent))
     return price === null || product.price === null ? product : { ...product, price, oldPrice: product.price }
   })
 }

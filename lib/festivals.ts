@@ -44,12 +44,17 @@ export function lookOf(theme: ThemeName): Look {
 }
 export type FestivalMode = 'on' | 'look' | 'off'
 /** start and end are days in Nepal, both included. */
-export type Festival = { key: string; id: string; name: string; greeting: string; theme: ThemeName; start: string; end: string; mode: FestivalMode; changed?: boolean; own?: OwnFestival }
+export type Festival = { key: string; id: string; name: string; greeting: string; theme: ThemeName; start: string; end: string; mode: FestivalMode; percent: number; changed?: boolean; own?: OwnFestival }
 /** A festival that the team made in Admin. A yearly one comes back on the same days every year. */
 export type OwnFestival = { id: string; name: string; greeting: string; theme: ThemeName; start: string; end: string; yearly: boolean }
-/** What the team changed: a mode for a festival, other dates for one year, and its own festivals. */
-export type FestivalSettings = { modes: Record<string, FestivalMode>; dates: Record<string, [string, string]>; own: OwnFestival[] }
-export const NO_CHANGES: FestivalSettings = { modes: {}, dates: {}, own: [] }
+/** What the team changed: a mode or an offer percentage for a festival, other dates for one year, and its own festivals. */
+export type FestivalSettings = { modes: Record<string, FestivalMode>; percents: Record<string, number>; dates: Record<string, [string, string]>; own: OwnFestival[] }
+export const NO_CHANGES: FestivalSettings = { modes: {}, percents: {}, dates: {}, own: [] }
+
+/** The offer when nobody changed it, and the most that can be chosen. Above 10% many products would be sold under their cost. */
+export const NORMAL_PERCENT = 2
+export const PERCENTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+export const isPercent = (value: unknown): value is number => PERCENTS.includes(value as number)
 
 const DAY = 86_400_000
 const NEPAL = 345 * 60_000 // UTC+5:45
@@ -97,7 +102,7 @@ function comingOwn(own: OwnFestival, settings: FestivalSettings, today: string):
   let years = own.yearly ? Math.max(0, Number(today.slice(0, 4)) - 1 - first) : 0
   while (own.yearly && yearsLater(own, years)[1] < today) years += 1
   const [start, end] = yearsLater(own, years)
-  return { key: `${own.id}-${start.slice(0, 4)}`, id: own.id, name: own.name, greeting: own.greeting, theme: own.theme, start, end, mode: settings.modes[own.id] || 'on', own }
+  return { key: `${own.id}-${start.slice(0, 4)}`, id: own.id, name: own.name, greeting: own.greeting, theme: own.theme, start, end, mode: settings.modes[own.id] || 'on', percent: settings.percents[own.id] || NORMAL_PERCENT, own }
 }
 
 /** Every festival once, running or coming next, the nearest one first. Finished ones of the team are last. */
@@ -107,7 +112,7 @@ export function comingFestivals(settings: FestivalSettings, now = Date.now()): F
     const years = [year - 1, year, year + 1].map((each): Festival => {
       const key = `${plan.id}-${each}`
       const [start, end] = settings.dates[key] || days(each)
-      return { ...plan, key, start, end, mode: settings.modes[plan.id] || 'on', changed: Boolean(settings.dates[key]) }
+      return { ...plan, key, start, end, mode: settings.modes[plan.id] || 'on', percent: settings.percents[plan.id] || NORMAL_PERCENT, changed: Boolean(settings.dates[key]) }
     })
     return years.find((festival) => festival.end >= today) || years[2]
   })
@@ -128,13 +133,14 @@ export function festivalDay(day: string, withYear = false) {
 }
 
 /**
- * The offer price: 2 to 2.5 percent under the normal price, in whole rupees. Every product gets its own number, which
- * stays the same during the whole festival. null under Rs. 40, where one rupee is already more than that.
+ * The offer price in whole rupees: the chosen percentage under the normal price, or up to half a percent more (2 to 2.5).
+ * Every product gets its own number, which stays the same during the whole festival. null when one rupee is already
+ * more than that (under Rs. 40 at 2%).
  */
-export function offerPrice(price: number | null, slug: string, key: string) {
-  if (price === null || price < 40) return null
+export function offerPrice(price: number | null, slug: string, key: string, percent = NORMAL_PERCENT) {
+  if (price === null || price * (2 * percent + 1) < 200) return null
   let hash = 2166136261
   for (const letter of `${key}|${slug}`) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0
-  const least = Math.ceil(price / 50), most = Math.floor(price / 40)
+  const least = Math.ceil((price * percent) / 100), most = Math.floor((price * (2 * percent + 1)) / 200)
   return price - (most > least ? least + (hash % (most - least + 1)) : least)
 }

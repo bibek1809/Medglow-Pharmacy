@@ -6,9 +6,9 @@ import { AdminHeading, useCanEdit } from '@/components/AdminShell'
 import FestivalForm from '@/components/AdminFestivalForm'
 import { FestivalBar, FestivalGarland } from '@/components/FestivalDecor'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { festivalDay, nepalDay, type Festival, type FestivalMode } from '@/lib/festivals'
+import { festivalDay, nepalDay, PERCENTS, type Festival, type FestivalMode } from '@/lib/festivals'
 
-const MODES: [FestivalMode, string][] = [['on', 'Festival look and 2% off'], ['look', 'Festival look only'], ['off', 'Nothing']]
+const MODES: [FestivalMode, string][] = [['on', 'Festival look and offer'], ['look', 'Festival look only'], ['off', 'Nothing']]
 
 const finished = (festival: Festival) => festival.end < nepalDay(Date.now())
 
@@ -33,7 +33,7 @@ export default function AdminFestivals() {
 
   return (
     <>
-      <AdminHeading title="Festivals" text="The website puts on the festival look and the 2% offer by itself, and takes them off again. You do not need to do anything." />
+      <AdminHeading title="Festivals" text="The website puts on the festival look and the offer by itself, and takes them off again. The offer is 2% until you choose another percentage." />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       <div className="mb-5">{form === 'new'
@@ -49,12 +49,13 @@ export default function AdminFestivals() {
                 <p className="text-sm text-muted-foreground">{festivalDay(festival.start)} to {festivalDay(festival.end, true)}{festival.changed ? ' (your dates)' : ''}{festival.own ? (festival.own.yearly ? ' · yours, every year' : finished(festival) ? ' · yours, finished' : ' · yours, one time') : ''}</p>
               </div>
               <label className="text-sm"><span className="sr-only">What the website shows at {festival.name}</span><select value={festival.mode} disabled={busy || !canEdit} onChange={(event) => { const mode = event.target.value as FestivalMode; change({ key: festival.key, mode }, `${festival.name}: ${MODES.find(([value]) => value === mode)?.[1]}.`) }} className="field mt-0">{MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              {festival.mode === 'on' && <label className="text-sm"><span className="sr-only">Offer at {festival.name}</span><select value={festival.percent} disabled={busy || !canEdit} onChange={(event) => { const percent = Number(event.target.value); change({ key: festival.key, percent }, `${festival.name}: ${percent}% off.${now === festival.key ? ' The website shows the new prices in a moment.' : ''}`) }} className="field mt-0">{PERCENTS.map((value) => <option key={value} value={value}>{value}% off</option>)}</select></label>}
               {festival.own ? <>
                 <button data-edit type="button" aria-expanded={form === festival.id} onClick={() => setForm(form === festival.id ? '' : festival.id)} className="btn btn-outline btn-small">{form === festival.id ? 'Close' : 'Edit'}</button>
                 <button data-edit type="button" disabled={busy} onClick={() => { if (window.confirm(`Delete ${festival.name}? This cannot be undone.`)) change({ id: festival.id }, `${festival.name} is deleted.`, 'DELETE') }} className="btn btn-outline btn-small">Delete</button>
               </> : <button data-edit type="button" aria-expanded={open === festival.key} onClick={() => { setOpen(open === festival.key ? '' : festival.key); setDates([festival.start, festival.end]) }} className="btn btn-outline btn-small">{open === festival.key ? 'Close' : 'Look and dates'}</button>}
             </div>
-            {festival.own && form === festival.id && <div className="border-t border-border"><FestivalForm old={festival.own} busy={busy} onClose={() => setForm('')} onSave={async (own) => { if (await change({ ...own, id: festival.id }, `${own.name} is saved.`, 'POST')) setForm('') }} /></div>}
+            {festival.own && form === festival.id && <div className="border-t border-border"><FestivalForm old={festival.own} oldPercent={festival.percent} busy={busy} onClose={() => setForm('')} onSave={async (own) => { if (await change({ ...own, id: festival.id }, `${own.name} is saved.`, 'POST')) setForm('') }} /></div>}
             {open === festival.key && <div className="border-t border-border">
               <div inert><FestivalBar festival={festival} /><FestivalGarland theme={festival.theme} /></div>
               <form onSubmit={(event) => { event.preventDefault(); change({ key: festival.key, dates }, `The dates of ${festival.name} are saved.`) }} className="flex flex-wrap items-end gap-3 p-4">
@@ -67,7 +68,7 @@ export default function AdminFestivals() {
           </li>
         ))}
       </ul>
-      <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground">The offer takes 2 to 2.5% off your normal price, and the normal price is shown crossed out. Products that would be sold under your cost keep their normal price. Holi, Teej, Dashain and Tihar follow the moon: compare the dates with the Nepali calendar once a year.</p>
+      <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground">The offer takes your percentage off the normal price, or up to half a percent more (2 to 2.5%), and the normal price is shown crossed out. Products with a very small profit keep their normal price or get only 2%, and so do new products and prices you lowered. 10% is the most, because above it many products would be sold under your cost. Holi, Teej, Dashain and Tihar follow the moon: compare the dates with the Nepali calendar once a year.</p>
     </>
   )
 }
