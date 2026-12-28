@@ -61,6 +61,63 @@ export function makePlan({ week, team, wishes, leaves, random = Math.random }: {
   return plan
 }
 
+export type ShiftChange = { id: string; day: string; from: Shift; to: Shift }
+export type Gap = { day: string; shift: WorkShift }
+
+/**
+ * Leave was approved after the schedule was made. Fills only the shifts that the person on leave leaves empty:
+ * first somebody from the fuller shift moves, then somebody swaps their day off with another day of the same week.
+ * Days up to and including "today" stay, because people are already at work. All other days stay as they are.
+ */
+export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; wishes: Wish[]; leaves: Away[]; leave: Away; random?: () => number }): { plan: Plan; changes: ShiftChange[]; gaps: Gap[] } {
+  const days = weekDays(week)
+  const plan: Plan = Object.fromEntries(Object.entries(old).map(([id, row]) => [id, [...row]]))
+  const members = team.filter((member) => plan[member.id])
+  const wishOf = new Map(wishes.map((wish) => [wish.employee_id, wish]))
+  const away = (id: string, day: string) => [...leaves, leave].some((item) => item.employee_id === id && item.status === 'approved' && !item.half && item.start_date <= day && item.end_date >= day)
+  const free = (member: Member, index: number) => member.joined_on <= days[index] && !away(member.id, days[index])
+  const on = (index: number, shift: Shift) => members.filter((member) => free(member, index) && plan[member.id][index] === shift)
+  // The other days of the person on leave stay as they are.
+  const canChange = (member: Member) => member.id !== leave.employee_id
+  const otherOf = (shift: WorkShift): WorkShift => (shift === 'morning' ? 'evening' : 'morning')
+  // Who is asked first: nobody loses a wish if somebody else can do it, and the head comes last.
+  const cost = (member: Member, index: number, loses: 'M' | 'E' | 'off') => {
+    const wish = wishOf.get(member.id)
+    return (loses === 'off' ? wish?.day_off === index : wish?.shifts[index] === loses) ? 10 : member.level === 'head' ? 2 : 0
+  }
+  const move = (index: number, shift: WorkShift) => {
+    const from = otherOf(shift), people = on(index, from)
+    if (people.length < 2) return false
+    const best = people.filter(canChange).map((member) => ({ member, score: cost(member, index, SHIFTS[from].letter) + random() })).sort((a, b) => a.score - b.score)[0]
+    if (!best) return false
+    plan[best.member.id][index] = shift
+    return true
+  }
+  const swap = (index: number, shift: WorkShift) => {
+    const options = on(index, 'off').filter(canChange).flatMap((member) => days.flatMap((day, other) => {
+      const works = plan[member.id][other]
+      if (day <= today || other === index || works === 'off' || !free(member, other)) return []
+      const same = on(other, works).length - 1, rest = on(other, otherOf(works)).length
+      if (!same && !(rest >= 2 && on(other, otherOf(works)).some(canChange))) return [] // that day would get an empty shift instead
+      return [{ member, other, works, same, score: cost(member, index, 'off') + (same ? 0 : 5) - (same + rest) * 0.1 + random() * 0.05 }]
+    })).sort((a, b) => a.score - b.score)
+    const best = options[0]
+    if (!best) return false
+    plan[best.member.id][index] = shift
+    plan[best.member.id][best.other] = 'off'
+    if (!best.same) move(best.other, best.works)
+    return true
+  }
+  const gaps: Gap[] = []
+  days.forEach((day, index) => {
+    const shift = old[leave.employee_id]?.[index]
+    if (leave.half || leave.status !== 'approved' || day < today || day < leave.start_date || day > leave.end_date || !shift || shift === 'off' || on(index, shift).length) return
+    if (day === today || !(move(index, shift) || swap(index, shift))) gaps.push({ day, shift })
+  })
+  const changes = members.flatMap((member) => days.flatMap((day, index): ShiftChange[] => (plan[member.id][index] === old[member.id][index] ? [] : [{ id: member.id, day, from: old[member.id][index], to: plan[member.id][index] }])))
+  return { plan, changes, gaps }
+}
+
 /** What a person who makes the schedule should look at again. */
 export function planProblems({ week, plan, team, leaves }: { week: string; plan: Plan; team: (Member & { name: string })[]; leaves: Away[] }) {
   const problems: string[] = []

@@ -1,5 +1,5 @@
 import { text } from '@/lib/form-input'
-import { allow, broken, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, personName, readHolidays, readLeave, readSchedules, reply } from '@/lib/staff'
+import { allow, broken, coverApprovedLeave, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, personName, readHolidays, readLeave, readSchedules, reply } from '@/lib/staff'
 import { staffMonths } from '@/lib/staff-months'
 import { addDays, HALVES, isDay, leaveDays, nepalDay, shiftFinder, type Employee, type Half, type Leave } from '@/lib/staff-types'
 
@@ -68,6 +68,8 @@ export async function PATCH(request: Request) {
     if (updateError) throw updateError
     if (!changed?.length) return fail('Somebody already answered this request. Refresh the page.', 409)
     const mailed = action === 'cancel' ? undefined : await mailLeaveDecision(row.employees, { ...row, days: Number(row.days), status, decision_note: note }, personName(person)).catch(() => false)
-    return reply({ success: true, mailed })
+    // The leave stays approved if this does not work. Then the approver is told to look at the schedule.
+    const schedule = action === 'approve' ? await coverApprovedLeave(db, { ...row, days: Number(row.days), status: 'approved' }).catch((problem) => { broken('schedule not changed after leave', problem); return null }) : undefined
+    return reply({ success: true, mailed, schedule })
   } catch (error) { return broken('leave not changed', error) }
 }

@@ -7,8 +7,8 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { makePlan, weekEnd } from '@/lib/staff-schedule'
-import { addDays, HALVES, isWeekDue, nepalDay, SHIFTS, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { coverLeave, makePlan, weekEnd, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { addDays, HALVES, isWeekDue, nepalDay, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -186,6 +186,39 @@ export async function ensureSchedules(db: Db) {
     if (saveError) throw saveError
     await mailSchedule(team, start, plan, 'The website').catch(() => false)
   }
+}
+
+const shiftText = (shift: Shift) => (shift === 'off' ? 'day off' : `${SHIFTS[shift].name.toLowerCase()} (${SHIFTS[shift].hours})`)
+
+/** Leave was approved: schedules that are already made get somebody else for the shifts that would be empty. Schedules made later count the leave by themselves. */
+export async function coverApprovedLeave(db: Db, leave: Leave) {
+  const today = nepalDay(), changes: ShiftChange[] = [], gaps: Gap[] = []
+  if (leave.half || leave.end_date < today) return { changed: [], empty: [], mailed: undefined }
+  const staff = await readEmployees(db, true), from = leave.start_date > today ? leave.start_date : today
+  for (const { week_start: week } of await readSchedules(db, from, leave.end_date)) {
+    for (let attempt = 0; ; attempt++) {
+      // Read again each time, so a schedule that somebody saves at this moment is never overwritten.
+      const [[schedule], wishes, leaves] = await Promise.all([readSchedules(db, week, week), readWishes(db, week), readLeave(db, week, weekEnd(week))])
+      if (!schedule) break
+      const result = coverLeave({ week, today, plan: schedule.plan, team: teamOf(staff, week), wishes, leaves, leave })
+      if (result.changes.length) {
+        const { data, error } = await db.from('staff_schedules').update({ plan: result.plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
+        if (error) throw error
+        if (!data?.length) { if (attempt < 3) continue; throw new Error('schedule is being changed') }
+      }
+      changes.push(...result.changes); gaps.push(...result.gaps)
+      break
+    }
+  }
+  const nameOf = (id: string) => staff.find((row) => row.id === id)?.full_name || ''
+  const lineOf = (change: ShiftChange) => `${showDay(change.day)}: ${shiftText(change.to)} instead of ${shiftText(change.from)}`
+  const empty = gaps.map((gap) => `${showDay(gap.day)}, ${shiftText(gap.shift)}`)
+  const moved = staff.filter((row) => changes.some((change) => change.id === row.id))
+  const mailed = moved.length ? await sendMail({
+    to: moved.map((row) => row.email), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
+    text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...changes.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
+  }).catch(() => false) : undefined
+  return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
 
 export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {

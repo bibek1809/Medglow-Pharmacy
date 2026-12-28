@@ -10,6 +10,9 @@ type Named<T> = T & { name: string; jobTitle: string }
 type Member = { id: string; name: string; jobTitle: string; shift: Shift | null; check_in: string | null; check_out: string | null; status: Decision | null; leave: { kind: LeaveKind; half: Half } | null }
 type Data = { today: string; todayNepali: string; leaves: Named<Leave & { nepali: string }>[]; checks: Named<Attendance>[]; team: Member[]; soon: { id: string; name: string; start_date: string; end_date: string; half: Half }[] }
 
+/** What the website changed in the schedule after leave was approved. null: it did not work. */
+type Cover = { changed: string[]; empty: string[]; mailed?: boolean }
+
 export default function StaffApprovals() {
   const { reload: reloadMenu } = useStaff()
   const [data, setData] = useState<Data | null>(null)
@@ -17,14 +20,16 @@ export default function StaffApprovals() {
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [cover, setCover] = useState<Cover | null | undefined>()
   const load = useCallback(() => adminFetch<Data>('/api/staff/approvals').then(setData), [])
   useEffect(() => { load().catch((problem) => setError(errorText(problem))) }, [load])
 
   async function decide(url: string, id: string, action: 'approve' | 'reject', name: string) {
-    setBusy(id); setError(''); setMessage('')
+    setBusy(id); setError(''); setMessage(''); setCover(undefined)
     try {
-      const { mailed } = await adminFetch<{ mailed?: boolean }>(url, { method: 'PATCH', body: { id, action, note: notes[id] || '' } })
+      const { mailed, schedule } = await adminFetch<{ mailed?: boolean; schedule?: Cover | null }>(url, { method: 'PATCH', body: { id, action, note: notes[id] || '' } })
       setMessage(`${action === 'approve' ? 'Approved' : 'Not approved'}: ${name}.${mailed === true ? ' They got an email.' : mailed === false ? ' The email could not be sent, but they see it on their staff page.' : ''}`)
+      setCover(schedule)
     } catch (problem) { setError(errorText(problem)) }
     await load().catch(() => undefined); reloadMenu(); setBusy('')
   }
@@ -39,6 +44,9 @@ export default function StaffApprovals() {
     <>
       <AdminHeading title="Leave and check-ins" text={data ? `${showDay(data.today)} · ${data.todayNepali}` : 'Loading…'} />
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
+      {cover === null && <p role="alert" className="note-error mb-4">The leave is approved, but the schedule could not be changed. Please open the schedule and check these days.</p>}
+      {cover && cover.changed.length > 0 && <div role="status" className="note-ok mb-4"><p className="font-semibold">The website changed the schedule, so no shift stays empty:</p><ul className="mt-1 list-disc pl-5">{cover.changed.map((line) => <li key={line}>{line}</li>)}</ul><p className="mt-1">{cover.mailed ? 'These people got an email.' : 'The email could not be sent. Please tell them.'}</p></div>}
+      {cover && cover.empty.length > 0 && <div role="alert" className="note-error mb-4"><p className="font-semibold">Nobody can take these shifts. Please change the schedule by hand:</p><ul className="mt-1 list-disc pl-5">{cover.empty.map((line) => <li key={line}>{line}</li>)}</ul></div>}
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {data && <>
         <h2 className="mb-3 text-lg font-semibold">Leave requests</h2>
