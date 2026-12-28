@@ -12,6 +12,7 @@ type Cart = {
   loginOn: boolean
   user: Customer | null
   signOut: () => void
+  leaving: boolean
   lines: CartLine[]
   count: number
   add: (product: CardProduct) => void
@@ -165,11 +166,15 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   }, [])
   const clear = useCallback(() => setLines([]), [])
   // The cart stays in the account, and leaves this device, which other people may use.
+  const [leaving, setLeaving] = useState(false)
   const signOut = useCallback(async () => {
+    setLeaving(true)
     const saving: Promise<unknown>[] = []
     window.dispatchEvent(new CustomEvent(BEFORE_SIGN_OUT, { detail: saving }))
-    await Promise.allSettled(saving)
-    await fetch('/api/account', { method: 'DELETE' }).catch(() => {})
+    // Saving the chat may never hold up signing out for long.
+    await Promise.race([Promise.allSettled(saving), new Promise((done) => setTimeout(done, 2_000))])
+    const gone = await fetch('/api/account', { method: 'DELETE', signal: AbortSignal.timeout(15_000) }).then((response) => response.ok, () => false)
+    if (!gone) { setLeaving(false); window.alert('You are still signed in. Please check your internet and try again.'); return }
     syncing.current = false
     for (const key of [STORAGE_KEY, OWNER_KEY, UNSAVED_KEY, 'medglow-checkout-details']) store.set(key, null)
     try { for (const key of ['medglow-chat', 'medglow-chat-saved', 'medglow-chat-owner', 'medglow-hello']) sessionStorage.removeItem(key) } catch { /* storage is off */ }
@@ -180,7 +185,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
 
   const count = lines.reduce((total, line) => total + line.quantity, 0)
   const subtotal = lines.reduce((total, line) => total + (canOrder(line.product) ? (line.product.price || 0) * line.quantity : 0), 0)
-  const value = useMemo(() => ({ loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart, markSoldOut }), [loginOn, user, signOut, lines, count, add, setQuantity, clear, openCart, markSoldOut])
+  const value = useMemo(() => ({ loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut }), [loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut])
 
   return (
     <CartContext.Provider value={value}>

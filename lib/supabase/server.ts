@@ -41,6 +41,16 @@ export async function createClient() {
   )
 }
 
+/** Signs out on this device. The login cookies always go, also when Supabase is slow or does not answer. */
+export async function signOutHere() {
+  try {
+    const supabase = await createClient()
+    await Promise.race([supabase.auth.signOut({ scope: 'local' }), new Promise((done) => setTimeout(done, 4_000))])
+  } catch { /* the cookies are removed below */ }
+  const store = await cookies()
+  for (const { name } of store.getAll()) if (name.startsWith('sb-')) store.set(name, '', { ...SESSION_COOKIE, maxAge: 0 })
+}
+
 /**
  * Admin client using service role key to bypass RLS policies.
  * Use ONLY for server-side admin operations.

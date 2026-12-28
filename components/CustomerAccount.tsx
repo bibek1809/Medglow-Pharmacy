@@ -14,7 +14,7 @@ type Booking = { id: string; booking_number: string; camp_title: string; when: s
 
 /** Everything a signed-in customer has with us: orders, order again, and camp bookings. */
 export default function CustomerAccount() {
-  const { loginOn, user, signOut, add, setQuantity, openCart } = useCart()
+  const { loginOn, user, signOut, leaving, add, setQuantity, openCart } = useCart()
   const [state, setState] = useState<'loading' | 'out' | 'ready' | 'error'>('loading')
   const [orders, setOrders] = useState<Order[]>([])
   const [bookings, setBookings] = useState<Booking[]>([])
@@ -54,7 +54,7 @@ export default function CustomerAccount() {
   return (
     <>
       <h1 className="display mt-5">{user?.name ? `Namaste, ${user.name.split(' ')[0]}` : 'My account'}</h1>
-      {user && <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground"><span className="break-all">{user.email}</span><button type="button" onClick={signOut} className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline underline-offset-4"><LogOut className="size-4" aria-hidden="true" />Sign out</button></p>}
+      {user && <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground"><span className="break-all">{user.email}</span><button type="button" onClick={signOut} disabled={leaving} className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline underline-offset-4"><LogOut className="size-4" aria-hidden="true" />{leaving ? 'Signing out…' : 'Sign out'}</button></p>}
       {state === 'loading' && <p role="status" className="mt-8 text-muted-foreground">Loading your orders…</p>}
       {state === 'error' && <div role="alert" className="note-error mt-8 flex flex-wrap items-center justify-between gap-3"><p>Your orders could not be loaded.</p><button type="button" onClick={load} className="btn btn-outline btn-small">Try again</button></div>}
       {state === 'ready' && <>

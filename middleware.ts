@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { countRequest, visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
+import { siteConfig } from '@/lib/site-config'
 import { fetchWithTimeout, supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
 const MINUTE = 60_000
@@ -118,6 +119,15 @@ export async function middleware(request: NextRequest) {
       const wait = countRequest(`${rule.name}:${windowMs}:${visitor}`, limit, windowMs)
       if (wait) return tooManyRequestsResponse(limit, wait, rule.name === 'pages')
     }
+  }
+
+  // A login and a cart belong to one address, so www visitors always continue on the main one.
+  const mainSite = new URL(siteConfig.url)
+  if (request.headers.get('host') === `www.${mainSite.host}` && ['GET', 'HEAD'].includes(request.method) && !pathname.startsWith('/api/')) {
+    // Only the path is taken over, so an odd address can never lead to another website.
+    mainSite.pathname = pathname
+    mainSite.search = request.nextUrl.search
+    return applyHeaders(NextResponse.redirect(mainSite, 308))
   }
 
   // Anything that changes data must come from this website.

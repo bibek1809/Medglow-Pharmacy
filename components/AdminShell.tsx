@@ -72,7 +72,8 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
 
   async function logout() {
     setLeaving(true)
-    await fetch('/api/admin/session', { method: 'DELETE' }).catch(() => undefined)
+    const gone = await fetch('/api/admin/session', { method: 'DELETE', signal: AbortSignal.timeout(15_000) }).then((response) => response.ok, () => false)
+    if (!gone) { setLeaving(false); window.alert('You are still logged in. Please check your internet and try again.'); return }
     window.location.assign(pathname.startsWith('/staff') ? '/staff' : '/admin')
   }
   const sections = [{ id: 'hris', href: hrisHome, label: 'HRIS' }, { id: 'website', href: '/admin', label: 'Website' }]
@@ -84,7 +85,7 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
           <Link href={section === 'hris' ? hrisHome : '/admin'} className="flex items-center gap-2.5 font-bold"><LogoMark />MedGlow team</Link>
           <div className="flex gap-2 lg:hidden">
             <a href="/" target="_blank" rel="noopener" aria-label="Open the shop website" className="btn btn-outline btn-small"><ExternalLink className="size-4" aria-hidden="true" /></a>
-            <button type="button" onClick={logout} disabled={leaving} aria-label="Log out" className="btn btn-outline btn-small"><LogOut className="size-4" aria-hidden="true" /></button>
+            <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small whitespace-nowrap"><LogOut className="size-4" aria-hidden="true" />{leaving ? 'Leaving…' : 'Log out'}</button>
           </div>
         </div>
         <nav aria-label="Sections" className="mx-4 mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">

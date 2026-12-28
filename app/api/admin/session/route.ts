@@ -1,5 +1,5 @@
 import { getViewer } from '@/lib/admin-auth'
-import { createClient } from '@/lib/supabase/server'
+import { signOutHere } from '@/lib/supabase/server'
 
 export async function GET() {
   if (!(await getViewer())) return Response.json({ error: 'Admin access denied' }, { status: 401 })
@@ -8,7 +8,6 @@ export async function GET() {
 
 /** Log out on this device. */
 export async function DELETE() {
-  const supabase = await createClient()
-  await supabase.auth.signOut({ scope: 'local' })
+  await signOutHere()
   return Response.json({ success: true })
 }

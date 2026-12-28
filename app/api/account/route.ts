@@ -3,7 +3,7 @@ import { isAdminUser, isStaffUser } from '@/lib/admin-auth'
 import { getCustomer } from '@/lib/customer'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard, type CardProduct } from '@/lib/product-types'
-import { createClient } from '@/lib/supabase/server'
+import { signOutHere } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 const PRIVATE = { headers: { 'Cache-Control': 'private, no-store' } }
@@ -49,9 +49,6 @@ export async function PUT(request: Request) {
 
 /** Signs out on this device only. */
 export async function DELETE() {
-  try {
-    const supabase = await createClient()
-    await supabase.auth.signOut({ scope: 'local' })
-  } catch { /* already signed out */ }
+  await signOutHere()
   return Response.json({ ok: true }, PRIVATE)
 }
