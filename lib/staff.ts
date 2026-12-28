@@ -8,7 +8,7 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
@@ -243,6 +243,9 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
 
+/** One line for the emails while the team is small. */
+const headLine = (team: Employee[]) => { const head = coveringHead(team); return head && team.length > 1 ? [`${head.full_name} is at the shop from 7 am to 8 pm, because the team is still small.`, ''] : [] }
+
 function scheduleLines(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[] = []) {
   const days = weekDays(week)
   return team.flatMap((member) => [member.full_name, ...days.map((day, index) => {
@@ -316,10 +319,10 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const open = shiftProblems({ week, plan: schedule.plan, team: team.map((member) => ({ ...member, name: member.full_name, on_probation: false })), leaves })
   await sendOnce('schedule', week, {
     to: team.map((member) => member.email), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
-    text: ['Good morning,', '', `This is the work schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, schedule.plan, leaves), ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
+    text: ['Good morning,', '', `This is the work schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, schedule.plan, leaves), ...headLine(team), ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
   })
 }
 
 export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
-  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, plan), `${siteConfig.url}/staff/schedule`].join('\n') })
+  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, plan), ...headLine(team), `${siteConfig.url}/staff/schedule`].join('\n') })
 }

@@ -13,6 +13,8 @@ type Member = Pick<Employee, 'id' | 'level' | 'weekly_off' | 'joined_on' | 'on_p
 /** A head has a day off only when at least this many other employees, not counting probation, can keep the shop open. */
 export const HEAD_OFF_FROM = 2
 export const hasDayOff = (member: Pick<Member, 'level' | 'weekly_off'>, team: Pick<Member, 'level' | 'on_probation'>[]) => member.level === 'head' ? team.filter((other) => other.level !== 'head' && !other.on_probation).length >= HEAD_OFF_FROM : member.weekly_off !== null
+/** In a small team, as long as the head has no weekly day off, the head is at the shop from 7 am to 8 pm. Then no shift is empty and nobody is alone. */
+export const coveringHead = <T extends Pick<Member, 'level' | 'weekly_off' | 'on_probation'>>(team: T[]) => team.find((member) => member.level === 'head' && !hasDayOff(member, team))
 type Away = Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>
 
 export function makePlan({ week, team, wishes, leaves, random = Math.random }: { week: string; team: Member[]; wishes: Wish[]; leaves: Away[]; random?: () => number }): Plan {
@@ -159,9 +161,10 @@ export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave
     if (!best.same) move(best.other, best.works)
     return true
   }
-  const gaps: Gap[] = []
+  const gaps: Gap[] = [], allDay = coveringHead(members)
   days.forEach((day, index) => {
     const shift = old[leave.employee_id]?.[index]
+    if (allDay && canChange(allDay) && free(allDay, index) && plan[allDay.id][index] !== 'off') return
     if (leave.half || leave.status !== 'approved' || day < today || day < leave.start_date || day > leave.end_date || !shift || shift === 'off' || isFine(on(index, shift))) return
     if (day > today && (move(index, shift) || swap(index, shift))) return
     gaps.push({ day, shift })
@@ -176,13 +179,15 @@ export type Clash = { key: string; ids: string[]; text: string }
 /** Wishes that cannot all come true: too many people want the same day off, or everybody who works that day wants the same shift. */
 export function wishClashes(team: (Member & { name: string })[], wishes: Pick<Wish, 'employee_id' | 'week_start' | 'day_off' | 'shifts'>[]): Clash[] {
   const wishOf = new Map(wishes.map((wish) => [wish.employee_id, wish]))
+  const head = coveringHead(team)
   const perDay = Math.ceil(team.filter((member) => hasDayOff(member, team)).length / 7) || 1
   const list = (people: { name: string }[]) => people.map((member) => member.name).join(' and ')
   return weekDays(wishes[0]?.week_start || '2027-01-03').flatMap((day, index) => {
     const off = team.filter((member) => wishOf.get(member.id)?.day_off === index && hasDayOff(member, team))
     const working = team.filter((member) => member.joined_on <= day && !off.includes(member)), clashes: Clash[] = []
+    const allDay = working.some((member) => member === head)
     if (off.length > perDay) clashes.push({ key: `${index} off`, ids: off.map((member) => member.id), text: `${showDay(day)}: ${list(off)} want the day off.` })
-    for (const { letter, name } of Object.values(SHIFTS)) if (working.length > 1 && working.every((member) => wishOf.get(member.id)?.shifts[index] === letter)) clashes.push({ key: `${index} ${letter}`, ids: working.map((member) => member.id), text: `${showDay(day)}: ${list(working)} want the ${name.toLowerCase()} shift, so nobody has the other shift.` })
+    for (const { letter, name } of Object.values(SHIFTS)) if (!allDay && working.length > 1 && working.every((member) => wishOf.get(member.id)?.shifts[index] === letter)) clashes.push({ key: `${index} ${letter}`, ids: working.map((member) => member.id), text: `${showDay(day)}: ${list(working)} want the ${name.toLowerCase()} shift, so nobody has the other shift.` })
     return clashes
   })
 }
@@ -190,9 +195,11 @@ export function wishClashes(team: (Member & { name: string })[], wishes: Pick<Wi
 /** Shifts without anybody, and shifts where somebody on probation is alone. */
 export function shiftProblems({ week, plan, team, leaves }: Check) {
   const problems: string[] = []
+  const head = coveringHead(team)
   const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   weekDays(week).forEach((day, index) => {
     const here = team.filter((member) => member.joined_on <= day && !leaves.some((leave) => leave.employee_id === member.id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day))
+    if (here.some((member) => member === head && plan[member.id]?.[index] && plan[member.id][index] !== 'off')) return
     for (const [shift, { name }] of Object.entries(SHIFTS)) {
       const people = here.filter((member) => plan[member.id]?.[index] === shift)
       if (here.length && !people.length) problems.push(`${names[index]}: nobody has the ${name.toLowerCase()} shift.`)

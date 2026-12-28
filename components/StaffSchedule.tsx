@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Printer, Shuffle } from 'lucide-react'
 import Link from '@/components/AppLink'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { makePlan, planProblems, shiftProblems } from '@/lib/staff-schedule'
+import { coveringHead, makePlan, planProblems, shiftProblems } from '@/lib/staff-schedule'
 import { addDays, SHIFTS, showDates, WEEKDAYS, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish } from '@/lib/staff-types'
 
 export type ScheduleData = {
@@ -41,7 +41,7 @@ export default function StaffSchedule() {
   const { week, days, team, schedule, planner } = data
   const go = (step: number) => { setMessage(''); load(addDays(week, step * 7)) }
   const plan = draft || schedule?.plan || null
-  const editable = data.canChange
+  const editable = data.canChange, allDay = team.length > 1 ? coveringHead(team) : undefined
   const generate = () => {
     const fresh = makePlan({ week, team, wishes: data.wishes, leaves: data.leaves })
     // Days that are over stay as they were.
@@ -87,7 +87,7 @@ export default function StaffSchedule() {
           </tr>)}</tbody>
         </table>
       </div>}
-      <p className="mt-3 text-sm text-muted-foreground">Morning is 7 am to 3 pm. Evening is 12 pm to 8 pm.{schedule && !draft && (schedule.automatic ? ' The website made this schedule.' : ` Made by ${schedule.made_by}.`)}</p>
+      <p className="mt-3 text-sm text-muted-foreground">Morning is 7 am to 3 pm. Evening is 12 pm to 8 pm.{schedule && !draft && (schedule.automatic ? ' The website made this schedule.' : ` Made by ${schedule.made_by}.`)}{allDay && ` ${allDay.name} is at the shop from 7 am to 8 pm, because the team is still small.`}</p>
 
       {planner && !editable && week >= data.current && <p className="mt-2 text-sm text-muted-foreground">Only a head or an admin can change the schedule. From the Saturday before the week starts, only an admin.</p>}
 
