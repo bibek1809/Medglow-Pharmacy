@@ -18,15 +18,16 @@ export function sendShopMail({ subject, text }: { subject: string; text: string 
 }
 
 /** Plain text only, so nothing a visitor types can become a link or code in the email. */
-export async function sendMail({ to: people, subject, text }: { to: string[]; subject: string; text: string }) {
+export async function sendMail({ to: people, cc: copies = [], subject, text }: { to: string[]; cc?: string[]; subject: string; text: string }) {
   if (!isMailConfigured()) { console.error('Email not sent: RESEND_API_KEY is missing'); return false }
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
+  const cc = copies.map((email) => email.trim()).filter((email) => email && !to.includes(email))
   try {
     const response = await fetch(MAIL_API, {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.MAIL_FROM || 'MedGlow website <onboarding@resend.dev>', to, subject: subject.replace(/\s+/g, ' ').slice(0, 150), text }),
+      body: JSON.stringify({ from: process.env.MAIL_FROM || 'MedGlow website <onboarding@resend.dev>', to, ...(cc.length ? { cc } : {}), subject: subject.replace(/\s+/g, ' ').slice(0, 150), text }),
       signal: AbortSignal.timeout(10_000),
     })
     if (response.ok) return true

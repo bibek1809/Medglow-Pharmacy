@@ -143,7 +143,7 @@ Earlier changes:
 Pages: `/staff` for employees, and Admin -> Staff, Schedule, Leave and check-ins, Attendance, Users and roles.
 1. Supabase -> SQL Editor: run `supabase/migrations/20261228000000_staff.sql`. It only adds new tables.
 2. Vercel -> Environment Variables: add `SUPER_ADMIN_EMAILS` (separate several with commas), Production and Preview, and redeploy. Only these people see all users and give roles. Nobody can become a super admin on the website.
-3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page. A leave request goes: associate -> seniors, heads, admins; senior -> heads, admins; head -> admins.
+3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page. A leave request goes: associate -> seniors, heads, admins; senior -> heads, admins; head -> admins. It is one email: who answers it is in To, all others in CC.
 4. On the shop Wi-Fi: Admin -> Staff -> **This is the shop Wi-Fi**. A website cannot read the name of a Wi-Fi, so it compares the internet address. Press it again when the internet company changes the address.
 
 Two sections: **HRIS** (staff, schedule, wishes, leave, attendance) and **Website** (orders and everything on the website). All staff can look at the Website section, only admins change something there: reading uses `getViewer()`, changing uses `getAdminUser()`, and `data-edit` hides the buttons. Only the super admin adds or removes staff and switches roles.
