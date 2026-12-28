@@ -1,4 +1,4 @@
-import { getAdminUser as requireAdmin } from '@/lib/admin-auth'
+import { getAdminUser as requireAdmin, getViewer } from '@/lib/admin-auth'
 import { createAdminClient } from '@/lib/supabase/server'
 import { adToBs, parseReportDate } from '@/lib/nepali-date'
 
@@ -18,7 +18,7 @@ function clean(body: Record<string, unknown>) {
 }
 
 export async function GET() {
-  if (!await requireAdmin()) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!await getViewer()) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const { data, error } = await createAdminClient().from('admin_reports').select('*').order('report_date', { ascending: false })
   if (error) return Response.json({ error: 'The database did not answer. Please try again.' }, { status: 500 })
   const reports = (data ?? []).map((report) => ({ ...report, bs_date: adToBs(report.report_date) }))

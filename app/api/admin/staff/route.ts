@@ -1,0 +1,104 @@
+import { normalizePhone, text } from '@/lib/form-input'
+import { isAdminUser } from '@/lib/admin-auth'
+import { cleanEmail, everyone, nameOf } from '@/lib/people'
+import { allow, broken, fail, isId, readEmployees, readSettings, reply } from '@/lib/staff'
+import { isDay, LEVELS, nepalDay } from '@/lib/staff-types'
+
+export const dynamic = 'force-dynamic'
+
+const ONLY_SUPER = 'Only the super admin can add or remove staff and change roles.'
+
+/** Employees, and the logins that can become one. */
+export async function GET(request: Request) {
+  const access = await allow(request, 'admin')
+  if (!access.ok) return access.response
+  const { db, person } = access
+  try {
+    const [employees, settings, { users }] = await Promise.all([readEmployees(db), readSettings(db), everyone()])
+    const taken = new Set(employees.map((row) => row.email))
+    const logins = !person.roles ? [] : users.flatMap((user) => user.email && user.email_confirmed_at && !taken.has(user.email.toLowerCase()) ? [{ email: user.email.toLowerCase(), name: nameOf(user) }] : []).sort((a, b) => a.email.localeCompare(b.email)).slice(0, 3000)
+    const last = new Map(users.map((user) => [user.id, user.last_sign_in_at || null]))
+    return reply({ employees: employees.map((row) => ({ ...row, lastLogin: row.user_id ? last.get(row.user_id) || null : null })), logins, settings, today: nepalDay(), canChangeRoles: person.roles })
+  } catch (error) { return broken('employees not read', error) }
+}
+
+function readForm(body: Record<string, unknown>) {
+  const phone = String(body.phone ?? '').trim() ? normalizePhone(body.phone) : ''
+  const annual = Number(body.annual_leave), sick = Number(body.sick_leave), off = body.weekly_off === null ? null : Number(body.weekly_off)
+  const full_name = text(body.full_name, 80)
+  if (full_name.length < 2) return 'Please write the full name.'
+  if (phone === null) return 'Please check the mobile number.'
+  if (!Object.hasOwn(LEVELS, String(body.level))) return 'Please choose the type: head, senior or associate.'
+  if (!isDay(body.joined_on) || body.joined_on < '2000-01-01') return 'Please choose the first working day.'
+  if (off !== null && (!Number.isInteger(off) || off < 0 || off > 6)) return 'Please choose the weekly day off.'
+  if (![annual, sick].every((days) => days >= 0 && days <= 365 && Number.isInteger(days * 2))) return 'Leave days must be whole or half numbers.'
+  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick }
+}
+
+/** Only the super admin: makes an existing login an employee. An email that never signed in gets an account without a password; Google opens it. */
+export async function POST(request: Request) {
+  const access = await allow(request, 'admin')
+  if (!access.ok) return access.response
+  const { db, person } = access
+  if (!person.roles) return fail(ONLY_SUPER, 409)
+  const body = await request.json().catch(() => null)
+  const email = cleanEmail(body?.email)
+  if (!email) return fail('Please check the email address.')
+  const form = readForm(body)
+  if (typeof form === 'string') return fail(form)
+  try {
+    const { users } = await everyone()
+    let user = users.find((item) => item.email?.toLowerCase() === email)
+    if (user && !user.email_confirmed_at) return fail('This email is not confirmed yet. Ask them to sign in on the website with Google once, then add them here.', 409)
+    if (isAdminUser(user)) return fail('This person is an admin. Admins do not check in, so they are not on the staff list.', 409)
+    if (!user) {
+      const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true })
+      if (error || !data.user) throw error || new Error('no user')
+      user = data.user
+    }
+    const today = nepalDay()
+    const { error } = await db.from('employees').insert({ ...form, email, user_id: user.id, tracked_from: form.joined_on > today ? form.joined_on : today, created_by: person.user.email || '' })
+    if (error?.code === '23505') return fail('This person is already on the staff list.', 409)
+    if (error) throw error
+    const { error: markError } = await db.auth.admin.updateUserById(user.id, { app_metadata: { is_staff: true } })
+    if (markError) {
+      await db.from('employees').delete().eq('user_id', user.id)
+      throw markError
+    }
+    return reply({ success: true }, 201)
+  } catch (error) { return broken('employee not added', error) }
+}
+
+/** Admins change the details. Only the super admin changes the role, or closes and opens the access of somebody who left or came back. Nothing is deleted. */
+export async function PATCH(request: Request) {
+  const access = await allow(request, 'admin')
+  if (!access.ok) return access.response
+  const { db, person } = access
+  const body = await request.json().catch(() => null)
+  if (!isId(body?.id)) return fail('Invalid person.')
+  const now = new Date().toISOString()
+  try {
+    const { data: row, error } = await db.from('employees').select('id, user_id, email, level, is_active').eq('id', body.id).maybeSingle()
+    if (error) throw error
+    if (!row) return fail('This person was not found. Refresh the list.', 404)
+    if (person.employee?.id === row.id && !person.superAdmin) return fail('Another admin has to change your own staff record.', 409)
+    // The Edit form sends the whole record. Only a request without a name is about leaving or coming back.
+    if (typeof body.is_active === 'boolean' && body.full_name === undefined) {
+      if (!person.roles) return fail(ONLY_SUPER, 409)
+      if (!row.user_id) return fail('The login of this person no longer exists.', 409)
+      // Closing: the table first, because it decides. Opening: the login first.
+      const mark = () => db.auth.admin.updateUserById(row.user_id, { app_metadata: { is_staff: body.is_active } })
+      if (body.is_active) { const { error: markError } = await mark(); if (markError) throw markError }
+      const { error: saveError } = await db.from('employees').update({ is_active: body.is_active, ...(body.is_active && !row.is_active ? { tracked_from: nepalDay() } : {}), updated_at: now }).eq('id', row.id)
+      if (saveError) throw saveError
+      if (!body.is_active) { const { error: markError } = await mark(); if (markError) console.error('Staff mark not removed from the login', markError.code) }
+      return reply({ success: true })
+    }
+    const form = readForm(body)
+    if (typeof form === 'string') return fail(form)
+    if (form.level !== row.level && !person.roles) return fail(ONLY_SUPER, 409)
+    const { error: saveError } = await db.from('employees').update({ ...form, updated_at: now }).eq('id', row.id)
+    if (saveError) throw saveError
+    return reply({ success: true })
+  } catch (error) { return broken('employee not changed', error) }
+}

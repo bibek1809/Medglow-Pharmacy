@@ -14,5 +14,5 @@ export default function CustomerExtras() {
     const page = OLD_LINKS[window.location.hash]
     if (page && window.location.pathname === '/') window.location.replace(page)
   }, [])
-  return pathname?.startsWith('/admin') ? null : <GlowMayaChatbot />
+  return /^\/(admin|staff)(\/|$)/.test(pathname || '') ? null : <GlowMayaChatbot />
 }

@@ -26,7 +26,7 @@ export default function AdminPhotoViewer({ product, place, busy, error, onStep, 
           {onStep && <><button type="button" onClick={() => step(-1)} disabled={busy} aria-label="Previous product" className="absolute left-2 flex size-11 items-center justify-center rounded-full border border-border bg-card shadow hover:bg-muted"><ChevronLeft className="size-5" /></button><button type="button" onClick={() => step(1)} disabled={busy} aria-label="Next product" className="absolute right-2 flex size-11 items-center justify-center rounded-full border border-border bg-card shadow hover:bg-muted"><ChevronRight className="size-5" /></button></>}
         </div>
         {error && <p role="alert" className="note-error mt-4">{error}</p>}
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div data-edit className="mt-4 flex flex-wrap gap-2">
           <label className={`btn btn-primary cursor-pointer focus-within:outline-2 focus-within:outline-ring ${busy ? 'opacity-50' : ''}`}><ImagePlus className="size-4" aria-hidden="true" />{busy ? 'Saving…' : product.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) onPhoto(file); event.currentTarget.value = '' }} className="sr-only" /></label>
           <button type="button" onClick={onEdit} disabled={busy} className="btn btn-outline">Edit product</button>
           {canRemovePhoto(product.image) && <button type="button" onClick={onRemove} disabled={busy} className="btn btn-danger">Remove photo</button>}

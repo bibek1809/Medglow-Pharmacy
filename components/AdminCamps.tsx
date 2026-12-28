@@ -109,7 +109,7 @@ export default function AdminCamps() {
 
   return (
     <>
-      <AdminHeading title="Camps" text="Add camps, set the dates and follow up every booking. The list updates by itself every 30 seconds."><button type="button" onClick={() => openForm(null)} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add camp</button><button type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline"><Download className="size-4" aria-hidden="true" />Download list</button></AdminHeading>
+      <AdminHeading title="Camps" text="Add camps, set the dates and follow up every booking. The list updates by itself every 30 seconds."><button data-edit type="button" onClick={() => openForm(null)} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add camp</button><button data-edit type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline"><Download className="size-4" aria-hidden="true" />Download list</button></AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {done && <p role="status" className="note-ok mb-4">{done}</p>}
       {form ? <CampForm key={form.camp?.id || 'new'} camp={form.camp} onCancel={() => setForm(null)} onDelete={form.camp ? () => removeCamp(form.camp!) : undefined} onSaved={(message) => { setForm(null); setDone(message); load() }} /> : (
@@ -117,7 +117,7 @@ export default function AdminCamps() {
           <li key={camp.id} className="panel flex flex-col gap-3">
             <div className="flex-1"><h2 className="font-semibold">{camp.title}</h2><p className="mt-1 text-sm">{camp.date ? camp.when : 'No date yet'}</p><p className="mt-1 text-sm text-muted-foreground">{camp.place}</p></div>
             <p className="text-sm text-muted-foreground">{coming(camp)} booked · {camp.past ? 'Over, hidden on the website' : canBook(camp) ? 'Open for booking' : 'Booking closed'} · {camp.popup && camp.date && canBook(camp) ? 'In the pop-up' : 'Not in the pop-up'}</p>
-            <button type="button" onClick={() => openForm(camp)} className="btn btn-outline btn-small self-start">{camp.past ? 'Set a new date' : 'Change'}</button>
+            <button data-edit type="button" onClick={() => openForm(camp)} className="btn btn-outline btn-small self-start">{camp.past ? 'Set a new date' : 'Change'}</button>
           </li>
         ))}</ul>
       )}
@@ -143,11 +143,11 @@ export default function AdminCamps() {
                 {item.note && <p className="mt-3 break-words rounded-lg bg-muted p-2.5 text-sm">{item.note}</p>}
                 {item.alert_status === 'failed' && item.status === 'new' && <p className="note-error mt-3">The WhatsApp alert to the team failed. Please call this person.</p>}
                 <div className="mt-5 flex flex-wrap items-center gap-2">
-                  {next && <button type="button" disabled={busy} onClick={() => act(item.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
+                  {next && <button data-edit type="button" disabled={busy} onClick={() => act(item.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
                   <a href={whatsAppLink(item.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>
                   <a href={`tel:+${item.phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
                 </div>
-                <details className="mt-4 border-t border-border pt-3 text-sm">
+                <details data-edit className="mt-4 border-t border-border pt-3 text-sm">
                   <summary className="text-muted-foreground">More options</summary>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <select aria-label={`Status of ${item.booking_number}`} disabled={busy} value={item.status} onChange={(event) => act(item.id, { action: 'status', status: event.target.value })} className="field mt-0 w-auto py-1.5">{BOOKING_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>

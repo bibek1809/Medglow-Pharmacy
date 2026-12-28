@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { AdminHeading } from '@/components/AdminShell'
+import { AdminHeading, useCanEdit } from '@/components/AdminShell'
 import FestivalForm from '@/components/AdminFestivalForm'
 import { FestivalBar, FestivalGarland } from '@/components/FestivalDecor'
 import { adminFetch, errorText } from '@/lib/admin-client'
@@ -25,6 +25,7 @@ export default function AdminFestivals() {
   const load = useCallback(() => adminFetch<{ festivals: Festival[]; now: string | null }>('/api/admin/festivals').then((data) => { setFestivals(data.festivals || []); setNow(data.now) }), [])
   useEffect(() => { load().catch((problem) => { setError(errorText(problem)); setFestivals([]) }) }, [load])
 
+  const canEdit = useCanEdit()
   async function change(body: object, done: string, method: 'PATCH' | 'POST' | 'DELETE' = 'PATCH') {
     setBusy(true); setError(''); setMessage('')
     try { await adminFetch('/api/admin/festivals', { method, body }); await load(); setMessage(done); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false) }
@@ -37,7 +38,7 @@ export default function AdminFestivals() {
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       <div className="mb-5">{form === 'new'
         ? <div className="overflow-hidden rounded-2xl border border-border bg-card"><FestivalForm busy={busy} onClose={() => setForm('')} onSave={async (own) => { if (await change(own, `${own.name} is added. It starts by itself.`, 'POST')) setForm('') }} /></div>
-        : <button type="button" disabled={!festivals} onClick={() => setForm('new')} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add your own festival</button>}</div>
+        : <button data-edit type="button" disabled={!festivals} onClick={() => setForm('new')} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add your own festival</button>}</div>
       {!festivals && <p className="text-muted-foreground">Loading…</p>}
       <ul className="space-y-3">
         {(festivals || []).map((festival) => (
@@ -47,11 +48,11 @@ export default function AdminFestivals() {
                 <p className="font-semibold">{festival.name}{now === festival.key && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">On the website now</span>}</p>
                 <p className="text-sm text-muted-foreground">{festivalDay(festival.start)} to {festivalDay(festival.end, true)}{festival.changed ? ' (your dates)' : ''}{festival.own ? (festival.own.yearly ? ' · yours, every year' : finished(festival) ? ' · yours, finished' : ' · yours, one time') : ''}</p>
               </div>
-              <label className="text-sm"><span className="sr-only">What the website shows at {festival.name}</span><select value={festival.mode} disabled={busy} onChange={(event) => { const mode = event.target.value as FestivalMode; change({ key: festival.key, mode }, `${festival.name}: ${MODES.find(([value]) => value === mode)?.[1]}.`) }} className="field mt-0">{MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <label className="text-sm"><span className="sr-only">What the website shows at {festival.name}</span><select value={festival.mode} disabled={busy || !canEdit} onChange={(event) => { const mode = event.target.value as FestivalMode; change({ key: festival.key, mode }, `${festival.name}: ${MODES.find(([value]) => value === mode)?.[1]}.`) }} className="field mt-0">{MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               {festival.own ? <>
-                <button type="button" aria-expanded={form === festival.id} onClick={() => setForm(form === festival.id ? '' : festival.id)} className="btn btn-outline btn-small">{form === festival.id ? 'Close' : 'Edit'}</button>
-                <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Delete ${festival.name}? This cannot be undone.`)) change({ id: festival.id }, `${festival.name} is deleted.`, 'DELETE') }} className="btn btn-outline btn-small">Delete</button>
-              </> : <button type="button" aria-expanded={open === festival.key} onClick={() => { setOpen(open === festival.key ? '' : festival.key); setDates([festival.start, festival.end]) }} className="btn btn-outline btn-small">{open === festival.key ? 'Close' : 'Look and dates'}</button>}
+                <button data-edit type="button" aria-expanded={form === festival.id} onClick={() => setForm(form === festival.id ? '' : festival.id)} className="btn btn-outline btn-small">{form === festival.id ? 'Close' : 'Edit'}</button>
+                <button data-edit type="button" disabled={busy} onClick={() => { if (window.confirm(`Delete ${festival.name}? This cannot be undone.`)) change({ id: festival.id }, `${festival.name} is deleted.`, 'DELETE') }} className="btn btn-outline btn-small">Delete</button>
+              </> : <button data-edit type="button" aria-expanded={open === festival.key} onClick={() => { setOpen(open === festival.key ? '' : festival.key); setDates([festival.start, festival.end]) }} className="btn btn-outline btn-small">{open === festival.key ? 'Close' : 'Look and dates'}</button>}
             </div>
             {festival.own && form === festival.id && <div className="border-t border-border"><FestivalForm old={festival.own} busy={busy} onClose={() => setForm('')} onSave={async (own) => { if (await change({ ...own, id: festival.id }, `${own.name} is saved.`, 'POST')) setForm('') }} /></div>}
             {open === festival.key && <div className="border-t border-border">

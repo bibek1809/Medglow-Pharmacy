@@ -35,7 +35,7 @@ export default function AdminNews() {
       <AdminHeading title="Notices" text="Offers and news for the yellow line at the top of the website and the pop-up. Visitors see the pop-up once a day, and again when you post something new." />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {done && <p role="status" className="note-ok mb-4">{done}</p>}
-      <form onSubmit={save} className="panel space-y-4">
+      <form data-edit onSubmit={save} className="panel space-y-4">
         <h2 className="text-lg font-semibold">{draft.id ? 'Change notice' : 'Post a notice'}</h2>
         <label className="label">Title<input required maxLength={500} value={draft.news_title} onChange={(event) => setDraft({ ...draft, news_title: event.target.value })} placeholder="Free delivery in Bhaktapur this week" className="field" /></label>
         <label className="label">Short text for the yellow line (optional, the title is used if empty)<input maxLength={1000} value={draft.headline} onChange={(event) => setDraft({ ...draft, headline: event.target.value })} className="field" /></label>
@@ -44,7 +44,7 @@ export default function AdminNews() {
         <div className="flex gap-2"><button type="submit" disabled={busy} className="btn btn-primary">{draft.id ? 'Save notice' : 'Post notice'}</button>{draft.id && <button type="button" onClick={() => setDraft(EMPTY)} className="btn btn-outline">Cancel</button>}</div>
       </form>
       <h2 className="mb-3 mt-9 text-lg font-semibold">All notices</h2>
-      {!notices ? <p className="text-muted-foreground">Loading…</p> : !notices.length ? <AdminEmpty>No notices yet.</AdminEmpty> : <ul className="space-y-3">{notices.map((item) => <li key={item.id} className="panel flex flex-wrap items-center gap-4 !p-4">{item.picture_link && <img src={item.picture_link} alt="" className="size-14 rounded-lg border border-border object-cover" />}<div className="min-w-0 flex-1"><p className="font-semibold">{item.news_title}</p><p className="text-sm text-muted-foreground">{item.is_active ? 'On the website' : 'Hidden'} · {new Date(item.created_at).toLocaleDateString('en-GB')}</p></div><div className="flex gap-2"><button type="button" onClick={() => edit(item)} className="btn btn-outline btn-small">Edit</button><button type="button" disabled={busy} onClick={() => remove(item)} className="btn btn-danger btn-small">Delete</button></div></li>)}</ul>}
+      {!notices ? <p className="text-muted-foreground">Loading…</p> : !notices.length ? <AdminEmpty>No notices yet.</AdminEmpty> : <ul className="space-y-3">{notices.map((item) => <li key={item.id} className="panel flex flex-wrap items-center gap-4 !p-4">{item.picture_link && <img src={item.picture_link} alt="" className="size-14 rounded-lg border border-border object-cover" />}<div className="min-w-0 flex-1"><p className="font-semibold">{item.news_title}</p><p className="text-sm text-muted-foreground">{item.is_active ? 'On the website' : 'Hidden'} · {new Date(item.created_at).toLocaleDateString('en-GB')}</p></div><div data-edit className="flex gap-2"><button type="button" onClick={() => edit(item)} className="btn btn-outline btn-small">Edit</button><button type="button" disabled={busy} onClick={() => remove(item)} className="btn btn-danger btn-small">Delete</button></div></li>)}</ul>}
     </>
   )
 }

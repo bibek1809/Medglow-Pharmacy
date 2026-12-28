@@ -148,6 +148,8 @@ const nextConfig = {
       { source: '/products/:file(.*\\.jpg)', headers: keep },
     ]
   },
+  // Only for "next dev": a second address on this computer, to be signed in as two people at once.
+  allowedDevOrigins: ['127.0.0.1'],
   poweredByHeader: false,
 }
 

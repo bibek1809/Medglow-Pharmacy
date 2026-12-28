@@ -43,9 +43,12 @@ export function safeNextPath(value: string | null) {
   } catch { return '/' }
 }
 
-/** Like safeNextPath, but a sign-in that started on the admin login page returns there. */
+/** Like safeNextPath, but a sign-in that started on the admin or staff page returns there. */
 export function signInTarget(value: string | null) {
-  return value && /^\/admin(\/|\?|$)/.test(value) ? '/admin' : safeNextPath(value)
+  if (value && /^\/admin(\/|\?|$)/.test(value)) return '/admin'
+  // Links in emails open one page of the staff portal, so that page opens after signing in.
+  if (value && /^\/staff(\/|\?|$)/.test(value)) return safeNextPath(value).split('?')[0]
+  return safeNextPath(value)
 }
 
 export type SavedItem = { id: string; slug: string; quantity: number }

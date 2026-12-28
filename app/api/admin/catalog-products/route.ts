@@ -1,4 +1,4 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { getProducts } from '@/lib/products'
 import { refreshProducts } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -98,7 +98,7 @@ function serializeProduct(row: Record<string, unknown>) {
 }
 
 export async function GET() {
-  if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   // Supabase returns at most 1000 rows at a time.
   const data: unknown[] = []
   for (let from = 0; ; from += 1000) {

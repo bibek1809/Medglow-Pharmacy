@@ -1,8 +1,8 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getViewer } from '@/lib/admin-auth'
 import { createClient } from '@/lib/supabase/server'
 
 export async function GET() {
-  if (!(await getAdminUser())) return Response.json({ error: 'Admin access denied' }, { status: 401 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access denied' }, { status: 401 })
   return Response.json({ authenticated: true })
 }
 

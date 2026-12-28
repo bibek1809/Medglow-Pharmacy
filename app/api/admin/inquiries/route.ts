@@ -1,8 +1,8 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { createAdminClient } from '@/lib/supabase/server'
 
 export async function GET() {
-  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const adminClient = createAdminClient()
   const { data, error: queryError } = await adminClient

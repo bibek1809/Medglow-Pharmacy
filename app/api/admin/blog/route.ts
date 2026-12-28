@@ -1,4 +1,4 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { isBlogCategory } from '@/lib/blog'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -40,7 +40,7 @@ function readPost(input: Record<string, unknown> | null) {
 }
 
 export async function GET() {
-  if (!(await getAdminUser())) return bad('Admin access required', 403)
+  if (!(await getViewer())) return bad('Admin access required', 403)
   const { data, error } = await createAdminClient().from('blog_posts').select('*').order('published_at', { ascending: false }).limit(500)
   return error ? down(error) : Response.json({ posts: data })
 }

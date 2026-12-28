@@ -1,6 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import { cleanItems } from '@/lib/account'
-import { getAdminUser, isAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer, isAdminUser } from '@/lib/admin-auth'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder } from '@/lib/product-types'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -27,7 +27,7 @@ function placeOf(row: { items: unknown; hidden_items?: unknown }, now: number): 
 
 /** Signed-in customers who still have products in their cart, the last active first. The cart is emptied when they order. */
 export async function GET(request: Request) {
-  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const wanted = new URL(request.url).searchParams.get('status') === 'deleted' ? 'deleted' : 'waiting'
   try {
     const now = Date.now()

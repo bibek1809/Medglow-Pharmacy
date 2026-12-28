@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Phone, Trash2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
-import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
+import { AdminEmpty, AdminHeading, useCanEdit } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
 
 type Message = { id: string; name: string; phone: string; email?: string | null; message: string; product_interest?: string; status?: string; created_at: string }
@@ -23,6 +23,7 @@ export default function AdminInquiries() {
   const [messages, setMessages] = useState<Message[] | null>(null)
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
+  const canEdit = useCanEdit()
   const [error, setError] = useState('')
 
   const load = useCallback(() => adminFetch<{ inquiries: Message[] }>('/api/admin/inquiries').then((data) => { setMessages(data.inquiries || []); setError('') }).catch((problem) => { setError(errorText(problem)); setMessages((value) => value || []) }), [])
@@ -55,14 +56,14 @@ export default function AdminInquiries() {
             <li key={item.id} className="panel">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><p className="font-semibold">{item.name}</p><p className="text-sm text-muted-foreground">{item.product_interest || 'General question'} · {new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p></div>
-                <select aria-label={`Status of the message from ${item.name}`} value={normalize(item.status)} onChange={(event) => setStatus(item.id, event.target.value)} className="field mt-0 w-auto py-2">{STATUSES.map(([saved, label]) => <option key={saved} value={saved}>{label}</option>)}</select>
+                <select disabled={!canEdit} aria-label={`Status of the message from ${item.name}`} value={normalize(item.status)} onChange={(event) => setStatus(item.id, event.target.value)} className="field mt-0 w-auto py-2">{STATUSES.map(([saved, label]) => <option key={saved} value={saved}>{label}</option>)}</select>
               </div>
               <p className="mt-3 whitespace-pre-line break-words leading-relaxed">{item.message}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <a href={whatsAppLink(item.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small"><WhatsAppIcon className="size-4" />WhatsApp {item.phone}</a>
                 <a href={`tel:${item.phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
                 {item.email && <a href={`mailto:${item.email}`} className="btn btn-outline btn-small">{item.email}</a>}
-                <button type="button" onClick={() => remove(item)} className="btn btn-danger btn-small ml-auto"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
+                <button data-edit type="button" onClick={() => remove(item)} className="btn btn-danger btn-small ml-auto"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
               </div>
             </li>
           ))}

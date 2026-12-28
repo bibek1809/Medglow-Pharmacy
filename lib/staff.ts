@@ -1,0 +1,181 @@
+import type { User } from '@supabase/supabase-js'
+import { adminEmails, canChooseAdmins, getSignedIn, isAdminUser, isStaffUser, isSuperAdmin } from '@/lib/admin-auth'
+import { sendMail } from '@/lib/mail'
+import { visitorKey } from '@/lib/rate-limit'
+import { isTrustedMutationOrigin } from '@/lib/request-origin'
+import { siteConfig } from '@/lib/site-config'
+import { createAdminClient } from '@/lib/supabase/server'
+import { staffMonths } from '@/lib/staff-months'
+import { makePlan, weekEnd } from '@/lib/staff-schedule'
+import { addDays, HALVES, isWeekDue, nepalDay, SHIFTS, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+
+// The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
+// first who is signed in, then what this person may see or change.
+
+export const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
+export const fail = (error: string, status = 400) => reply({ error }, status)
+export const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value)
+
+export function broken(what: string, error: unknown) {
+  const code = (error as { code?: string } | null)?.code
+  console.error(`Staff portal: ${what}`, code || (error instanceof Error ? error.message : 'unknown error'))
+  if (code === '42P01' || code === 'PGRST205') return fail('The staff tables are not in the database yet. Run supabase/migrations/20261228000000_staff.sql in Supabase.', 503)
+  return fail('This did not work. Please try again.', 503)
+}
+
+/** roles: may add and remove staff and switch roles. That is the super admin. */
+export type Person = { user: User; admin: boolean; superAdmin: boolean; roles: boolean; employee: Employee | null; approver: boolean; planner: boolean }
+type Allowed = { ok: true; person: Person; db: ReturnType<typeof createAdminClient> } | { ok: false; response: Response }
+
+const numbers = (row: Record<string, unknown>) => ({ ...row, annual_leave: Number(row.annual_leave), sick_leave: Number(row.sick_leave) }) as Employee
+
+/** need: "any" is every employee and admin, "employee" has an active staff record, "approver" is a head or an admin, "planner" is a senior, a head or an admin. */
+export async function allow(request: Request, need: 'any' | 'employee' | 'planner' | 'approver' | 'admin'): Promise<Allowed> {
+  const no = (error: string, status: number): Allowed => ({ ok: false, response: fail(error, status) })
+  if (!['GET', 'HEAD'].includes(request.method) && !isTrustedMutationOrigin(request)) return no('Untrusted request origin', 403)
+  const user = await getSignedIn()
+  if (!user) return no('Please sign in again.', 401)
+  const admin = isAdminUser(user), superAdmin = isSuperAdmin(user)
+  if ((need === 'admin' && !admin) || (!admin && !isStaffUser(user))) return no('You cannot open this.', 403)
+  const db = createAdminClient()
+  // The table decides, not the login: a person who left loses access at once.
+  // Admins do not check in, so they have no staff record.
+  const { data, error } = admin ? { data: null, error: null } : await db.from('employees').select('*').eq('user_id', user.id).eq('is_active', true).maybeSingle()
+  if (error) return { ok: false, response: broken('employee not read', error) }
+  const employee = data ? numbers(data) : null
+  const approver = admin || employee?.level === 'head'
+  if (!employee && (need === 'employee' || !admin)) return no('You are not on the staff list.', 403)
+  const planner = approver || employee?.level === 'senior'
+  if (need === 'planner' && !planner) return no('Only a senior, a head or an admin can do this.', 403)
+  if (need === 'approver' && !approver) return no('Only a head can open this.', 403)
+  return { ok: true, person: { user, admin, superAdmin, roles: canChooseAdmins(user), employee, approver, planner }, db }
+}
+
+type Db = ReturnType<typeof createAdminClient>
+
+export async function readSettings(db: Db): Promise<StaffSettings> {
+  const { data, error } = await db.from('staff_settings').select('*').eq('id', 1).maybeSingle()
+  if (error) throw error
+  return {
+    hours_per_day: Number(data?.hours_per_day ?? 8), annual_leave: Number(data?.annual_leave ?? 18), sick_leave: Number(data?.sick_leave ?? 12),
+    shop_networks: Array.isArray(data?.shop_networks) ? data.shop_networks : [],
+  }
+}
+
+/** Supabase answers with at most 1000 rows at once, so longer lists are read in parts. */
+async function all<T>(part: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>) {
+  const rows: T[] = []
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data, error } = await part(from, from + 999)
+    if (error) throw error
+    rows.push(...((data || []) as T[]))
+    if ((data || []).length < 1000) break
+  }
+  return rows
+}
+
+export async function readEmployees(db: Db, onlyActive = false) {
+  const rows = await all<Record<string, unknown>>((from, to) => { const query = db.from('employees').select('*'); return (onlyActive ? query.eq('is_active', true) : query).order('full_name').order('id').range(from, to) })
+  return rows.map(numbers)
+}
+export const readHolidays = (db: Db, start: string, end: string) => all<Holiday>((from, to) => db.from('staff_holidays').select('*').gte('day', start).lte('day', end).order('day').range(from, to))
+export const readAttendance = (db: Db, start: string, end: string, employeeId?: string) => all<Attendance>((from, to) => {
+  const query = db.from('staff_attendance').select('*').gte('work_date', start).lte('work_date', end)
+  return (employeeId ? query.eq('employee_id', employeeId) : query).order('work_date', { ascending: false }).order('id').range(from, to)
+})
+/** Every request that touches these days. */
+export const readLeave = async (db: Db, start: string, end: string, employeeId?: string) => (await all<Leave>((from, to) => {
+  const query = db.from('staff_leave').select('*').lte('start_date', end).gte('end_date', start)
+  return (employeeId ? query.eq('employee_id', employeeId) : query).order('start_date', { ascending: false }).order('id').range(from, to)
+})).map((row) => ({ ...row, days: Number(row.days) }))
+
+/** The internet address of the visitor. On Vercel this header is written by Vercel, so a phone cannot fake it. */
+export const internetAddress = (request: Request) => visitorKey(request.headers)
+export const isAtShop = (request: Request, settings: StaffSettings) => settings.shop_networks.some((network) => network.address === internetAddress(request))
+
+/** Who may decide about this person's leave and check-ins. Nobody decides about themselves, except the super admin. */
+export function mayDecide(person: Person, subject: Pick<Employee, 'id' | 'level'>) {
+  if (person.superAdmin) return true
+  if (person.employee?.id === subject.id) return false
+  return person.admin || (person.employee?.level === 'head' && subject.level !== 'head')
+}
+
+export async function mailLeaveRequest(db: Db, employee: Employee, leave: Leave) {
+  const heads = employee.level === 'head' ? [] : (await readEmployees(db, true)).filter((other) => other.level === 'head' && other.id !== employee.id).map((head) => head.email)
+  const to = heads.length ? heads : adminEmails()
+  const lines = [
+    `${employee.full_name}${employee.job_title ? ` (${employee.job_title})` : ''} is asking for leave.`, '',
+    `When: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half].toLowerCase()}` : ''}`, `Days: ${showDays(leave.days)}`, `Reason: ${leave.reason}`, '',
+    'Open this page to approve or reject it:', `${siteConfig.url}/staff/approvals`,
+  ]
+  const subject = `Leave request: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
+  if (await sendMail({ to, subject, text: lines.join('\n') })) return true
+  // Until the domain is verified at Resend, only the shop's own address gets mail. Better there than nowhere.
+  await sendMail({ to: [siteConfig.email], subject, text: `This could not be sent to ${to.join(', ')}.\n\n${lines.join('\n')}` })
+  return false
+}
+
+export async function mailLeaveDecision(employee: Pick<Employee, 'full_name' | 'email'>, leave: Leave, by: string) {
+  const answer = leave.status === 'approved' ? 'approved' : 'not approved'
+  return sendMail({
+    to: [employee.email], subject: `Your leave is ${answer}: ${showDates(leave.start_date, leave.end_date)}`,
+    text: [`Hello ${employee.full_name},`, '', `Your leave for ${showDates(leave.start_date, leave.end_date)} (${showDays(leave.days)}) is ${answer} by ${by}.`, ...(leave.decision_note ? ['', `Note: ${leave.decision_note}`] : []), '', `${siteConfig.url}/staff/leave`].join('\n'),
+  })
+}
+
+export const personName = (person: Person) => person.employee?.full_name || (typeof person.user.user_metadata?.full_name === 'string' && person.user.user_metadata.full_name.slice(0, 80)) || person.user.email || 'Admin'
+
+const asPlanned = (row: unknown) => row as Schedule
+export async function readSchedules(db: Db, start: string, end: string) {
+  const { data, error } = await db.from('staff_schedules').select('*').gte('week_start', weekOf(start)).lte('week_start', end).limit(200)
+  if (error) throw error
+  return (data || []).map(asPlanned)
+}
+export async function readWishes(db: Db, week: string) {
+  const { data, error } = await db.from('staff_wishes').select('*').eq('week_start', week).order('created_at').limit(500)
+  if (error) throw error
+  return (data || []) as Wish[]
+}
+
+export const teamOf = (staff: Employee[], week: string) => staff.filter((row) => row.is_active && row.joined_on <= weekEnd(week))
+
+let cleanedOn = ''
+/** Only last month, this month and next month are kept. Runs once a day, when somebody opens the staff page. */
+export async function cleanOldRecords(db: Db) {
+  const today = nepalDay()
+  if (cleanedOn === today) return
+  cleanedOn = today
+  const { error } = await db.rpc('staff_clean_old', { p_before: staffMonths(today).start })
+  if (error) { cleanedOn = ''; console.error('Old staff records were not deleted', error.code) }
+}
+
+/** The free Vercel plan has no reliable clock, so the first person who opens the staff page after the closing time starts this. */
+export async function ensureSchedules(db: Db) {
+  const week = weekOf(nepalDay()), staff = await readEmployees(db, true)
+  if (!staff.length) return
+  for (const start of [week, addDays(week, 7)]) {
+    if (!isWeekDue(start)) continue
+    const { data, error } = await db.from('staff_schedules').select('*').eq('week_start', start).maybeSingle()
+    if (error) throw error
+    const old = data ? asPlanned(data) : null
+    const team = teamOf(staff, start)
+    if (!team.length || (old && team.every((member) => old.plan[member.id]))) continue
+    const plan = makePlan({ week: start, team, wishes: await readWishes(db, start), leaves: await readLeave(db, start, weekEnd(start)) })
+    if (old) {
+      // Somebody new came after the schedule was made: only their row is added, nobody else's days change.
+      const { error: addError } = await db.from('staff_schedules').update({ plan: { ...plan, ...old.plan }, updated_at: new Date().toISOString() }).eq('week_start', start).eq('updated_at', old.updated_at)
+      if (addError) throw addError
+      continue
+    }
+    const { error: saveError } = await db.from('staff_schedules').insert({ week_start: start, plan, automatic: true, made_by: 'Website' })
+    if (saveError?.code === '23505') continue // somebody else was faster
+    if (saveError) throw saveError
+    await mailSchedule(team, start, plan, 'The website').catch(() => false)
+  }
+}
+
+export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
+  const days = weekDays(week)
+  const lines = team.flatMap((member) => [member.full_name, ...days.map((day, index) => { const shift = plan[member.id]?.[index]; return `  ${showDay(day)}: ${shift && shift !== 'off' ? `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}` : 'Day off'}` }), ''])
+  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...lines, `${siteConfig.url}/staff/schedule`].join('\n') })
+}

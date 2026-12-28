@@ -1,4 +1,4 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { cleanOwn, cleanSettings, getFestivalSettings, isRange, MOST_OWN, saveFestivalSettings } from '@/lib/festival-store'
 import { comingFestivals, festivalNow, nepalDay } from '@/lib/festivals'
 import { refreshWebsite } from '@/lib/refresh-website'
@@ -9,7 +9,7 @@ const noAnswer = () => Response.json({ error: 'The festival settings could not b
 const denied = () => Response.json({ error: 'Admin access required' }, { status: 403 })
 
 export async function GET() {
-  if (!(await getAdminUser())) return denied()
+  if (!(await getViewer())) return denied()
   const settings = await getFestivalSettings(true)
   if (!settings) return noAnswer()
   return Response.json({ festivals: comingFestivals(settings), now: festivalNow(settings)?.key ?? null }, { headers: { 'Cache-Control': 'no-store' } })

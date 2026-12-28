@@ -49,20 +49,20 @@ export default function AdminHome() {
   return (
     <>
       <AdminHeading title={hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'} text={orders ? `${todayOrders.length} website order${todayOrders.length === 1 ? '' : 's'} today, worth ${formatNPR(todayOrders.reduce((total, order) => total + Number(order.subtotal), 0))}` : 'Loading today’s orders…'}>
-        <Link href="/admin/products?new=1" className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</Link>
-        <Link href="/admin/notices" className="btn btn-outline"><Megaphone className="size-4" aria-hidden="true" />Post notice</Link>
+        <Link data-edit href="/admin/products?new=1" className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</Link>
+        <Link data-edit href="/admin/notices" className="btn btn-outline"><Megaphone className="size-4" aria-hidden="true" />Post notice</Link>
       </AdminHeading>
       {errors.map((error) => <p key={error} role="alert" className="note-error mb-3">{error}</p>)}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {tiles.map(({ href, label, value, icon: Icon, urgent }) => <Link key={label} href={href} className={`rounded-2xl border p-4 transition-colors hover:border-primary sm:p-5 ${urgent ? 'border-accent bg-amber-50' : 'border-border bg-card'}`}><Icon className="size-5 text-primary" aria-hidden="true" /><p className="mt-3 text-3xl font-bold tabular-nums">{value ?? '–'}</p><p className="mt-0.5 text-sm text-muted-foreground">{label}</p></Link>)}
       </div>
       <section className="mt-9" aria-labelledby="waiting-title">
-        <div className="mb-3 flex items-center justify-between gap-4"><h2 id="waiting-title" className="text-lg font-semibold">Orders waiting for you</h2><Link href="/admin/orders" className="text-link text-sm">All orders</Link></div>
+        <div className="mb-3 flex items-center justify-between gap-4"><h2 id="waiting-title" className="text-lg font-semibold">Orders waiting</h2><Link href="/admin/orders" className="text-link text-sm">All orders</Link></div>
         {orders && !waiting.length && <AdminEmpty>No orders are waiting. New ones will show up here.</AdminEmpty>}
         <ul className="space-y-3">{waiting.slice(0, 5).map((order) => <li key={order.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{order.customer_name} · {formatNPR(Number(order.subtotal))}</p><p className="text-sm text-muted-foreground">{order.order_number} · {order.location}</p></div><div className="flex gap-2"><a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/orders" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
       </section>
       {newBookings.length > 0 && <section className="mt-9" aria-labelledby="bookings-title">
-        <div className="mb-3 flex items-center justify-between gap-4"><h2 id="bookings-title" className="text-lg font-semibold">Camp bookings waiting for you</h2><Link href="/admin/camps" className="text-link text-sm">All bookings</Link></div>
+        <div className="mb-3 flex items-center justify-between gap-4"><h2 id="bookings-title" className="text-lg font-semibold">Camp bookings waiting</h2><Link href="/admin/camps" className="text-link text-sm">All bookings</Link></div>
         <ul className="space-y-3">{newBookings.slice(0, 5).map((booking) => <li key={booking.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{booking.full_name} · {booking.camp_title}</p><p className="text-sm text-muted-foreground">{booking.booking_number}</p></div><div className="flex gap-2"><a href={whatsAppLink(booking.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/camps" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
       </section>}
     </>

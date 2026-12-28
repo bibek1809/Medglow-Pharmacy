@@ -12,6 +12,8 @@ const HOUR = 60 * MINUTE
 const RATE_LIMIT_RULES: { name: string; matcher: RegExp; limits: [number, number][] }[] = [
   { name: 'admin-login', matcher: /^\/api\/admin\/login$/, limits: [[8, 15 * MINUTE]] },
   { name: 'admin', matcher: /^\/api\/admin\//, limits: [[240, MINUTE]] },
+  // All employees share the internet address of the shop.
+  { name: 'staff', matcher: /^\/api\/staff\//, limits: [[240, MINUTE]] },
   { name: 'inquiries', matcher: /^\/api\/inquiries$/, limits: [[5, MINUTE], [20, HOUR]] },
   { name: 'orders', matcher: /^\/api\/orders$/, limits: [[15, MINUTE], [150, HOUR]] },
   { name: 'chat', matcher: /^\/api\/chat$/, limits: [[20, MINUTE], [200, HOUR]] },
@@ -84,7 +86,7 @@ function tooManyRequestsResponse(limit: number, waitSeconds: number, isPage: boo
   return applyHeaders(response)
 }
 
-/** Renews the admin login before an admin page opens, because pages themselves cannot save cookies. */
+/** Renews the login before an admin or staff page opens, because pages themselves cannot save cookies. */
 async function renewAdminLogin(request: NextRequest) {
   const url = supabaseUrl
   const key = supabaseAnonKey
@@ -128,9 +130,9 @@ export async function middleware(request: NextRequest) {
     return applyHeaders(NextResponse.json({ error: 'This is too much text. Please send less.' }, { status: 413 }))
   }
 
-  const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/')
+  const isAdminPage = /^\/(admin|staff)(\/|$)/.test(pathname)
   const response = applyHeaders(isAdminPage ? await renewAdminLogin(request) : NextResponse.next())
-  if (isAdminPage || pathname.startsWith('/api/admin/')) {
+  if (isAdminPage || /^\/api\/(admin|staff)\//.test(pathname)) {
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('X-Robots-Tag', 'noindex, nofollow')
   }

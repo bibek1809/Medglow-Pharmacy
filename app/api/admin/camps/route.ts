@@ -1,5 +1,5 @@
 import { after } from 'next/server'
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { dispatchBookingAlerts, getCamps, type CampBooking } from '@/lib/camp-bookings'
 import { addDays, campDates, MAX_CAMP_DAYS, nepalToday, type CampRow } from '@/lib/camp-dates'
 import { BOOKING_STATUSES } from '@/lib/camps'
@@ -18,7 +18,7 @@ function down(error: { code?: string; message: string }) {
 }
 
 export async function GET() {
-  if (!(await getAdminUser())) return denied()
+  if (!(await getViewer())) return denied()
   const { data, error } = await createAdminClient().from('camp_bookings').select('*').order('created_at', { ascending: false }).limit(1000)
   if (error) return down(error)
   const bookings = (data as CampBooking[]).map((item) => ({ ...item, when: campDates(item.camp_date, item.camp_end) || 'No date yet' }))

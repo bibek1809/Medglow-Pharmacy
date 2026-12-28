@@ -138,3 +138,16 @@ Earlier changes:
 - **Admin:**
   - `/admin/orders`: list, status updates, resend alert, assign or release, CSV export, auto-refresh every 30 s.
   - `/admin/whatsapp`: setup checks and test alert.
+
+## Staff portal (check-in, schedule, leave)
+Pages: `/staff` for employees, and Admin -> Staff, Schedule, Leave and check-ins, Attendance, Users and roles.
+1. Supabase -> SQL Editor: run `supabase/migrations/20261228000000_staff.sql`. It only adds new tables.
+2. Vercel -> Environment Variables: add `SUPER_ADMIN_EMAILS` (separate several with commas), Production and Preview, and redeploy. Only these people see all users and give roles. Nobody can become a super admin on the website.
+3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page, and a copy goes to the shop email.
+4. On the shop Wi-Fi: Admin -> Staff -> **This is the shop Wi-Fi**. A website cannot read the name of a Wi-Fi, so it compares the internet address. Press it again when the internet company changes the address.
+
+Two sections: **HRIS** (staff, schedule, wishes, leave, attendance) and **Website** (orders and everything on the website). All staff can look at the Website section, only admins change something there: reading uses `getViewer()`, changing uses `getAdminUser()`, and `data-edit` hides the buttons. Only the super admin adds or removes staff and switches roles.
+
+Rules: the week starts on Sunday. Employees send wishes until Friday night; a senior, a head or an admin can enter them for others. A head can have a day off when there are at least 3 other employees. Seniors and heads can change a schedule until that Friday, from Saturday only admins. Only last, this and next Nepali month are kept: `staff_clean_old` in the database deletes older staff records once a day, never orders, customers or reports. Download the attendance list each month if you need it longer. Admins do not check in and are not on the staff list. Leave has no types or balances for now: people ask, a head or an admin answers. If there is no schedule after Friday, the website makes one when the next person opens the staff page (`ensureSchedules` in `lib/staff.ts`, the sums are in `lib/staff-schedule.ts`). Shifts are in `SHIFTS` in `lib/staff-types.ts`. Salaries are not part of this yet.
+
+Test on the shop computer: `Start MedGlow on localhost.cmd`, one folder above this project. It uses made-up people and its own database.

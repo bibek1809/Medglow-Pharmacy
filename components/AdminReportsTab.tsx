@@ -102,7 +102,7 @@ export default function AdminReportsTab() {
         {days.length > 1 && <p className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{days[0].bs_date || adToBs(days[0].report_date)}</span><span>{days[days.length - 1].bs_date || adToBs(days[days.length - 1].report_date)}</span></p>}
       </section>
 
-      <form onSubmit={submit} className="panel mt-6">
+      <form data-edit onSubmit={submit} className="panel mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Add a day</h2>
           <div className="flex flex-wrap gap-2"><a href="/templates/report-upload-template.csv" download className="btn btn-outline btn-small">Excel template</a><label className="btn btn-outline btn-small cursor-pointer">{importing ? 'Importing…' : 'Import Excel or CSV'}<input type="file" accept=".xlsx,.csv" onChange={importWorkbook} disabled={importing} className="sr-only" /></label></div>
@@ -122,7 +122,7 @@ export default function AdminReportsTab() {
         <div className="relative overflow-x-auto rounded-2xl border border-border bg-card">
           <table className="w-full min-w-[60rem] text-left text-sm">
             <thead className="border-b border-border bg-muted text-muted-foreground"><tr>{['Date', 'Sales', 'Expenses', 'Customers', 'At the store', 'TikTok', 'Instagram', 'WhatsApp', ''].map((heading, index) => <th key={index} className="whitespace-nowrap px-4 py-3 font-medium">{heading || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
-            <tbody className="divide-y divide-border">{filtered.map((row) => <tr key={row.id}><td className="whitespace-nowrap px-4 py-3 font-medium">{row.bs_date || formatBs(row.report_date)}<span className="block text-xs font-normal text-muted-foreground">{row.report_date}</span></td><td className="px-4 py-3">{money(row.total_sales)}</td><td className="px-4 py-3">{money(row.expenses)}</td><td className="px-4 py-3">{row.total_customers}</td>{['offline', 'tiktok', 'instagram', 'whatsapp'].map((source) => <td key={source} className="px-4 py-3">{money(row[`${source}_sales`])}<span className="block text-xs text-muted-foreground">{row[`${source}_customers`]} customers</span></td>)}<td className="px-4 py-3"><button type="button" onClick={() => deleteReport(row.id)} className="btn btn-danger btn-small">Delete</button></td></tr>)}</tbody>
+            <tbody className="divide-y divide-border">{filtered.map((row) => <tr key={row.id}><td className="whitespace-nowrap px-4 py-3 font-medium">{row.bs_date || formatBs(row.report_date)}<span className="block text-xs font-normal text-muted-foreground">{row.report_date}</span></td><td className="px-4 py-3">{money(row.total_sales)}</td><td className="px-4 py-3">{money(row.expenses)}</td><td className="px-4 py-3">{row.total_customers}</td>{['offline', 'tiktok', 'instagram', 'whatsapp'].map((source) => <td key={source} className="px-4 py-3">{money(row[`${source}_sales`])}<span className="block text-xs text-muted-foreground">{row[`${source}_customers`]} customers</span></td>)}<td className="px-4 py-3"><button data-edit type="button" onClick={() => deleteReport(row.id)} className="btn btn-danger btn-small">Delete</button></td></tr>)}</tbody>
           </table>
         </div>
       )}

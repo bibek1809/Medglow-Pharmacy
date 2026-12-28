@@ -1,4 +1,4 @@
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { isPictureUrl } from '@/lib/form-input'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -12,7 +12,7 @@ function isValidHeadline(headline: unknown) {
 }
 
 export async function GET() {
-  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
 
   const adminClient = createAdminClient()
   const { data, error: queryError } = await adminClient

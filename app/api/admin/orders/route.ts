@@ -1,5 +1,5 @@
 import { after } from 'next/server'
-import { getAdminUser } from '@/lib/admin-auth'
+import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { dispatchOrderAlerts, ORDER_STATUSES, type OrderRow } from '@/lib/orders'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -15,7 +15,7 @@ const isMissingColumn = (error: { code?: string } | null) => error?.code === '42
 const isOrderId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)
 
 export async function GET(request: Request) {
-  if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const status = new URL(request.url).searchParams.get('status')
   const db = createAdminClient()
   const now = Date.now()

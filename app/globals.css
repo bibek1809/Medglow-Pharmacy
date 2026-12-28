@@ -467,3 +467,6 @@ body:has(#product-search) [data-phone-search] {
   .festival-fall span { animation: festival-fall 10s linear 2 both; }
 }
 @media print { .festival-garland, .festival-fall { display: none; } }
+
+/* Employees look at the website section of the portal: the buttons that change something are taken away. The server refuses the change too. */
+[data-view-only] [data-edit] { display: none !important; }

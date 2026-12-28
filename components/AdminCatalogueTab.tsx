@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Grid2x2, ImagePlus, List, Plus } from 'lucide-react'
 import AdminPhotoViewer, { canRemovePhoto } from '@/components/AdminPhotoViewer'
 import PhotoField from '@/components/PhotoField'
-import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
+import { AdminEmpty, AdminHeading, useCanEdit } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, sendPhoto } from '@/lib/admin-client'
 import { departmentLabel, formatNPR, type AdminProduct, type Product, type ProductDepartment } from '@/lib/product-types'
 
@@ -34,13 +34,14 @@ export default function AdminCatalogueTab() {
   const [pictures, setPictures] = useState(false) // big pictures instead of the list
   const [viewing, setViewing] = useState<{ ids: string[]; index: number } | null>(null) // the open photo, and the products to page through
   const dialog = useRef<HTMLDialogElement>(null)
+  const canEdit = useCanEdit()
 
   const refresh = () => adminFetch<{ products: AdminProduct[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || []))
   useEffect(() => {
     refresh().catch((problem) => { setError(errorText(problem)); setProducts([]) })
     const params = new URLSearchParams(window.location.search) // links from the Today page
     setFilter(params.get('show') || '')
-    if (params.get('new')) setOpen(true)
+    if (params.get('new') && canEdit) setOpen(true)
   }, [])
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); if (!open) dialog.current?.close() }, [open])
   useEffect(() => { setVisible(PAGE_SIZE) }, [search, filter])
@@ -142,6 +143,7 @@ export default function AdminCatalogueTab() {
   const editing = editingId ? products?.find((product) => product.id === editingId) : undefined
   const picture = (product: AdminProduct, className: string) => product.photo
     ? <button type="button" onClick={() => view(product)} aria-label={`See the photo of ${product.name}`} className={`${className} shrink-0 overflow-hidden rounded-xl border border-border bg-white p-1 transition hover:border-primary`}><img src={product.photo} alt="" loading="lazy" className="size-full object-contain" /></button>
+    : !canEdit ? <span className={`${className} flex shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-center text-xs text-muted-foreground`}>No photo</span>
     : <label title="Add a photo" className={`${className} flex shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input bg-muted text-center text-xs font-medium text-muted-foreground transition focus-within:outline-2 focus-within:outline-ring hover:border-primary hover:text-primary ${busy ? 'opacity-50' : ''}`}><ImagePlus className="size-5" aria-hidden="true" />Add photo<span className="sr-only"> of {product.name}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) savePhoto(product, file); event.currentTarget.value = '' }} className="sr-only" /></label>
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }))
   const known = (key: 'brand' | 'category') => [...new Set((products || []).map((product) => product[key]).filter(Boolean))].sort()
@@ -149,13 +151,13 @@ export default function AdminCatalogueTab() {
   return (
     <>
       <AdminHeading title="Products" text={products ? `${products.length} products in your shop` : 'Loading products…'}>
-        <button type="button" onClick={updateWebsite} disabled={busy} className="btn btn-outline">Update website now</button>
-        <button type="button" onClick={startNew} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</button>
+        <button data-edit type="button" onClick={updateWebsite} disabled={busy} className="btn btn-outline">Update website now</button>
+        <button data-edit type="button" onClick={startNew} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</button>
       </AdminHeading>
       {!open && error && <p role="alert" className="note-error mb-4">{error}</p>}
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
 
-      {products && !products.length && !error && <div className="panel mb-5"><p className="font-semibold">Your product list is empty</p><p className="mt-1 text-muted-foreground">Add the MedGlow list with one click. You can change every product later.</p><button type="button" disabled={busy} onClick={() => importList()} className="btn btn-primary mt-4">Add the MedGlow product list</button></div>}
+      {products && !products.length && !error && <div data-edit className="panel mb-5"><p className="font-semibold">Your product list is empty</p><p className="mt-1 text-muted-foreground">Add the MedGlow list with one click. You can change every product later.</p><button type="button" disabled={busy} onClick={() => importList()} className="btn btn-primary mt-4">Add the MedGlow product list</button></div>}
 
       <div className="mb-5 space-y-3">
         <input type="search" aria-label="Search products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, brand or POS code" className="field mt-0" />
@@ -167,24 +169,24 @@ export default function AdminCatalogueTab() {
         {shown.slice(0, visible).map((product) => (
           <li key={product.id} className="rounded-2xl border border-border bg-card p-2.5">
             {picture(product, 'aspect-square w-full')}
-            <button type="button" onClick={() => startEdit(product)} className="mt-2 block w-full rounded-lg px-1 text-left hover:text-primary"><span className="line-clamp-2 text-sm font-medium">{product.name}</span><span className="block text-sm text-muted-foreground">{formatNPR(product.price, product.currency)}{product.inStock ? '' : ' · Out of stock'}</span></button>
+            <button type="button" disabled={!canEdit} onClick={() => startEdit(product)} className="mt-2 block w-full rounded-lg px-1 text-left hover:text-primary"><span className="line-clamp-2 text-sm font-medium">{product.name}</span><span className="block text-sm text-muted-foreground">{formatNPR(product.price, product.currency)}{product.inStock ? '' : ' · Out of stock'}</span></button>
           </li>
         ))}
       </ul> : <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {shown.slice(0, visible).map((product) => (
           <li key={product.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3.5 sm:flex-nowrap">
             {picture(product, 'size-20')}
-            <button type="button" onClick={() => startEdit(product)} className="flex min-w-0 flex-1 basis-40 items-center text-left">
+            <button type="button" disabled={!canEdit} onClick={() => startEdit(product)} className="flex min-w-0 flex-1 basis-40 items-center text-left">
               <span className="min-w-0"><span className="line-clamp-2 font-medium">{product.name}</span><span className="block truncate text-sm text-muted-foreground">{formatNPR(product.price, product.currency)} · {product.brand || departmentLabel(product.department)}{product.featured ? ' · Home page' : ''}</span></span>
             </button>
-            <button type="button" role="switch" aria-checked={product.inStock} aria-label={`${product.name} in stock`} disabled={busy} onClick={() => toggleStock(product)} className={`btn btn-small ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</button>
-            <button type="button" onClick={() => startEdit(product)} className="btn btn-outline btn-small">Edit</button>
+            <button type="button" role="switch" aria-checked={product.inStock} aria-label={`${product.name} in stock`} disabled={busy || !canEdit} onClick={() => toggleStock(product)} className={`btn btn-small ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</button>
+            <button data-edit type="button" onClick={() => startEdit(product)} className="btn btn-outline btn-small">Edit</button>
           </li>
         ))}
       </ul>}
       {visible < shown.length && <div className="mt-5 text-center"><button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-outline">Show more ({shown.length - visible} left)</button></div>}
 
-      <details className="panel mt-8">
+      <details data-edit className="panel mt-8">
         <summary className="font-semibold">Change many products at once</summary>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Name each photo file after the product’s web address, for example <code className="rounded bg-muted px-1.5 py-0.5">aiwibi-shampoo-300-ml.jpg</code>. If you put photos into the storage yourself, press “Find photos in storage”.</p>
         <div className="mt-4 flex flex-wrap gap-2">

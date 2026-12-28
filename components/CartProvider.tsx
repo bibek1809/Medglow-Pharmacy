@@ -7,7 +7,7 @@ import CheckoutDrawer from '@/components/CheckoutDrawer'
 import { canOrder, formatNPR, type CardProduct } from '@/lib/product-types'
 
 export type CartLine = { product: CardProduct; quantity: number }
-export type Customer = { id: string; name: string; email: string; admin?: boolean }
+export type Customer = { id: string; name: string; email: string; admin?: boolean; staff?: boolean }
 type Cart = {
   loginOn: boolean
   user: Customer | null
@@ -68,11 +68,11 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   const [user, setUser] = useState<Customer | null>(null)
   const [loginProblem, setLoginProblem] = useState('')
   const syncing = useRef(false)
-  const isAdmin = usePathname()?.startsWith('/admin')
+  const isAdmin = /^\/(admin|staff)(\/|$)/.test(usePathname() || '')
 
   useEffect(() => {
     setLines(readSaved()); setLoaded(true)
-    if (window.location.pathname.startsWith('/admin')) return // the admin login shows its own messages
+    if (/^\/(admin|staff)(\/|$)/.test(window.location.pathname)) return // the team login shows its own messages
     // After signing in from the checkout, the customer returns to the open cart.
     const url = new URL(window.location.href)
     const checkout = url.searchParams.has('checkout')

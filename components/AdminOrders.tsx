@@ -74,7 +74,7 @@ export default function AdminOrders() {
     <>
       <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here for 7 days. Then they are deleted forever by themselves. Bring back an order that you want to keep.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days.'}>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
-        <button type="button" onClick={exportCsv} disabled={!orders?.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
+        <button data-edit type="button" onClick={exportCsv} disabled={!orders?.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
@@ -101,14 +101,14 @@ export default function AdminOrders() {
                 <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(order.id, {}, `Order ${order.order_number} was deleted forever.`, 'DELETE')} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete forever</button><button type="button" disabled={busy} onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep it</button></div>
               </div>}
               <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
-                {next && !order.deleted_at && <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
+                {next && !order.deleted_at && <button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
                 <a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>
                 <a href={`tel:+${order.customer_phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
                 {order.deleted_at
-                  ? <><button type="button" disabled={busy} onClick={() => act(order.id, { action: 'restore' }, `Order ${order.order_number} is back in Orders.`)} className="btn btn-outline btn-small"><Undo2 className="size-4" aria-hidden="true" />Bring back</button>{askId !== order.id && <button type="button" disabled={busy} onClick={() => setAskId(order.id)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete forever</button>}</>
-                  : <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'delete' }, `Order ${order.order_number} was moved to Deleted. You can bring it back from there.`)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>}
+                  ? <><button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'restore' }, `Order ${order.order_number} is back in Orders.`)} className="btn btn-outline btn-small"><Undo2 className="size-4" aria-hidden="true" />Bring back</button>{askId !== order.id && <button data-edit type="button" disabled={busy} onClick={() => setAskId(order.id)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete forever</button>}</>
+                  : <button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'delete' }, `Order ${order.order_number} was moved to Deleted. You can bring it back from there.`)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete</button>}
               </div>
-              {!order.deleted_at && <details className="mt-4 border-t border-border pt-3 text-sm print:hidden">
+              {!order.deleted_at && <details data-edit className="mt-4 border-t border-border pt-3 text-sm print:hidden">
                 <summary className="text-muted-foreground">More options</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <select aria-label={`Status of ${order.order_number}`} disabled={busy} value={order.status} onChange={(event) => act(order.id, { action: 'status', status: event.target.value })} className="field mt-0 w-auto py-1.5">{STATUSES.map((status) => <option key={status} value={status}>{LABELS[status]}</option>)}</select>

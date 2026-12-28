@@ -45,7 +45,7 @@ export default function AdminBlog() {
 
   return (
     <>
-      <div ref={top} className="scroll-mt-6"><AdminHeading title="Blog" text="Write guides, myths and skin news for your customers.">{!draft && <button type="button" onClick={() => open(EMPTY)} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Write a post</button>}</AdminHeading></div>
+      <div ref={top} className="scroll-mt-6"><AdminHeading title="Blog" text="Write guides, myths and skin news for your customers.">{!draft && <button data-edit type="button" onClick={() => open(EMPTY)} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Write a post</button>}</AdminHeading></div>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {done && <p role="status" className="note-ok mb-4">{done}</p>}
 
@@ -85,8 +85,8 @@ export default function AdminBlog() {
               <img src={blogPicture(post)} alt="" loading="lazy" className="h-14 w-24 shrink-0 rounded-lg object-cover" /><div className="min-w-0 flex-1 basis-56"><p className="font-semibold">{post.title}</p><p className="text-sm text-muted-foreground">{categoryName(post.category)} · {post.is_published ? blogDate(post.published_at) : 'Draft, not on the website'}</p></div>
               <div className="flex flex-wrap gap-2">
                 {post.is_published && <a href={`/blog/${post.slug}`} target="_blank" rel="noopener" className="btn btn-outline btn-small"><ExternalLink className="size-4" aria-hidden="true" />Open</a>}
-                <button type="button" onClick={() => open(post)} className="btn btn-outline btn-small"><Pencil className="size-4" aria-hidden="true" />Change</button>
-                <button type="button" onClick={() => remove(post)} className="btn btn-danger btn-small"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
+                <button data-edit type="button" onClick={() => open(post)} className="btn btn-outline btn-small"><Pencil className="size-4" aria-hidden="true" />Change</button>
+                <button data-edit type="button" onClick={() => remove(post)} className="btn btn-danger btn-small"><Trash2 className="size-4" aria-hidden="true" />Delete</button>
               </div>
             </li>
           ))}
