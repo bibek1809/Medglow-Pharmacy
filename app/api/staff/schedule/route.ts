@@ -1,6 +1,6 @@
 import { after } from 'next/server'
 import { text } from '@/lib/form-input'
-import { allow, broken, ensureSchedules, fail, mailNewClash, mailSchedule, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
+import { allow, broken, ensureSchedules, fail, mailNewClash, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
 import { nepaliLabel, staffMonths } from '@/lib/staff-months'
 import { hasDayOff, HEAD_OFF_FROM, isPlanFor, weekEnd } from '@/lib/staff-schedule'
 import { addDays, isDay, isScheduleMailed, isWeekDue, nepalDay, weekDays, weekOf, wishesCloseAt, type Plan } from '@/lib/staff-types'
@@ -93,9 +93,7 @@ export async function PUT(request: Request) {
       : await db.from('staff_schedules').insert({ ...row, week_start: week }).select('week_start')
     if (error?.code === '23505' || (!error && !data?.length)) return fail('Somebody else just saved this schedule. Refresh the page to see it.', 409)
     if (error) throw error
-    // The email with the schedule goes out on Saturday at 10 am. Only a change after that is sent at once.
-    const later = !isScheduleMailed(week)
-    const mailed = later || week < current ? undefined : await mailSchedule(team, week, plan, personName(person)).catch(() => false)
-    return reply({ success: true, mailed, later })
+    // No email here: the schedule goes out on Saturday at 10 am (mailSaturdaySchedule).
+    return reply({ success: true, later: !isScheduleMailed(week) })
   } catch (error) { return broken('schedule not saved', error) }
 }

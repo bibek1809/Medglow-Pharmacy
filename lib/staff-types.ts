@@ -123,7 +123,7 @@ export const weekDays = (week: string) => Array.from({ length: 7 }, (_, index) =
 /** Wishes for a week close when the Friday before it ends, or earlier when a head or an admin publishes the schedule. If nobody has made the schedule by then, the website makes it. */
 export const wishesCloseAt = (week: string) => nepalTime(addDays(week, -1), '00:00')
 export const isWeekDue = (week: string, now = Date.now()) => now >= Date.parse(wishesCloseAt(week))
-/** The schedule of a week goes to all employees by email on the Saturday before it, at 10 am. Before that nobody gets a schedule email. */
+/** The schedule of a week goes to all employees by email on the Saturday before it, at 10 am. Publishing a schedule sends no email. */
 export const isScheduleMailed = (week: string, now = Date.now()) => now >= Date.parse(nepalTime(addDays(week, -1), '10:00'))
 /** Minutes after the start of the shift. The first ten are not counted as late. */
 export function minutesLate(row: Pick<Attendance, 'check_in' | 'work_date'>, shift: Shift | null) {

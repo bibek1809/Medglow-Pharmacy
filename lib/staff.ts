@@ -1,6 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import { adminEmails, canChooseAdmins, getSignedIn, isAdminUser, isStaffUser, isSuperAdmin, superAdminEmails } from '@/lib/admin-auth'
-import { sendMail } from '@/lib/mail'
+import { safeHtml, sendMail } from '@/lib/mail'
 import { everyone } from '@/lib/people'
 import { deleteFile, saveFile } from '@/lib/photo-store'
 import { visitorKey } from '@/lib/rate-limit'
@@ -9,7 +9,7 @@ import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
-import { addDays, HALVES, isScheduleMailed, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { addDays, HALVES, isScheduleMailed, isWeekDue, LEVELS, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -177,8 +177,6 @@ export async function ensureSchedules(db: Db) {
     const { error: saveError } = await db.from('staff_schedules').insert({ week_start: start, plan, automatic: true, made_by: 'Website' })
     if (saveError?.code === '23505') continue // somebody else was faster
     if (saveError) throw saveError
-    // The schedule of the next week goes out on Saturday morning (mailSaturdaySchedule).
-    if (start === week) await mailSchedule(team, start, plan, 'The website').catch(() => false)
   }
 }
 
@@ -272,14 +270,32 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
 /** One line for the emails while the team is small. */
 const headLine = (team: Employee[]) => { const head = coveringHead(team); return head && team.length > 1 ? [`${head.full_name} is at the shop from 7 am to 8 pm, because the team is still small.`, ''] : [] }
 
-function scheduleLines(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[] = []) {
-  const days = weekDays(week)
-  return team.flatMap((member) => [member.full_name, ...days.map((day, index) => {
-    const shift = plan[member.id]?.[index], leave = leaves.find((row) => row.employee_id === member.id && row.status === 'approved' && row.start_date <= day && row.end_date >= day)
-    if (day < member.joined_on) return `  ${showDay(day)}: Not started yet`
-    if (!shift || shift === 'off') return `  ${showDay(day)}: Day off`
-    return `  ${showDay(day)}: ${leave && !leave.half ? 'Leave' : `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}${leave?.half ? ` (leave: ${HALVES[leave.half].toLowerCase()})` : ''}`}`
-  }), ''])
+/** Who works when, one row for each day. */
+function scheduleDays(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[]) {
+  // Always the same order: the head, seniors, associates, and by name.
+  const order = Object.keys(LEVELS), people = [...team].sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level) || a.full_name.localeCompare(b.full_name))
+  return weekDays(week).map((day, index) => {
+    const row = { day: showDay(day).replace(/ \d{4}$/, ''), morning: [] as string[], evening: [] as string[], off: [] as string[] }
+    for (const member of people) {
+      const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
+      if (day < member.joined_on) row.off.push(`${member.full_name} (not started yet)`)
+      else if (!shift || shift === 'off') row.off.push(member.full_name)
+      else if (leave && !leave.half) row.off.push(`${member.full_name} (leave)`)
+      else row[shift].push(leave?.half ? `${member.full_name} (leave: ${HALVES[leave.half].toLowerCase()})` : member.full_name)
+    }
+    return row
+  })
+}
+
+/** The schedule as an email: a table, and the same as text for mail programs that show no tables. */
+function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[], open: string[]) {
+  const days = scheduleDays(team, week, plan, leaves), link = `${siteConfig.url}/staff/schedule?week=${week}`, dates = showDates(week, weekEnd(week)), notes = headLine(team).filter(Boolean)
+  const text = ['Good morning,', '', `This is the work schedule for ${dates}.`, '', ...days.flatMap((row) => [row.day, `  Morning: ${row.morning.join(', ') || '-'}`, `  Evening: ${row.evening.join(', ') || '-'}`, `  Day off: ${row.off.join(', ') || '-'}`, '']),
+    'Morning is 7 am to 3 pm. Evening is 12 pm to 8 pm.', ...notes, '', ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', link].join('\n')
+  const box = 'padding:10px 8px;border:1px solid #d9dee7;text-align:left;vertical-align:top;', head = (name: string, hours = '') => `<th style="${box}background:#123a63;color:#ffffff;font-weight:600">${name}${hours && `<br><span style="font-weight:400;font-size:12px">${hours}</span>`}</th>`
+  const cell = (names: string[], style = '') => `<td style="${box}${style}">${names.map(safeHtml).join('<br>') || '-'}</td>`
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.45;color:#1c2733;max-width:640px"><p>Good morning,</p><p>This is the work schedule for <b>${dates}</b>.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr>${head('Day')}${head('Morning', '7 am to 3 pm')}${head('Evening', '12 pm to 8 pm')}${head('Day off')}</tr>${days.map((row) => `<tr><td style="${box}font-weight:600;white-space:nowrap">${row.day.replace(', ', '<br>')}</td>${cell(row.morning, 'background:#fff8e6;')}${cell(row.evening, 'background:#eaf1fa;')}${cell(row.off, 'color:#5b6675;')}</tr>`).join('')}</table>${notes.map((line) => `<p>${safeHtml(line)}</p>`).join('')}${open.length ? `<p><b>Please look at this:</b><br>${open.map(safeHtml).join('<br>')}</p>` : ''}<p>You can always see the newest schedule on your <a href="${link}" style="color:#123a63">staff page</a>.</p><p>MedGlow Pharmacy</p></div>`
+  return { text, html }
 }
 
 /**
@@ -334,7 +350,7 @@ export async function mailWishReminder(db: Db, now = Date.now()) {
   })
 }
 
-/** Every Saturday at 10 am all employees get the schedule of the next week, also when somebody published it days before. Before that nobody gets a schedule email. */
+/** Every Saturday at 10 am all employees get the schedule of the next week, also when somebody published it days before. Publishing or changing a schedule never sends an email. */
 export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 1)
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '09:30'))) return
@@ -345,11 +361,6 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const open = shiftProblems({ week, plan: schedule.plan, team: team.map((member) => ({ ...member, name: member.full_name, on_probation: false })), leaves })
   await sendOnce('schedule', week, {
     to: team.map((member) => member.email), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
-    text: ['Good morning,', '', `This is the work schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, schedule.plan, leaves), ...headLine(team), ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
+    ...scheduleMail(team, week, schedule.plan, leaves, open),
   })
-}
-
-/** A schedule that is made or changed after the Saturday email. */
-export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
-  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, plan), ...headLine(team), `${siteConfig.url}/staff/schedule`].join('\n') })
 }

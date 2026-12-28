@@ -16,12 +16,15 @@ export function sendShopMail({ subject, text }: { subject: string; text: string 
   return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text })
 }
 
-/** Plain text only, so nothing a visitor types can become a link or code in the email. */
-export async function sendMail({ to: people, cc: copies = [], subject: title, text }: { to: string[]; cc?: string[]; subject: string; text: string }) {
+/** For words that people typed: they can never become a link or code in an email. */
+export const safeHtml = (words: string) => words.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
+
+/** Plain text. Only the work schedule also has `html`, for its table. Everything typed by people goes through safeHtml there. */
+export async function sendMail({ to: people, cc: copies = [], subject: title, text, html }: { to: string[]; cc?: string[]; subject: string; text: string; html?: string }) {
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
   const cc = copies.map((email) => email.trim()).filter((email) => email && !to.includes(email))
-  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text }
+  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text, ...(html ? { html } : {}) }
   try {
     if (testUrl()) {
       const response = await fetch(testUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mail), signal: AbortSignal.timeout(10_000) })

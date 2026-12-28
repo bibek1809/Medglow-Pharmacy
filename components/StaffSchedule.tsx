@@ -55,9 +55,9 @@ export default function StaffSchedule() {
   async function save() {
     setBusy(true); setError(''); setMessage('')
     try {
-      const { mailed, later } = await adminFetch<{ mailed?: boolean; later?: boolean }>('/api/staff/schedule', { method: 'PUT', body: { week, plan: draft, version: schedule?.updated_at || null } })
+      const { later } = await adminFetch<{ later?: boolean }>('/api/staff/schedule', { method: 'PUT', body: { week, plan: draft, version: schedule?.updated_at || null } })
       await load(week)
-      setMessage(`The schedule is published. ${later ? `Everybody gets it by email on ${showDay(addDays(week, -1))} at 10 am.` : mailed ? 'Everybody got an email.' : 'Everybody sees it on their staff page.'}`)
+      setMessage(`The schedule is published. ${later ? `Everybody gets it by email on ${showDay(addDays(week, -1))} at 10 am.` : 'Everybody sees it on their staff page. No email is sent, so please tell the people whose days changed.'}`)
     } catch (problem) { setError(errorText(problem)) } finally { setBusy(false) }
   }
 
