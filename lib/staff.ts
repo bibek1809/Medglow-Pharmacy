@@ -9,7 +9,7 @@ import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
-import { addDays, HALVES, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { addDays, HALVES, isScheduleMailed, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -182,6 +182,35 @@ export async function ensureSchedules(db: Db) {
   }
 }
 
+/**
+ * Deletes an employee forever: their row in every schedule, check-ins, leave, wishes and staff details. Nobody else's days change.
+ * The access closes first, and the staff record goes last, so after a problem in the middle the same button finishes the work.
+ * Their login stays a customer login, because orders can belong to it.
+ */
+export async function deleteEmployee(db: Db, id: string) {
+  const done = async (work: PromiseLike<{ error: unknown }>) => { const { error } = await work; if (error) throw error }
+  await done(db.from('employees').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', id))
+  const { data: weeks, error } = await db.from('staff_schedules').select('week_start').limit(500)
+  if (error) throw error
+  for (const { week_start: week } of (weeks || []) as { week_start: string }[]) {
+    for (let attempt = 0; ; attempt++) {
+      // Read again each time, so a schedule that somebody saves at this moment is never overwritten.
+      const [schedule] = await readSchedules(db, week, week)
+      if (!schedule?.plan[id]) break
+      const plan = { ...schedule.plan }
+      delete plan[id]
+      const table = db.from('staff_schedules')
+      const change = Object.keys(plan).length ? table.update({ plan, updated_at: new Date().toISOString() }) : table.delete()
+      const { data, error: saveError } = await change.eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
+      if (saveError) throw saveError
+      if (data?.length) break
+      if (attempt >= 3) throw new Error('schedule is being changed')
+    }
+  }
+  for (const table of ['staff_attendance', 'staff_leave', 'staff_wishes']) await done(db.from(table).delete().eq('employee_id', id))
+  await done(db.from('employees').delete().eq('id', id))
+}
+
 /** Says welcome to a new employee and shows where to sign in. There is no password: they use Google with this email address. */
 export function mailWelcome({ email, full_name, joined_on }: Pick<Employee, 'email' | 'full_name' | 'joined_on'>) {
   return sendMail({
@@ -194,20 +223,16 @@ export function mailWelcome({ email, full_name, joined_on }: Pick<Employee, 'ema
   }).catch(() => false)
 }
 
-/** Somebody new came after the schedule was made: only their row is added, nobody else's days change. Only the new person gets an email. */
+/** Somebody new came after the schedule was made: only their row is added, nobody else's days change. No email: they got the welcome email, and the Saturday email shows their days. */
 async function addNewPeople(db: Db, staff: Employee[], schedule: Schedule, today: string) {
   const week = schedule.week_start, team = teamOf(staff, week), fresh = team.filter((member) => !schedule.plan[member.id])
   if (!fresh.length) return
   const leaves = await readLeave(db, week, weekEnd(week)), plan = { ...schedule.plan }
   // People on probation last, so that they can join the other new ones.
   for (const member of [...fresh].sort((a, b) => Number(a.on_probation) - Number(b.on_probation))) plan[member.id] = joinPlan({ week, today, plan, team, leaves, member })
-  const { data, error } = await db.from('staff_schedules').update({ plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
+  // If somebody saves this schedule at the same moment, nothing changes here and the next visit adds them.
+  const { error } = await db.from('staff_schedules').update({ plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at)
   if (error) throw error
-  if (!data?.length) return // somebody saved this schedule at the same moment, so the next visit adds them
-  for (const member of fresh) await sendMail({
-    to: [member.email], subject: `Your work schedule ${showDates(week, weekEnd(week))}`,
-    text: [`You are now in the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines([member], week, plan, leaves), `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
-  }).catch(() => false)
 }
 
 const shiftText = (shift: Shift) => (shift === 'off' ? 'day off' : `${SHIFTS[shift].name.toLowerCase()} (${SHIFTS[shift].hours})`)
@@ -235,10 +260,11 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
   const nameOf = (id: string) => staff.find((row) => row.id === id)?.full_name || ''
   const lineOf = (change: ShiftChange) => `${showDay(change.day)}: ${shiftText(change.to)} instead of ${shiftText(change.from)}`
   const empty = gaps.map((gap) => `${showDay(gap.day)}, ${shiftText(gap.shift)}`)
-  const moved = staff.filter((row) => changes.some((change) => change.id === row.id))
+  // Days in a week that goes out next Saturday are in that email already.
+  const news = changes.filter((change) => isScheduleMailed(weekOf(change.day))), moved = staff.filter((row) => news.some((change) => change.id === row.id))
   const mailed = moved.length ? await sendMail({
     to: moved.map((row) => row.email), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
-    text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...changes.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
+    text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...news.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
   }).catch(() => false) : undefined
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
@@ -308,7 +334,7 @@ export async function mailWishReminder(db: Db, now = Date.now()) {
   })
 }
 
-/** Every Saturday at 10 am all employees get the schedule of the next week, also when it was made and sent days before. */
+/** Every Saturday at 10 am all employees get the schedule of the next week, also when somebody published it days before. Before that nobody gets a schedule email. */
 export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 1)
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '09:30'))) return
@@ -323,6 +349,7 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   })
 }
 
+/** A schedule that is made or changed after the Saturday email. */
 export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
   return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, plan), ...headLine(team), `${siteConfig.url}/staff/schedule`].join('\n') })
 }

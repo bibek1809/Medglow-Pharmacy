@@ -2,7 +2,7 @@ import type { User } from '@supabase/supabase-js'
 import { canChooseAdmins, getAdminUser, isAdminUser, isOwner, isSuperAdmin } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
 import { text } from '@/lib/form-input'
-import { readSettings } from '@/lib/staff'
+import { deleteEmployee, readSettings } from '@/lib/staff'
 import { LEVELS, nepalDay, type Level } from '@/lib/staff-types'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -64,9 +64,10 @@ export async function POST(request: Request) {
     // A new person gets an account without a password. Google sign-in with the same email opens it.
     const { error } = known ? await db.auth.admin.updateUserById(known.id, rights) : await db.auth.admin.createUser({ email, email_confirm: true, ...rights })
     if (error) throw error
-    if (known?.app_metadata?.is_staff) {
-      const { error: closeError } = await db.from('employees').update({ is_active: false, updated_at: new Date().toISOString() }).eq('user_id', known.id)
-      if (closeError) throw closeError
+    if (known) {
+      const { data: row, error: readError } = await db.from('employees').select('id').eq('user_id', known.id).maybeSingle()
+      if (readError) throw readError
+      if (row) await deleteEmployee(db, row.id)
     }
     return Response.json({ success: true }, { status: 201 })
   } catch (error) { return failed(error) }
@@ -123,10 +124,7 @@ export async function PATCH(request: Request) {
         const { error: addError } = await db.from('employees').insert({ user_id: user.id, email: user.email.toLowerCase(), full_name: text(nameOf(user), 80).length > 1 ? nameOf(user) : user.email.split('@')[0].slice(0, 78).padEnd(2, '.'), level, weekly_off: 6, ...usual, joined_on: today, tracked_from: today, annual_leave: settings.annual_leave, sick_leave: settings.sick_leave, created_by: 'Users and roles' })
         if (addError) throw addError
       }
-    } else if (row?.is_active) {
-      const { error: closeError } = await db.from('employees').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', row.id)
-      if (closeError) throw closeError
-    }
+    } else if (row) await deleteEmployee(db, row.id)
     await mark()
     return Response.json({ success: true })
   } catch (error) { return failed(error) }

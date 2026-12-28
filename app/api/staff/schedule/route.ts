@@ -3,7 +3,7 @@ import { text } from '@/lib/form-input'
 import { allow, broken, ensureSchedules, fail, mailNewClash, mailSchedule, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
 import { nepaliLabel, staffMonths } from '@/lib/staff-months'
 import { hasDayOff, HEAD_OFF_FROM, isPlanFor, weekEnd } from '@/lib/staff-schedule'
-import { addDays, isDay, isWeekDue, nepalDay, weekDays, weekOf, wishesCloseAt, type Plan } from '@/lib/staff-types'
+import { addDays, isDay, isScheduleMailed, isWeekDue, nepalDay, weekDays, weekOf, wishesCloseAt, type Plan } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -85,7 +85,7 @@ export async function PUT(request: Request) {
     if (!isPlanFor(body.plan, ids)) return fail('The staff list has changed. Refresh the page and try again.', 409)
     const [old] = await readSchedules(db, week, week)
     if ((old?.updated_at || null) !== (body.version || null)) return fail('Somebody else just saved this schedule. Refresh the page to see it.', 409)
-    const plan: Plan = { ...(old?.plan || {}) } // people who left keep their old days
+    const plan: Plan = { ...(old?.plan || {}) }
     for (const id of ids) plan[id] = body.plan[id]
     const row = { plan, automatic: false, made_by: personName(person), updated_at: new Date().toISOString() }
     const { data, error } = old
@@ -93,7 +93,9 @@ export async function PUT(request: Request) {
       : await db.from('staff_schedules').insert({ ...row, week_start: week }).select('week_start')
     if (error?.code === '23505' || (!error && !data?.length)) return fail('Somebody else just saved this schedule. Refresh the page to see it.', 409)
     if (error) throw error
-    const mailed = week < current ? undefined : await mailSchedule(team, week, plan, personName(person)).catch(() => false)
-    return reply({ success: true, mailed })
+    // The email with the schedule goes out on Saturday at 10 am. Only a change after that is sent at once.
+    const later = !isScheduleMailed(week)
+    const mailed = later || week < current ? undefined : await mailSchedule(team, week, plan, personName(person)).catch(() => false)
+    return reply({ success: true, mailed, later })
   } catch (error) { return broken('schedule not saved', error) }
 }

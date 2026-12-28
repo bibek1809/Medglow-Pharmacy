@@ -45,7 +45,7 @@ export default function StaffApprovals() {
       <AdminHeading title="Leave and check-ins" text={data ? `${showDay(data.today)} · ${data.todayNepali}` : 'Loading…'} />
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       {cover === null && <p role="alert" className="note-error mb-4">The leave is approved, but the schedule could not be changed. Please open the schedule and check these days.</p>}
-      {cover && cover.changed.length > 0 && <div role="status" className="note-ok mb-4"><p className="font-semibold">The website changed the schedule, so no shift stays empty:</p><ul className="mt-1 list-disc pl-5">{cover.changed.map((line) => <li key={line}>{line}</li>)}</ul><p className="mt-1">{cover.mailed ? 'These people got an email.' : 'The email could not be sent. Please tell them.'}</p></div>}
+      {cover && cover.changed.length > 0 && <div role="status" className="note-ok mb-4"><p className="font-semibold">The website changed the schedule, so no shift stays empty:</p><ul className="mt-1 list-disc pl-5">{cover.changed.map((line) => <li key={line}>{line}</li>)}</ul><p className="mt-1">{cover.mailed ? 'These people got an email.' : cover.mailed === false ? 'The email could not be sent. Please tell them.' : 'Everybody gets the schedule by email on Saturday at 10 am.'}</p></div>}
       {cover && cover.empty.length > 0 && <div role="alert" className="note-error mb-4"><p className="font-semibold">Nobody can take these shifts. Please change the schedule by hand:</p><ul className="mt-1 list-disc pl-5">{cover.empty.map((line) => <li key={line}>{line}</li>)}</ul></div>}
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {data && <>

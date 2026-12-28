@@ -7,7 +7,7 @@ import Link from '@/components/AppLink'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 import { coveringHead, makePlan, planProblems, shiftProblems } from '@/lib/staff-schedule'
-import { addDays, SHIFTS, showDates, WEEKDAYS, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish } from '@/lib/staff-types'
+import { addDays, SHIFTS, showDates, showDay, WEEKDAYS, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish } from '@/lib/staff-types'
 
 export type ScheduleData = {
   today: string; week: string; current: string; first: string; last: string; canChange: boolean; days: { day: string; nepali: string; holiday: string }[]
@@ -55,9 +55,9 @@ export default function StaffSchedule() {
   async function save() {
     setBusy(true); setError(''); setMessage('')
     try {
-      const { mailed } = await adminFetch<{ mailed?: boolean }>('/api/staff/schedule', { method: 'PUT', body: { week, plan: draft, version: schedule?.updated_at || null } })
+      const { mailed, later } = await adminFetch<{ mailed?: boolean; later?: boolean }>('/api/staff/schedule', { method: 'PUT', body: { week, plan: draft, version: schedule?.updated_at || null } })
       await load(week)
-      setMessage(`The schedule is published. ${mailed ? 'Everybody got an email.' : 'Everybody sees it on their staff page.'}`)
+      setMessage(`The schedule is published. ${later ? `Everybody gets it by email on ${showDay(addDays(week, -1))} at 10 am.` : mailed ? 'Everybody got an email.' : 'Everybody sees it on their staff page.'}`)
     } catch (problem) { setError(errorText(problem)) } finally { setBusy(false) }
   }
 

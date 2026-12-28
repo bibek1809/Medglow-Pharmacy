@@ -2,7 +2,7 @@ import { after } from 'next/server'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isAdminUser } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
-import { allow, broken, ensureSchedules, fail, isId, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
+import { allow, broken, deleteEmployee, ensureSchedules, fail, isId, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
 import { isDay, LEVELS, nepalDay } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
   } catch (error) { return broken('employee not added', error) }
 }
 
-/** Admins change the details. Only the super admin changes the role, or closes and opens the access of somebody who left or came back. Nothing is deleted. */
+/** Admins change the details. Only the super admin changes the role. */
 export async function PATCH(request: Request) {
   const access = await allow(request, 'admin')
   if (!access.ok) return access.response
@@ -82,23 +82,10 @@ export async function PATCH(request: Request) {
   if (!isId(body?.id)) return fail('Invalid person.')
   const now = new Date().toISOString()
   try {
-    const { data: row, error } = await db.from('employees').select('id, user_id, email, level, is_active').eq('id', body.id).maybeSingle()
+    const { data: row, error } = await db.from('employees').select('id, level').eq('id', body.id).maybeSingle()
     if (error) throw error
     if (!row) return fail('This person was not found. Refresh the list.', 404)
     if (person.employee?.id === row.id && !person.superAdmin) return fail('Another admin has to change your own staff record.', 409)
-    // The Edit form sends the whole record. Only a request without a name is about leaving or coming back.
-    if (typeof body.is_active === 'boolean' && body.full_name === undefined) {
-      if (!person.roles) return fail(ONLY_SUPER, 409)
-      if (!row.user_id) return fail('The login of this person no longer exists.', 409)
-      // Closing: the table first, because it decides. Opening: the login first.
-      const mark = () => db.auth.admin.updateUserById(row.user_id, { app_metadata: { is_staff: body.is_active } })
-      if (body.is_active) { const { error: markError } = await mark(); if (markError) throw markError }
-      const { error: saveError } = await db.from('employees').update({ is_active: body.is_active, ...(body.is_active && !row.is_active ? { tracked_from: nepalDay() } : {}), updated_at: now }).eq('id', row.id)
-      if (saveError) throw saveError
-      if (!body.is_active) { const { error: markError } = await mark(); if (markError) console.error('Staff mark not removed from the login', markError.code) }
-      else after(() => ensureSchedules(db).catch((problem) => console.error('New person not in the schedule yet', problem?.code || 'unknown error')))
-      return reply({ success: true })
-    }
     const form = readForm(body)
     if (typeof form === 'string') return fail(form)
     if (form.level !== row.level && !person.roles) return fail(ONLY_SUPER, 409)
@@ -106,4 +93,25 @@ export async function PATCH(request: Request) {
     if (saveError) throw saveError
     return reply({ success: true })
   } catch (error) { return broken('employee not changed', error) }
+}
+
+/** Only the super admin: removes somebody who left, with everything that belongs to them. This cannot be undone. */
+export async function DELETE(request: Request) {
+  const access = await allow(request, 'admin')
+  if (!access.ok) return access.response
+  const { db, person } = access
+  if (!person.roles) return fail(ONLY_SUPER, 409)
+  const body = await request.json().catch(() => null)
+  if (!isId(body?.id)) return fail('Invalid person.')
+  try {
+    const { data: row, error } = await db.from('employees').select('id, user_id').eq('id', body.id).maybeSingle()
+    if (error) throw error
+    if (!row) return fail('This person was not found. Refresh the list.', 404)
+    await deleteEmployee(db, row.id)
+    if (row.user_id) {
+      const { error: markError } = await db.auth.admin.updateUserById(row.user_id, { app_metadata: { is_staff: false } })
+      if (markError) console.error('Staff mark not removed from the login', markError.code)
+    }
+    return reply({ success: true })
+  } catch (error) { return broken('employee not removed', error) }
 }
