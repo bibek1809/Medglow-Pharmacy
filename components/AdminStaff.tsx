@@ -11,7 +11,7 @@ type Row = Employee & { lastLogin: string | null }
 type Data = { employees: Row[]; logins: { email: string; name: string }[]; settings: StaffSettings; today: string; canChangeRoles: boolean }
 type Form = { id?: string; email: string; full_name: string; phone: string; address: string; emergency_contact: string; job_title: string; level: Level; joined_on: string; weekly_off: number | null; annual_leave: number; sick_leave: number; on_probation: boolean }
 
-const LEVEL_HELP: Record<Level, string> = { head: 'Approves leave and makes the schedule', senior: 'Makes the schedule', associate: 'Own page, and looks at the website section' }
+const LEVEL_HELP: Record<Level, string> = { head: 'Approves leave and makes the schedule', senior: 'Enters wishes for others', associate: 'Own page, and looks at the website section' }
 
 export default function AdminStaff() {
   const [data, setData] = useState<Data | null>(null)
@@ -23,13 +23,13 @@ export default function AdminStaff() {
   const load = useCallback(() => adminFetch<Data>('/api/admin/staff').then(setData), [])
   useEffect(() => { load().catch((problem) => setError(errorText(problem))) }, [load])
 
-  async function send(method: 'POST' | 'PATCH', body: unknown, done: string) {
+  async function send(method: 'POST' | 'PATCH', body: unknown, done: string | ((answer: { mailed?: boolean }) => string)) {
     setBusy(true); setError(''); setMessage('')
-    try { await adminFetch('/api/admin/staff', { method, body }); await load(); setMessage(done); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false); setAskId('') }
+    try { const answer = await adminFetch<{ mailed?: boolean }>('/api/admin/staff', { method, body }); await load(); setMessage(typeof done === 'string' ? done : done(answer)); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false); setAskId('') }
   }
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (form && await send(form.id ? 'PATCH' : 'POST', form, form.id ? 'The details are saved.' : `${form.full_name} is on the staff list. They sign in with Google (${form.email}) and see their staff page first.`)) setForm(null)
+    if (form && await send(form.id ? 'PATCH' : 'POST', form, form.id ? 'The details are saved.' : ({ mailed }) => `${form.full_name} is on the staff list. ${mailed ? `A welcome email with the sign-in link went to ${form.email}.` : `The welcome email could not be sent. Please tell them to sign in on the website with Google (${form.email}).`}`)) setForm(null)
   }
   const add = () => data && setForm({ email: '', full_name: '', phone: '', address: '', emergency_contact: '', job_title: '', level: 'associate', joined_on: data.today, weekly_off: 6, annual_leave: data.settings.annual_leave, sick_leave: data.settings.sick_leave, on_probation: false })
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((old) => old && { ...old, [key]: value })

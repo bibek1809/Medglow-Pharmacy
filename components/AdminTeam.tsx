@@ -63,7 +63,7 @@ export default function AdminTeam() {
       </form>}
 
       {canChange && people && <Everybody people={people} search={search} setSearch={setSearch} show={show} setShow={setShow} busy={busy} change={(person, role, staffToo) => change('PATCH', { id: person.id, admin: role === 'admin', level: role === 'admin' ? staffToo : role === 'customer' ? null : role }, `${person.name || person.email} is now: ${ROLES[role]}.`)} />}
-      {canChange && people && <p className="mt-4 text-sm text-muted-foreground">Admins manage the shop and the staff. Heads approve leave and make the schedule. Seniors make the schedule. Associates see their own page. All staff can look at the website section, but not change it. Names, first working day and day off are under Staff.</p>}
+      {canChange && people && <p className="mt-4 text-sm text-muted-foreground">Admins manage the shop and the staff. Heads approve leave and make the schedule. Seniors see all wishes and can enter them. Associates see their own page. All staff can look at the website section, but not change it. Names, first working day and day off are under Staff.</p>}
 
       {!team && <p className="text-muted-foreground">Loading…</p>}
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">

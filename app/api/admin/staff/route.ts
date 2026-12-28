@@ -1,7 +1,8 @@
+import { after } from 'next/server'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isAdminUser } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
-import { allow, broken, fail, isId, readEmployees, readSettings, reply } from '@/lib/staff'
+import { allow, broken, ensureSchedules, fail, isId, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
 import { isDay, LEVELS, nepalDay } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
@@ -65,7 +66,10 @@ export async function POST(request: Request) {
       await db.from('employees').delete().eq('user_id', user.id)
       throw markError
     }
-    return reply({ success: true }, 201)
+    const mailed = await mailWelcome({ email, full_name: form.full_name, joined_on: form.joined_on })
+    // Schedules that are already made get a row for this person. Nobody else's days change.
+    after(() => ensureSchedules(db).catch((problem) => console.error('New person not in the schedule yet', problem?.code || 'unknown error')))
+    return reply({ success: true, mailed }, 201)
   } catch (error) { return broken('employee not added', error) }
 }
 
@@ -92,6 +96,7 @@ export async function PATCH(request: Request) {
       const { error: saveError } = await db.from('employees').update({ is_active: body.is_active, ...(body.is_active && !row.is_active ? { tracked_from: nepalDay() } : {}), updated_at: now }).eq('id', row.id)
       if (saveError) throw saveError
       if (!body.is_active) { const { error: markError } = await mark(); if (markError) console.error('Staff mark not removed from the login', markError.code) }
+      else after(() => ensureSchedules(db).catch((problem) => console.error('New person not in the schedule yet', problem?.code || 'unknown error')))
       return reply({ success: true })
     }
     const form = readForm(body)

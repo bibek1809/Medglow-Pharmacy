@@ -80,6 +80,35 @@ export function makePlan({ week, team, wishes, leaves, random = Math.random }: {
   return plan
 }
 
+/**
+ * Somebody new comes after the schedule was made. Gives only their own row, nobody else's days change.
+ * They fill empty shifts first, then the shift with fewer people. Somebody on probation joins a colleague who is not on probation.
+ * Days before they start stay free. Whoever works the whole week gets one day off, on a day when they are needed least.
+ */
+export function joinPlan({ week, today, plan, team, leaves, member, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; leaves: Away[]; member: Member; random?: () => number }): Shift[] {
+  const days = weekDays(week), from = member.joined_on > today ? member.joined_on : today
+  const onLeave = (id: string, day: string) => leaves.some((leave) => leave.employee_id === id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day)
+  const both: WorkShift[] = ['morning', 'evening']
+  const here = (index: number, shift: WorkShift) => team.filter((other) => other.id !== member.id && other.joined_on <= days[index] && plan[other.id]?.[index] === shift && !onLeave(other.id, days[index]))
+  const skilled = (index: number, shift: WorkShift) => here(index, shift).some((other) => !other.on_probation)
+  let off = -1
+  if (from <= week && hasDayOff(member, team)) {
+    // High when they are needed that day. Somebody on probation is needed nowhere, and is best off when nobody could be with them.
+    const needed = (index: number) => member.on_probation ? (both.some((shift) => skilled(index, shift)) ? 10 : 0) : both.filter((shift) => !skilled(index, shift)).length * 10
+    const right = (index: number) => ((index === 0 || index === 6) === (member.level === 'head') ? 0 : 3)
+    off = days.map((day, index) => ({ index, score: needed(index) + right(index) - here(index, 'morning').length - here(index, 'evening').length + (onLeave(member.id, day) ? 100 : 0) + random() * 0.5 })).sort((a, b) => a.score - b.score)[0].index
+  }
+  const count = { morning: 0, evening: 0 }
+  return days.map((day, index) => {
+    if (day < from || index === off) return 'off'
+    const can = member.on_probation ? both.filter((shift) => skilled(index, shift)) : both
+    const score = (shift: WorkShift) => (member.on_probation || skilled(index, shift) ? 0 : -100) + here(index, shift).length * 10 + count[shift] + random() * 0.5
+    const best = (can.length ? can : both).map((shift) => ({ shift, score: score(shift) })).sort((a, b) => a.score - b.score)[0].shift
+    count[best] += 1
+    return best
+  })
+}
+
 export type ShiftChange = { id: string; day: string; from: Shift; to: Shift }
 export type Gap = { day: string; shift: WorkShift }
 

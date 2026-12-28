@@ -8,7 +8,7 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { coverLeave, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
@@ -31,7 +31,7 @@ type Allowed = { ok: true; person: Person; db: ReturnType<typeof createAdminClie
 
 const numbers = (row: Record<string, unknown>) => ({ ...row, annual_leave: Number(row.annual_leave), sick_leave: Number(row.sick_leave) }) as Employee
 
-/** need: "any" is every employee and admin, "employee" has an active staff record, "approver" is a head or an admin, "planner" is a senior, a head or an admin. */
+/** need: "any" is every employee and admin, "employee" has an active staff record, "approver" is a head or an admin, "planner" is a senior, a head or an admin: they see all wishes and can enter them for others. Only an approver changes a schedule. */
 export async function allow(request: Request, need: 'any' | 'employee' | 'planner' | 'approver' | 'admin'): Promise<Allowed> {
   const no = (error: string, status: number): Allowed => ({ ok: false, response: fail(error, status) })
   if (!['GET', 'HEAD'].includes(request.method) && !isTrustedMutationOrigin(request)) return no('Untrusted request origin', 403)
@@ -49,7 +49,7 @@ export async function allow(request: Request, need: 'any' | 'employee' | 'planne
   if (!employee && (need === 'employee' || !admin)) return no('You are not on the staff list.', 403)
   const planner = approver || employee?.level === 'senior'
   if (need === 'planner' && !planner) return no('Only a senior, a head or an admin can do this.', 403)
-  if (need === 'approver' && !approver) return no('Only a head can open this.', 403)
+  if (need === 'approver' && !approver) return no('Only a head or an admin can do this.', 403)
   return { ok: true, person: { user, admin, superAdmin, roles: canChooseAdmins(user), employee, approver, planner }, db }
 }
 
@@ -164,30 +164,50 @@ export async function cleanOldRecords(db: Db) {
   if (error) { cleanedOn = ''; console.error('Old staff records were not deleted', error.code) }
 }
 
-/** Makes a schedule that nobody made in time. The Saturday event (app/api/timer) starts this, or the first person who opens the staff page before that. */
+/** Makes a schedule that nobody made in time, and adds new people to the schedules that are already made. The timer (app/api/timer) starts this, or the first person who opens the staff page before that. */
 export async function ensureSchedules(db: Db) {
-  const week = weekOf(nepalDay()), staff = await readEmployees(db, true)
+  const today = nepalDay(), week = weekOf(today), staff = await readEmployees(db, true)
   if (!staff.length) return
+  const made = await readSchedules(db, week, addDays(week, 70))
+  for (const schedule of made) await addNewPeople(db, staff, schedule, today)
   for (const start of [week, addDays(week, 7)]) {
-    if (!isWeekDue(start)) continue
-    const { data, error } = await db.from('staff_schedules').select('*').eq('week_start', start).maybeSingle()
-    if (error) throw error
-    const old = data ? asPlanned(data) : null
     const team = teamOf(staff, start)
-    if (!team.length || (old && team.every((member) => old.plan[member.id]))) continue
+    if (!isWeekDue(start) || !team.length || made.some((schedule) => schedule.week_start === start)) continue
     const plan = makePlan({ week: start, team, wishes: await readWishes(db, start), leaves: await readLeave(db, start, weekEnd(start)) })
-    if (old) {
-      // Somebody new came after the schedule was made: only their row is added, nobody else's days change.
-      const { error: addError } = await db.from('staff_schedules').update({ plan: { ...plan, ...old.plan }, updated_at: new Date().toISOString() }).eq('week_start', start).eq('updated_at', old.updated_at)
-      if (addError) throw addError
-      continue
-    }
     const { error: saveError } = await db.from('staff_schedules').insert({ week_start: start, plan, automatic: true, made_by: 'Website' })
     if (saveError?.code === '23505') continue // somebody else was faster
     if (saveError) throw saveError
     // The schedule of the next week goes out on Saturday morning (mailSaturdaySchedule).
     if (start === week) await mailSchedule(team, start, plan, 'The website').catch(() => false)
   }
+}
+
+/** Says welcome to a new employee and shows where to sign in. There is no password: they use Google with this email address. */
+export function mailWelcome({ email, full_name, joined_on }: Pick<Employee, 'email' | 'full_name' | 'joined_on'>) {
+  return sendMail({
+    to: [email], subject: 'Welcome to the MedGlow Pharmacy team',
+    text: [`Namaste ${full_name},`, '', `Welcome to MedGlow Pharmacy! Your first working day is ${showDay(joined_on)}.`, '',
+      'Sign in to your staff page here:', `${siteConfig.url}/auth/login?next=/staff`, '',
+      `Google asks which account you want to use. Choose this one: ${email}. You do not need a password from us.`, '',
+      'On your staff page you can:', '  check in and check out at the shop', '  see your work schedule', '  send your wish for the next week, by Friday 8 pm', '  ask for leave', '',
+      'Open the link once on your phone, so that you are ready on your first day.', '', 'MedGlow Pharmacy', siteConfig.url].join('\n'),
+  }).catch(() => false)
+}
+
+/** Somebody new came after the schedule was made: only their row is added, nobody else's days change. Only the new person gets an email. */
+async function addNewPeople(db: Db, staff: Employee[], schedule: Schedule, today: string) {
+  const week = schedule.week_start, team = teamOf(staff, week), fresh = team.filter((member) => !schedule.plan[member.id])
+  if (!fresh.length) return
+  const leaves = await readLeave(db, week, weekEnd(week)), plan = { ...schedule.plan }
+  // People on probation last, so that they can join the other new ones.
+  for (const member of [...fresh].sort((a, b) => Number(a.on_probation) - Number(b.on_probation))) plan[member.id] = joinPlan({ week, today, plan, team, leaves, member })
+  const { data, error } = await db.from('staff_schedules').update({ plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
+  if (error) throw error
+  if (!data?.length) return // somebody saved this schedule at the same moment, so the next visit adds them
+  for (const member of fresh) await sendMail({
+    to: [member.email], subject: `Your work schedule ${showDates(week, weekEnd(week))}`,
+    text: [`You are now in the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines([member], week, plan, leaves), `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
+  }).catch(() => false)
 }
 
 const shiftText = (shift: Shift) => (shift === 'off' ? 'day off' : `${SHIFTS[shift].name.toLowerCase()} (${SHIFTS[shift].hours})`)
@@ -249,7 +269,7 @@ async function sendOnce(name: string, week: string, mail: Parameters<typeof send
 
 const clashMail = (week: string, clashes: Clash[]) => ({
   to: superAdminEmails(), subject: `Staff wishes clash: ${showDates(week, weekEnd(week))}`,
-  text: [`Some wishes for ${showDates(week, weekEnd(week))} cannot all come true:`, '', ...clashes.map((clash) => clash.text), '', 'Please talk with them. Wishes can be changed here until Friday, 12 at night:', `${siteConfig.url}/admin/wishes?week=${week}`, '', 'If nobody changes a wish, the website chooses when it makes the schedule. A schedule that your team already made stays as it is.'].join('\n'),
+  text: [`Some wishes for ${showDates(week, weekEnd(week))} cannot all come true:`, '', ...clashes.map((clash) => clash.text), '', 'Please talk with them. Wishes can be changed here until Friday, 12 at night:', `${siteConfig.url}/admin/wishes?week=${week}`, '', 'If nobody changes a wish, the website chooses when it makes the schedule on Saturday.'].join('\n'),
 })
 const named = (team: Employee[]) => team.map((member) => ({ ...member, name: member.full_name }))
 
@@ -262,26 +282,26 @@ export async function mailNewClash(db: Db, week: string, employeeId: string, old
   if (now.some(isNew)) await sendMail(clashMail(week, now))
 }
 
-/** Friday, 9 pm: to the super admin, if wishes for the next week still clash. Employees are asked to send them by 8 pm. */
+/** Friday, 9 pm: to the super admin, if wishes for the next week still clash. Not when the schedule is already published, because then the wishes are closed. */
 export async function mailOpenClashes(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 2)
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '20:30'))) return
+  if ((await readSchedules(db, week, week)).length) return
   const clashes = wishClashes(named(teamOf(await readEmployees(db, true), week)), await readWishes(db, week))
   if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes))
 }
 
-/** Every Friday at 8 am all employees are asked for their wishes by 8 pm. Wishes stay open until midnight, so that clashes can still be solved. */
+/** Every Friday at 8 am all employees are asked for their wishes by 8 pm. Wishes stay open until midnight, so that clashes can still be solved. Nobody is asked when the schedule is already published. */
 export async function mailWishReminder(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 2)
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '07:30')) || now > Date.parse(nepalTime(today, '20:00'))) return
   const team = teamOf(await readEmployees(db, true), week)
-  if (!team.length) return
-  const [schedule] = await readSchedules(db, week, week)
+  if (!team.length || (await readSchedules(db, week, week)).length) return
   await sendOnce('wishes', week, {
     to: team.map((member) => member.email), subject: `Please send your wish for next week by 8 pm today: ${showDates(week, weekEnd(week))}`,
     text: ['Good morning,', '', `Do you have a wish for ${showDates(week, weekEnd(week))}? Please send the day off and the shifts you would like by 8 pm today. Talk with your team first, so that not everybody wants the same day.`, '',
       `${siteConfig.url}/staff/wishes`, '', 'If your wish is already there and still right, or any day is fine for you, you do not need to do anything.',
-      schedule ? 'A schedule for this week is already made. Your senior or head sees new wishes and decides. Everybody gets the schedule by email tomorrow at 10 am.' : 'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
+      'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
   })
 }
 
