@@ -1,6 +1,7 @@
 import type { User } from '@supabase/supabase-js'
 import { adminEmails, canChooseAdmins, getSignedIn, isAdminUser, isStaffUser, isSuperAdmin } from '@/lib/admin-auth'
 import { sendMail } from '@/lib/mail'
+import { everyone } from '@/lib/people'
 import { visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
@@ -100,19 +101,34 @@ export function mayDecide(person: Person, subject: Pick<Employee, 'id' | 'level'
   return person.admin || (person.employee?.level === 'head' && subject.level !== 'head')
 }
 
+/**
+ * Who gets an email when somebody asks for leave:
+ *   associate -> seniors, heads, admins and super admins
+ *   senior    -> heads, admins and super admins
+ *   head      -> admins and super admins
+ * Seniors only get to know it. Heads and admins also get the link to answer.
+ */
 export async function mailLeaveRequest(db: Db, employee: Employee, leave: Leave) {
-  const heads = employee.level === 'head' ? [] : (await readEmployees(db, true)).filter((other) => other.level === 'head' && other.id !== employee.id).map((head) => head.email)
-  const to = heads.length ? heads : adminEmails()
+  const [staff, admins] = await Promise.all([readEmployees(db, true), allAdminEmails()])
+  const others = (level: Employee['level']) => staff.filter((other) => other.level === level && other.id !== employee.id).map((other) => other.email.toLowerCase())
+  const to = [...new Set([...(employee.level === 'head' ? [] : others('head')), ...admins])]
+  const seniors = employee.level === 'associate' ? others('senior').filter((email) => !to.includes(email)) : []
   const lines = [
     `${employee.full_name}${employee.job_title ? ` (${employee.job_title})` : ''} is asking for leave.`, '',
     `When: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half].toLowerCase()}` : ''}`, `Days: ${showDays(leave.days)}`, `Reason: ${leave.reason}`, '',
-    'Open this page to approve or reject it:', `${siteConfig.url}/staff/approvals`,
   ]
   const subject = `Leave request: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
-  if (await sendMail({ to, subject, text: lines.join('\n') })) return true
-  // Until the domain is verified at Resend, only the shop's own address gets mail. Better there than nowhere.
-  await sendMail({ to: [siteConfig.email], subject, text: `This could not be sent to ${to.join(', ')}.\n\n${lines.join('\n')}` })
-  return false
+  const [sent] = await Promise.all([
+    sendMail({ to, subject, text: [...lines, 'Open this page to approve or reject it:', `${siteConfig.url}/staff/approvals`].join('\n') }),
+    seniors.length ? sendMail({ to: seniors, subject, text: [...lines, 'This is only for your information. A head or an admin answers it.'].join('\n') }) : false,
+  ])
+  return sent
+}
+
+/** The admins from the Vercel settings and the ones chosen on the website. */
+async function allAdminEmails() {
+  const chosen = await everyone().then(({ users }) => users.filter(isAdminUser).map((user) => (user.email || '').toLowerCase())).catch(() => [])
+  return [...new Set([...adminEmails(), ...chosen])].filter(Boolean)
 }
 
 export async function mailLeaveDecision(employee: Pick<Employee, 'full_name' | 'email'>, leave: Leave, by: string) {

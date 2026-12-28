@@ -29,7 +29,7 @@ export default function StaffLeave() {
   }
   async function send(event: FormEvent) {
     event.preventDefault()
-    if (await run('POST', { half, start, end: last, reason }, ({ mailed, days }) => `Your request for ${showDays(days || 0)} is sent. ${mailed ? 'Your head got an email.' : 'The email could not be sent, so please also tell your head. The request is on their Approvals page.'}`)) { setStart(''); setEnd(''); setReason(''); setHalf('') }
+    if (await run('POST', { half, start, end: last, reason }, ({ mailed, days }) => `Your request for ${showDays(days || 0)} is sent. ${mailed ? 'The people who answer it got an email.' : 'The email could not be sent, so please also tell your head. The request is on their Approvals page.'}`)) { setStart(''); setEnd(''); setReason(''); setHalf('') }
   }
   return (
     <>

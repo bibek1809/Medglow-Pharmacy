@@ -79,7 +79,7 @@ With Google: anyone whose Google email is in `ADMIN_EMAILS` goes straight to `/a
 
 ## 9. Emails from "Ask us anything"
 Each question on `/contact` is saved in Admin -> Messages and also sent to the shop by email. The email needs a free Resend account (100 emails a day, 3,000 a month):
-1. Sign up at resend.com **with `pharmacymedglow@gmail.com`**. Until a domain is verified, Resend only delivers to the email address that owns the account.
+1. Sign up at resend.com (the account is `medglowphrama@gmail.com`). Until a domain is verified, Resend only delivers to the email address that owns the account.
 2. API Keys -> Create API key (Sending access). Add it in Vercel as `RESEND_API_KEY` and redeploy.
 3. Send a test question on `/contact` and check the inbox and the spam folder.
 
@@ -143,7 +143,7 @@ Earlier changes:
 Pages: `/staff` for employees, and Admin -> Staff, Schedule, Leave and check-ins, Attendance, Users and roles.
 1. Supabase -> SQL Editor: run `supabase/migrations/20261228000000_staff.sql`. It only adds new tables.
 2. Vercel -> Environment Variables: add `SUPER_ADMIN_EMAILS` (separate several with commas), Production and Preview, and redeploy. Only these people see all users and give roles. Nobody can become a super admin on the website.
-3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page, and a copy goes to the shop email.
+3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page. A leave request goes: associate -> seniors, heads, admins; senior -> heads, admins; head -> admins.
 4. On the shop Wi-Fi: Admin -> Staff -> **This is the shop Wi-Fi**. A website cannot read the name of a Wi-Fi, so it compares the internet address. Press it again when the internet company changes the address.
 
 Two sections: **HRIS** (staff, schedule, wishes, leave, attendance) and **Website** (orders and everything on the website). All staff can look at the Website section, only admins change something there: reading uses `getViewer()`, changing uses `getAdminUser()`, and `data-edit` hides the buttons. Only the super admin adds or removes staff and switches roles.
