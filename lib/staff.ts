@@ -149,7 +149,7 @@ export async function cleanOldRecords(db: Db) {
   if (error) { cleanedOn = ''; console.error('Old staff records were not deleted', error.code) }
 }
 
-/** The free Vercel plan has no reliable clock, so the first person who opens the staff page after the closing time starts this. */
+/** Makes a schedule that nobody made in time. The Saturday event (app/api/timer) starts this, or the first person who opens the staff page before that. */
 export async function ensureSchedules(db: Db) {
   const week = weekOf(nepalDay()), staff = await readEmployees(db, true)
   if (!staff.length) return

@@ -71,7 +71,7 @@ export default function StaffSchedule() {
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
 
-      {!plan && <AdminEmpty>{week < data.current ? 'There was no schedule for this week.' : team.length ? 'This schedule is not made yet. If nobody makes it by Friday night, the website makes one by itself.' : 'Nobody is on the staff list for this week.'}</AdminEmpty>}
+      {!plan && <AdminEmpty>{week < data.current ? 'There was no schedule for this week.' : team.length ? 'This schedule is not made yet. If nobody makes it by Friday night, the website makes one by itself on Saturday morning.' : 'Nobody is on the staff list for this week.'}</AdminEmpty>}
       {plan && <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <table className="w-full min-w-[46rem] border-collapse text-sm">
           <thead><tr className="border-b border-border"><th scope="col" className="sticky left-0 z-10 bg-card p-3 text-left font-semibold">Name</th>{days.map(({ day, holiday }, index) => <th key={day} scope="col" className={`p-2 text-center font-semibold ${day === data.today ? 'bg-secondary' : ''}`}>{WEEKDAYS[index].slice(0, 3)} {Number(day.slice(8))}{holiday && <span className="block text-xs font-normal text-destructive">{holiday}</span>}</th>)}</tr></thead>
