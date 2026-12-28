@@ -270,31 +270,27 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
 /** One line for the emails while the team is small. */
 const headLine = (team: Employee[]) => { const head = coveringHead(team); return head && team.length > 1 ? [`${head.full_name} is at the shop from 7 am to 8 pm, because the team is still small.`, ''] : [] }
 
-/** Who works when, one row for each day. */
-function scheduleDays(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[]) {
+/** The schedule as an email: a table with a row for each person and a column for each day, and the same as text for mail programs that show no tables. */
+function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[], open: string[]) {
   // Always the same order: the head, seniors, associates, and by name.
   const order = Object.keys(LEVELS), people = [...team].sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level) || a.full_name.localeCompare(b.full_name))
-  return weekDays(week).map((day, index) => {
-    const row = { day: showDay(day).replace(/ \d{4}$/, ''), morning: [] as string[], evening: [] as string[], off: [] as string[] }
-    for (const member of people) {
-      const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
-      if (day < member.joined_on) row.off.push(`${member.full_name} (not started yet)`)
-      else if (!shift || shift === 'off') row.off.push(member.full_name)
-      else if (leave && !leave.half) row.off.push(`${member.full_name} (leave)`)
-      else row[shift].push(leave?.half ? `${member.full_name} (leave: ${HALVES[leave.half].toLowerCase()})` : member.full_name)
-    }
-    return row
-  })
-}
-
-/** The schedule as an email: a table, and the same as text for mail programs that show no tables. */
-function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[], open: string[]) {
-  const days = scheduleDays(team, week, plan, leaves), link = `${siteConfig.url}/staff/schedule?week=${week}`, dates = showDates(week, weekEnd(week)), notes = headLine(team).filter(Boolean)
-  const text = ['Good morning,', '', `This is the work schedule for ${dates}.`, '', ...days.flatMap((row) => [row.day, `  Morning: ${row.morning.join(', ') || '-'}`, `  Evening: ${row.evening.join(', ') || '-'}`, `  Day off: ${row.off.join(', ') || '-'}`, '']),
-    'Morning is 7 am to 3 pm. Evening is 12 pm to 8 pm.', ...notes, '', ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', link].join('\n')
-  const box = 'padding:10px 8px;border:1px solid #d9dee7;text-align:left;vertical-align:top;', head = (name: string, hours = '') => `<th style="${box}background:#123a63;color:#ffffff;font-weight:600">${name}${hours && `<br><span style="font-weight:400;font-size:12px">${hours}</span>`}</th>`
-  const cell = (names: string[], style = '') => `<td style="${box}${style}">${names.map(safeHtml).join('<br>') || '-'}</td>`
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.45;color:#1c2733;max-width:640px"><p>Good morning,</p><p>This is the work schedule for <b>${dates}</b>.</p><table style="border-collapse:collapse;width:100%;font-size:14px"><tr>${head('Day')}${head('Morning', '7 am to 3 pm')}${head('Evening', '12 pm to 8 pm')}${head('Day off')}</tr>${days.map((row) => `<tr><td style="${box}font-weight:600;white-space:nowrap">${row.day.replace(', ', '<br>')}</td>${cell(row.morning, 'background:#fff8e6;')}${cell(row.evening, 'background:#eaf1fa;')}${cell(row.off, 'color:#5b6675;')}</tr>`).join('')}</table>${notes.map((line) => `<p>${safeHtml(line)}</p>`).join('')}${open.length ? `<p><b>Please look at this:</b><br>${open.map(safeHtml).join('<br>')}</p>` : ''}<p>You can always see the newest schedule on your <a href="${link}" style="color:#123a63">staff page</a>.</p><p>MedGlow Pharmacy</p></div>`
+  const days = weekDays(week).map((day) => ({ day, name: showDay(day).replace(/ \d{4}$/, '') }))
+  const shiftOn = (member: Employee, day: string, index: number) => {
+    const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
+    if (day < member.joined_on) return { words: 'Not started', color: '#f1f3f6' }
+    if (!shift || shift === 'off') return { words: 'Day off', color: '#f1f3f6' }
+    if (leave && !leave.half) return { words: 'Leave', color: '#fbe9e7' }
+    return { words: `${SHIFTS[shift].name}${leave?.half ? ` (leave: ${HALVES[leave.half].toLowerCase()})` : ''}`, color: shift === 'morning' ? '#fff8e6' : '#eaf1fa' }
+  }
+  const link = `${siteConfig.url}/staff/schedule?week=${week}`, hours = Object.values(SHIFTS).map((shift) => `${shift.name}: ${shift.hours}`).join('. ') + '.', notes = headLine(team).filter(Boolean)
+  const intro = `Here is the schedule for the coming week, starting tomorrow: ${showDates(week, weekEnd(week))}.`
+  const text = ['Hello Team,', '', intro, '', ...people.flatMap((member) => [member.full_name, ...days.map(({ day, name }, index) => `  ${name}: ${shiftOn(member, day, index).words}`), '']),
+    hours, ...notes, '', ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', link, '', 'Thank you,', 'MedGlow Pharmacy'].join('\n')
+  const box = 'padding:9px 6px;border:1px solid #c3cad5;', top = `${box}background:#123a63;color:#ffffff;font-weight:600;`
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.45;color:#1c2733;max-width:760px"><p>Hello Team,</p><p>${intro}</p>`
+    + `<table style="border-collapse:collapse;width:100%;font-size:12px;text-align:center"><tr><th style="${top}text-align:left">Name</th>${days.map(({ name }) => `<th style="${top}white-space:nowrap">${name.replace(', ', '<br>')}</th>`).join('')}</tr>`
+    + people.map((member) => `<tr><td style="${box}text-align:left;font-weight:600">${safeHtml(member.full_name)}</td>${days.map(({ day }, index) => { const { words, color } = shiftOn(member, day, index); return `<td style="${box}background:${color}">${words}</td>` }).join('')}</tr>`).join('')
+    + `</table><p>${[hours, ...notes].map(safeHtml).join('<br>')}</p>${open.length ? `<p><b>Please look at this:</b><br>${open.map(safeHtml).join('<br>')}</p>` : ''}<p>You can always see the newest schedule on your <a href="${link}" style="color:#123a63">staff page</a>.</p><p>Thank you,<br>MedGlow Pharmacy</p></div>`
   return { text, html }
 }
 
@@ -358,7 +354,7 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const team = teamOf(staff, week).filter((member) => schedule?.plan[member.id])
   if (!schedule || !team.length) return
   // Everybody reads this email, so it names empty shifts but never who is on probation. The people who make the schedule see that on its page.
-  const open = shiftProblems({ week, plan: schedule.plan, team: team.map((member) => ({ ...member, name: member.full_name, on_probation: false })), leaves })
+  const open = shiftProblems({ week, plan: schedule.plan, team: named(team), leaves }).filter((line) => !line.includes('on probation'))
   await sendOnce('schedule', week, {
     to: team.map((member) => member.email), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
     ...scheduleMail(team, week, schedule.plan, leaves, open),
