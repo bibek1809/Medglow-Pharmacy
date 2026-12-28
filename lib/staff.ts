@@ -2,13 +2,14 @@ import type { User } from '@supabase/supabase-js'
 import { adminEmails, canChooseAdmins, getSignedIn, isAdminUser, isStaffUser, isSuperAdmin, superAdminEmails } from '@/lib/admin-auth'
 import { sendMail } from '@/lib/mail'
 import { everyone } from '@/lib/people'
+import { deleteFile, saveFile } from '@/lib/photo-store'
 import { visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { coverLeave, makePlan, weekEnd, type Gap, type ShiftChange } from '@/lib/staff-schedule'
-import { addDays, HALVES, isWeekDue, nepalDay, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { coverLeave, makePlan, shiftProblems, weekEnd, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { addDays, HALVES, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -184,7 +185,8 @@ export async function ensureSchedules(db: Db) {
     const { error: saveError } = await db.from('staff_schedules').insert({ week_start: start, plan, automatic: true, made_by: 'Website' })
     if (saveError?.code === '23505') continue // somebody else was faster
     if (saveError) throw saveError
-    await mailSchedule(team, start, plan, 'The website').catch(() => false)
+    // The schedule of the next week goes out on Saturday morning (mailSaturdaySchedule).
+    if (start === week) await mailSchedule(team, start, plan, 'The website').catch(() => false)
   }
 }
 
@@ -221,8 +223,60 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
 
-export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
+function scheduleLines(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[] = []) {
   const days = weekDays(week)
-  const lines = team.flatMap((member) => [member.full_name, ...days.map((day, index) => { const shift = plan[member.id]?.[index]; return `  ${showDay(day)}: ${shift && shift !== 'off' ? `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}` : 'Day off'}` }), ''])
-  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...lines, `${siteConfig.url}/staff/schedule`].join('\n') })
+  return team.flatMap((member) => [member.full_name, ...days.map((day, index) => {
+    const shift = plan[member.id]?.[index], leave = leaves.find((row) => row.employee_id === member.id && row.status === 'approved' && row.start_date <= day && row.end_date >= day)
+    if (day < member.joined_on) return `  ${showDay(day)}: Not started yet`
+    if (!shift || shift === 'off') return `  ${showDay(day)}: Day off`
+    return `  ${showDay(day)}: ${leave && !leave.half ? 'Leave' : `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}${leave?.half ? ` (leave: ${HALVES[leave.half].toLowerCase()})` : ''}`}`
+  }), ''])
+}
+
+/**
+ * Sends an email once for a week. The events open app/api/timer twice, so a small file remembers what was sent.
+ * If the email fails, the file is taken away again and the second event tries once more.
+ */
+async function sendOnce(name: string, week: string, mail: Parameters<typeof sendMail>[0]) {
+  const fileOf = (start: string) => `settings/${name}-sent-${start}.json`
+  try { await saveFile(fileOf(week), JSON.stringify({ week, at: new Date().toISOString() }), 'application/json', false) } catch (error) {
+    if (/already exists|duplicate/i.test((error as Error).message)) return
+    throw error
+  }
+  if (!(await sendMail(mail).catch(() => false))) { await deleteFile(fileOf(week)); throw new Error(`the ${name} email was not sent`) }
+  await deleteFile(fileOf(addDays(week, -7))).catch(() => undefined)
+}
+
+/** Every Friday morning all employees are asked for their wishes, because wishes close that night. */
+export async function mailWishReminder(db: Db, now = Date.now()) {
+  const today = nepalDay(now), week = addDays(today, 2)
+  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '08:30'))) return
+  const team = teamOf(await readEmployees(db, true), week)
+  if (!team.length) return
+  const [schedule] = await readSchedules(db, week, week)
+  await sendOnce('wishes', week, {
+    to: team.map((member) => member.email), subject: `Please send your wish for next week today: ${showDates(week, weekEnd(week))}`,
+    text: ['Good morning,', '', `Please send your wish for ${showDates(week, weekEnd(week))}: the day off and the shifts you would like. Talk with your team first, so that not everybody wants the same day.`, '',
+      `${siteConfig.url}/staff/wishes`, '', 'Wishes close tonight at midnight. If your wish is already there and still right, you do not need to do anything.',
+      schedule ? 'A schedule for this week is already made. Your senior or head sees new wishes and decides. Everybody gets the schedule by email tomorrow morning.' : 'The schedule is made from the wishes, and everybody gets it by email tomorrow morning.'].join('\n'),
+  })
+}
+
+/** Every Saturday morning all employees get the schedule of the next week, also when it was made and sent days before. */
+export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
+  const today = nepalDay(now), week = addDays(today, 1)
+  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '05:30'))) return
+  const [staff, [schedule], leaves] = await Promise.all([readEmployees(db, true), readSchedules(db, week, week), readLeave(db, week, weekEnd(week))])
+  const team = teamOf(staff, week).filter((member) => schedule?.plan[member.id])
+  if (!schedule || !team.length) return
+  // Everybody reads this email, so it names empty shifts but never who is on probation. The people who make the schedule see that on its page.
+  const open = shiftProblems({ week, plan: schedule.plan, team: team.map((member) => ({ ...member, name: member.full_name, on_probation: false })), leaves })
+  await sendOnce('schedule', week, {
+    to: team.map((member) => member.email), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
+    text: ['Good morning,', '', `This is the work schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, schedule.plan, leaves), ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', `${siteConfig.url}/staff/schedule?week=${week}`].join('\n'),
+  })
+}
+
+export function mailSchedule(team: Employee[], week: string, plan: Schedule['plan'], by: string) {
+  return sendMail({ to: team.map((member) => member.email), subject: `Work schedule ${showDates(week, weekEnd(week))}`, text: [`${by} made the schedule for ${showDates(week, weekEnd(week))}.`, '', ...scheduleLines(team, week, plan), `${siteConfig.url}/staff/schedule`].join('\n') })
 }

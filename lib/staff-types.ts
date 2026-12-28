@@ -12,6 +12,8 @@ export type Decision = 'waiting' | 'approved' | 'rejected'
 export type Employee = {
   id: string; user_id: string | null; email: string; full_name: string; phone: string; address: string; emergency_contact: string
   job_title: string; level: Level; joined_on: string; tracked_from: string; weekly_off: number | null; annual_leave: number; sick_leave: number; is_active: boolean
+  /** Only associates. Somebody on probation always works with a colleague who is not. */
+  on_probation: boolean
 }
 export type Attendance = {
   id: string; employee_id: string; work_date: string; check_in: string; check_out: string | null

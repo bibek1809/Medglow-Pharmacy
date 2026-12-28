@@ -32,7 +32,7 @@ function readForm(body: Record<string, unknown>) {
   if (!isDay(body.joined_on) || body.joined_on < '2000-01-01') return 'Please choose the first working day.'
   if (off !== null && (!Number.isInteger(off) || off < 0 || off > 6)) return 'Please choose the weekly day off.'
   if (![annual, sick].every((days) => days >= 0 && days <= 365 && Number.isInteger(days * 2))) return 'Leave days must be whole or half numbers.'
-  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick }
+  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick, on_probation: body.level === 'associate' && body.on_probation === true }
 }
 
 /** Only the super admin: makes an existing login an employee. An email that never signed in gets an account without a password; Google opens it. */

@@ -1,4 +1,4 @@
-import { cleanOldRecords, ensureSchedules, reply } from '@/lib/staff'
+import { cleanOldRecords, ensureSchedules, mailSaturdaySchedule, mailWishReminder, reply } from '@/lib/staff'
 import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -6,8 +6,9 @@ export const dynamic = 'force-dynamic'
 let lastRun = 0
 
 /**
- * An event in Supabase opens this every Saturday around 6 am in Nepal (supabase/migrations/20261228120000_saturday_event.sql).
- * It makes the schedule of the next week if nobody has made it, and deletes staff records older than three months.
+ * Two events in Supabase open this (supabase/migrations): every Friday at 9 am and every Saturday at 6 am in Nepal.
+ * On Friday it asks all employees by email for their wishes. On Saturday it makes the schedule of the next week if nobody has made it, sends it to all employees by email,
+ * and deletes staff records older than three months.
  * It takes no input, shows no data and changes nothing the second time, so it is harmless if somebody else opens it.
  */
 export async function GET() {
@@ -17,10 +18,12 @@ export async function GET() {
     const db = createAdminClient()
     await cleanOldRecords(db)
     await ensureSchedules(db)
+    await mailWishReminder(db)
+    await mailSaturdaySchedule(db)
     return reply({ success: true })
   } catch (error) {
     lastRun = 0
-    console.error('The Saturday timer failed', (error as { code?: string })?.code || 'unknown error')
+    console.error('The timer failed', (error as { code?: string })?.code || (error instanceof Error ? error.message : 'unknown error'))
     return reply({ error: 'The timer failed' }, 503)
   }
 }

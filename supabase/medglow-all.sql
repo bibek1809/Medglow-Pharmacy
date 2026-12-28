@@ -507,5 +507,9 @@ end $$;
 revoke all on function public.staff_clean_old(date) from public, anon, authenticated;
 grant execute on function public.staff_clean_old(date) to service_role;
 
+-- ===== 20261228210000_probation_and_friday_event.sql (the events themselves are only in the migration files) =====
+-- Somebody new can be on probation. The schedule never leaves them alone in a shift.
+alter table public.employees add column if not exists on_probation boolean not null default false;
+
 notify pgrst, 'reload schema';
 commit;

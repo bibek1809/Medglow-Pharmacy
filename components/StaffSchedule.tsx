@@ -6,13 +6,13 @@ import { ChevronLeft, ChevronRight, Printer, Shuffle } from 'lucide-react'
 import Link from '@/components/AppLink'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { makePlan, planProblems } from '@/lib/staff-schedule'
+import { makePlan, planProblems, shiftProblems } from '@/lib/staff-schedule'
 import { addDays, lateWishes, SHIFTS, showDates, WEEKDAYS, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish } from '@/lib/staff-types'
 
 export type ScheduleData = {
   today: string; week: string; current: string; first: string; last: string; canChange: boolean; days: { day: string; nepali: string; holiday: string }[]
   me: string | null; planner: boolean; admin: boolean; wishesOpen: boolean; closesAt: string; schedule: Schedule | null
-  team: { id: string; name: string; level: Level; weekly_off: number | null; joined_on: string }[]
+  team: { id: string; name: string; level: Level; weekly_off: number | null; joined_on: string; on_probation: boolean }[]
   leaves: Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>[]; wishes: Wish[]
 }
 export const LETTERS = { A: 'Any shift', M: 'Morning', E: 'Evening' } as const
@@ -51,7 +51,7 @@ export default function StaffSchedule() {
   const edit = () => { setMessage(''); setDraft(Object.fromEntries(team.map((member) => [member.id, schedule?.plan[member.id] ? [...schedule.plan[member.id]] : days.map((_, index) => index === member.weekly_off ? 'off' as Shift : 'morning' as Shift)]))) }
   const late = planner ? lateWishes(data.wishes, schedule).filter((wish) => team.some((member) => member.id === wish.employee_id)) : []
   const isAway = (id: string, day: string) => data.leaves.find((leave) => leave.employee_id === id && leave.start_date <= day && leave.end_date >= day)
-  const problems = draft ? planProblems({ week, plan: draft, team, leaves: data.leaves }) : []
+  const problems = draft ? planProblems({ week, plan: draft, team, leaves: data.leaves }) : plan && planner && week >= data.current ? shiftProblems({ week, plan, team, leaves: data.leaves }) : []
 
   async function save() {
     setBusy(true); setError(''); setMessage('')
@@ -77,7 +77,7 @@ export default function StaffSchedule() {
         <table className="w-full min-w-[46rem] border-collapse text-sm">
           <thead><tr className="border-b border-border"><th scope="col" className="sticky left-0 z-10 bg-card p-3 text-left font-semibold">Name</th>{days.map(({ day, holiday }, index) => <th key={day} scope="col" className={`p-2 text-center font-semibold ${day === data.today ? 'bg-secondary' : ''}`}>{WEEKDAYS[index].slice(0, 3)} {Number(day.slice(8))}{holiday && <span className="block text-xs font-normal text-destructive">{holiday}</span>}</th>)}</tr></thead>
           <tbody>{team.map((member) => <tr key={member.id} className="border-b border-border last:border-0">
-            <th scope="row" className={`sticky left-0 z-10 bg-card p-3 text-left font-medium max-sm:max-w-28 ${member.id === data.me ? 'text-primary underline decoration-accent decoration-2 underline-offset-4' : ''}`}>{member.name}</th>
+            <th scope="row" className={`sticky left-0 z-10 bg-card p-3 text-left font-medium max-sm:max-w-28 ${member.id === data.me ? 'text-primary underline decoration-accent decoration-2 underline-offset-4' : ''}`}>{member.name}{member.on_probation && <span className="block text-xs font-normal text-muted-foreground">Probation</span>}</th>
             {days.map(({ day }, index) => {
               const shift = plan[member.id]?.[index], leave = isAway(member.id, day)
               if (day < member.joined_on) return <td key={day} className="p-1.5 text-center text-muted-foreground">–</td>
@@ -93,7 +93,7 @@ export default function StaffSchedule() {
       {planner && !editable && week >= data.current && <p className="mt-2 text-sm text-muted-foreground">Seniors and heads can change a schedule until the Friday before the week starts. Now only an admin can change it.</p>}
 
       {!draft && editable && data.wishesOpen && late.length > 0 && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">New wish after this schedule was made: {late.map((wish) => `${team.find((member) => member.id === wish.employee_id)?.name} (${wishText(wish)})`).join(', ')}. The schedule does not follow it yet.</p>}
-      {draft && problems.length > 0 && <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><p className="font-medium">Please look at this again:</p><ul className="mt-2 list-disc space-y-1 pl-5">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></div>}
+      {problems.length > 0 && <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><p className="font-medium">{draft ? 'Please look at this again:' : 'Please look at this:'}</p><ul className="mt-2 list-disc space-y-1 pl-5">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></div>}
       <div className="mt-5 flex flex-wrap gap-3 print:hidden">
         {draft ? <><button type="button" disabled={busy} onClick={save} className="btn btn-primary">{busy ? 'Publishing…' : 'Publish schedule'}</button><button type="button" disabled={busy} onClick={generate} className="btn btn-outline"><Shuffle className="size-4" aria-hidden="true" />Make another one</button><button type="button" disabled={busy} onClick={() => setDraft(null)} className="btn btn-outline">Cancel</button></>
           : <>{editable && team.length > 0 && (!schedule || (data.wishesOpen && late.length > 0)) && <button type="button" onClick={generate} className="btn btn-primary"><Shuffle className="size-4" aria-hidden="true" />{schedule ? 'Make it again from the wishes' : 'Make the schedule from the wishes'}</button>}{editable && team.length > 0 && <button type="button" onClick={edit} className="btn btn-outline">{schedule ? 'Change the schedule' : 'Fill it in by hand'}</button>}{schedule && <button type="button" onClick={() => window.print()} className="btn btn-outline"><Printer className="size-4" aria-hidden="true" />Print</button>}</>}
