@@ -41,7 +41,7 @@ export default function StaffWishes() {
       </AdminHeading>
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
-      <p className="mb-5 text-sm text-muted-foreground">{data.wishesOpen ? `${planner ? 'Employees send their own wishes. You can also enter one for them.' : 'Choose the day off and the shifts you would like.'} The schedule follows it when it can. Wishes close on Friday night.` : data.schedule ? 'The schedule for this week is made, so wishes are closed.' : 'Wishes for this week are closed.'}</p>
+      <p className="mb-5 text-sm text-muted-foreground">{data.wishesOpen ? `${planner ? 'Employees send their own wishes. You can also enter one for them.' : 'Choose the day off and the shifts you would like.'} Wishes close on Friday night. ${!data.schedule ? 'The schedule follows them when it can.' : planner ? 'The schedule for this week is already made. After a change here, make it again on the Schedule page.' : 'The schedule for this week is already made. Your senior or head sees your new wish and decides.'}` : 'Wishes for this week are closed.'}</p>
       {!shown.length && <AdminEmpty>Nobody is on the staff list for this week.</AdminEmpty>}
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {shown.map((member) => {
@@ -51,7 +51,7 @@ export default function StaffWishes() {
               <div className="min-w-0"><p className="font-medium">{member.name}</p><p className="break-words text-sm text-muted-foreground">{wish ? wishText(wish) : 'No wish'}{wish?.note && ` · ${wish.note}`}</p></div>
               {data.wishesOpen && openId !== member.id && <button type="button" aria-label={`${wish ? 'Change' : 'Enter'} the wish of ${member.name}`} onClick={() => { setMessage(''); setOpenId(member.id) }} className="btn btn-outline btn-small">{wish ? 'Change' : 'Enter wish'}</button>}
             </div>
-            {openId === member.id && <WishForm member={member} canBeOff={hasDayOff(member, team)} week={week} saved={wish} onClose={() => setOpenId('')} onSaved={async () => { await load(week); setMessage(member.id === data.me ? 'Your wish is saved. You can change it until Friday night.' : `The wish of ${member.name} is saved.`) }} />}
+            {openId === member.id && <WishForm member={member} canBeOff={hasDayOff(member, team)} week={week} saved={wish} onClose={() => setOpenId('')} onSaved={async () => { await load(week); setMessage(member.id === data.me ? 'Your wish is saved. You can change it until Friday night.' : `The wish of ${member.name} is saved.${data.schedule ? ' The schedule has not changed.' : ''}`) }} />}
           </li>
         })}
       </ul>

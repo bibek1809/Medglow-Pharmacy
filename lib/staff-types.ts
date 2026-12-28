@@ -110,7 +110,7 @@ export type WorkShift = keyof typeof SHIFTS
 export type Shift = WorkShift | 'off'
 export type Plan = Record<string, Shift[]>
 export type Schedule = { week_start: string; plan: Plan; automatic: boolean; made_by: string; updated_at: string }
-export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; created_at: string }
+export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; created_at: string; updated_at: string }
 
 /** The Sunday that starts the week of a day. */
 export const weekOf = (day: string) => addDays(day, -weekdayOf(day))
@@ -118,9 +118,11 @@ export const weekOf = (day: string) => addDays(day, -weekdayOf(day))
 export const SHOP_WIFI = 'MedGlow, MedGlow Pharmacy or MedGlow Pharmacy 5G'
 
 export const weekDays = (week: string) => Array.from({ length: 7 }, (_, index) => addDays(week, index))
-/** Wishes for a week close when the Friday before it ends. If nobody has made the schedule by then, the website makes it. */
+/** Wishes for a week close when the Friday before it ends, also when the schedule is made earlier. If nobody has made the schedule by then, the website makes it. */
 export const wishesCloseAt = (week: string) => nepalTime(addDays(week, -1), '00:00')
 export const isWeekDue = (week: string, now = Date.now()) => now >= Date.parse(wishesCloseAt(week))
+/** Wishes that were sent or changed after the schedule was made, so the schedule does not follow them yet. */
+export const lateWishes = (wishes: Wish[], schedule: Schedule | null) => schedule ? wishes.filter((wish) => Date.parse(wish.updated_at) > Date.parse(schedule.updated_at)) : []
 
 /** Minutes after the start of the shift. The first ten are not counted as late. */
 export function minutesLate(row: Pick<Attendance, 'check_in' | 'work_date'>, shift: Shift | null) {

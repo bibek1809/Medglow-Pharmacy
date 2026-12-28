@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     return reply({
       today, week, current, first, last, canChange: person.admin || (person.planner && !isWeekDue(week)), days: weekDays(week).map((day) => ({ day, nepali: nepaliLabel(day), holiday: holidays.find((holiday) => holiday.day === day)?.name || '' })),
       me: person.employee?.id || null, planner: person.planner, admin: person.admin,
-      wishesOpen: (person.planner || !!person.employee) && week > current && !schedule && !isWeekDue(week), closesAt: wishesCloseAt(week),
+      wishesOpen: (person.planner || !!person.employee) && week > current && !isWeekDue(week), closesAt: wishesCloseAt(week),
       schedule, team: team.map((row) => ({ id: row.id, name: row.full_name, level: row.level, weekly_off: row.weekly_off, joined_on: row.joined_on })),
       leaves: leaves.filter((leave) => leave.status === 'approved').map(({ employee_id, start_date, end_date, half, status }) => ({ employee_id, start_date, end_date, half, status })),
       wishes: wishes.filter((wish) => person.planner || wish.employee_id === person.employee?.id),
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   } catch (error) { return broken('schedule not read', error) }
 }
 
-/** Saves a wish for a coming week: your own, or anybody's if you make the schedule. */
+/** Saves a wish for a coming week until Friday night: your own, or anybody's if you make the schedule. A schedule that is already made stays as it is, and its page shows the new wish. */
 export async function POST(request: Request) {
   const access = await allow(request, 'any')
   if (!access.ok) return access.response
@@ -54,7 +54,6 @@ export async function POST(request: Request) {
     const team = teamOf(await readEmployees(db, true), week), member = team.find((row) => row.id === body.employee_id)
     if (!member) return fail('This person is not on the staff list for this week. Refresh the page.', 409)
     if (day_off !== null && !hasDayOff(member, team)) return fail(member.level === 'head' ? `A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees.` : `${member.full_name} has no weekly day off. Use leave instead.`, 409)
-    if ((await readSchedules(db, week, week)).length) return fail('The schedule for this week is already made. Change the schedule instead.', 409)
     const wish = { day_off, shifts: body.shifts, note: text(body.note, 200), updated_at: new Date().toISOString() }
     // created_at stays the same after a change, so changing a note does not lose the place in the queue.
     const { data, error } = await db.from('staff_wishes').select('day_off').eq('employee_id', member.id).eq('week_start', week).maybeSingle()

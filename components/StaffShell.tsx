@@ -10,7 +10,7 @@ export type Me = {
   person: { name: string; email: string; admin: boolean; superAdmin: boolean; approver: boolean; planner: boolean }
   today: string; todayNepali: string; waiting: number; employee: Employee | null
   hoursPerDay: number; months: { start: string; end: string }; atShop: boolean; shopReady: boolean; now: Attendance | null; shift: Shift | null; tomorrow: Shift | null
-  nextWeek: { week: string; ready: boolean }
+  nextWeek: { week: string; ready: boolean; wishesOpen: boolean }
   periods: Period[]; period: string; attendance: (Attendance & { nepali: string; shift: Shift | null })[]; summary: WorkSummary
   holidays: Holiday[]
   leave: { requests: (Leave & { nepali: string })[] }

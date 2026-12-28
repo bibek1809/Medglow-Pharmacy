@@ -1,6 +1,6 @@
 import { allow, broken, cleanOldRecords, ensureSchedules, isAtShop, mayDecide, personName, readAttendance, readEmployees, readHolidays, readLeave, readSchedules, readSettings, reply } from '@/lib/staff'
 import { nepaliLabel, recentPeriods, staffMonths } from '@/lib/staff-months'
-import { addDays, nepalDay, shiftFinder, summarise, weekOf, type Attendance } from '@/lib/staff-types'
+import { isWeekDue, addDays, nepalDay, shiftFinder, summarise, weekOf, type Attendance } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       hoursPerDay: settings.hours_per_day, months,
       atShop: isAtShop(request, settings), shopReady: settings.shop_networks.length > 0,
       now: (todayRow.data as Attendance | null) || null, shift: shiftOf(today), tomorrow: shiftOf(addDays(today, 1)),
-      nextWeek: { week: nextWeek, ready: schedules.some((schedule) => schedule.week_start === nextWeek) },
+      nextWeek: { week: nextWeek, ready: schedules.some((schedule) => schedule.week_start === nextWeek), wishesOpen: !isWeekDue(nextWeek) },
       periods, period: period.key, attendance: attendance.map((row) => ({ ...row, nepali: nepaliLabel(row.work_date), shift: shiftOf(row.work_date) })),
       summary: summarise({ employee: me, start: period.start, end: period.end < today ? period.end : today, today, hoursPerDay: settings.hours_per_day, attendance, leaves, holidays: new Set(holidays.map((holiday) => holiday.day)), shiftOf }),
       holidays: holidays.filter((holiday) => holiday.day >= today).slice(0, 8),
