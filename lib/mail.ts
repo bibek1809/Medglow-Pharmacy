@@ -1,40 +1,43 @@
+import { createTransport } from 'nodemailer'
 import { siteConfig } from '@/lib/site-config'
 
-// Emails go through Resend (resend.com). See VERCEL_SETUP.md, section 9.
-//   RESEND_API_KEY  the key from Resend. Without it no email is sent.
-//   MAIL_TO         who gets the shop's emails, separated by commas. Default: the shop email.
-//   MAIL_FROM       the sender. The default works only for the email address that owns the Resend account,
-//                   until medglowpharmacy.com.np is verified in Resend. Emails to employees need that too.
+// Emails go out through the shop's own Gmail. See VERCEL_SETUP.md, section 9.
+//   GMAIL_APP_PASSWORD  an app password from Google (16 letters), not the normal password. Without it no email is sent.
+//   GMAIL_USER          the Gmail address the app password belongs to. Default: the shop email.
+//   MAIL_TO             who gets the shop's emails, separated by commas. Default: the shop email.
 
-export function isMailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY)
-}
-
+const user = () => (process.env.GMAIL_USER || siteConfig.email).trim()
+// Google shows the app password in four groups. The spaces do not belong to it.
+const password = () => (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '')
 // Only for tests on your own computer: a local address that shows the emails instead of sending them.
-const MAIL_API = (process.env.NODE_ENV === 'development' && process.env.MAIL_TEST_URL) || 'https://api.resend.com/emails'
+const testUrl = () => (process.env.NODE_ENV === 'development' && process.env.MAIL_TEST_URL) || ''
 
 export function sendShopMail({ subject, text }: { subject: string; text: string }) {
   return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text })
 }
 
 /** Plain text only, so nothing a visitor types can become a link or code in the email. */
-export async function sendMail({ to: people, cc: copies = [], subject, text }: { to: string[]; cc?: string[]; subject: string; text: string }) {
-  if (!isMailConfigured()) { console.error('Email not sent: RESEND_API_KEY is missing'); return false }
+export async function sendMail({ to: people, cc: copies = [], subject: title, text }: { to: string[]; cc?: string[]; subject: string; text: string }) {
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
   const cc = copies.map((email) => email.trim()).filter((email) => email && !to.includes(email))
+  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text }
   try {
-    const response = await fetch(MAIL_API, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.MAIL_FROM || 'MedGlow website <onboarding@resend.dev>', to, ...(cc.length ? { cc } : {}), subject: subject.replace(/\s+/g, ' ').slice(0, 150), text }),
-      signal: AbortSignal.timeout(10_000),
+    if (testUrl()) {
+      const response = await fetch(testUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mail), signal: AbortSignal.timeout(10_000) })
+      return response.ok
+    }
+    if (!password()) { console.error('Email not sent: GMAIL_APP_PASSWORD is missing'); return false }
+    const gmail = createTransport({
+      host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: user(), pass: password() },
+      connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000, disableFileAccess: true, disableUrlAccess: true,
     })
-    if (response.ok) return true
-    const problem = await response.json().catch(() => null)
-    console.error('Email not sent', response.status, problem?.name || '')
+    const result = await gmail.sendMail(mail)
+    if (result.rejected.length) console.error('Email refused for some people', result.rejected.length)
+    return result.accepted.length > 0
   } catch (error) {
-    console.error('Email not sent', error instanceof Error ? error.message : 'unknown error')
+    // Only the kind of problem, never the address or the password. EAUTH: the app password is wrong or was removed.
+    console.error('Email not sent', (error as { code?: string })?.code || 'unknown error')
+    return false
   }
-  return false
 }

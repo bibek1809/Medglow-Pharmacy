@@ -77,13 +77,14 @@ Anyone on the list can handle orders and camp bookings. For each person: Supabas
 
 With Google: anyone whose Google email is in `ADMIN_EMAILS` goes straight to `/admin` after "Continue with Google". No Supabase user or password is needed for them. `pharmacymedglow@gmail.com` is on the list unless `SUPABASE_ADMIN_EMAIL` says another address; any other address must be added. Everyone else returns to the shop as a customer.
 
-## 9. Emails from "Ask us anything"
-Each question on `/contact` is saved in Admin -> Messages and also sent to the shop by email. The email needs a free Resend account (100 emails a day, 3,000 a month):
-1. Sign up at resend.com (the account is `medglowphrama@gmail.com`). Until a domain is verified, Resend only delivers to the email address that owns the account.
-2. API Keys -> Create API key (Sending access). Add it in Vercel as `RESEND_API_KEY` and redeploy.
-3. Send a test question on `/contact` and check the inbox and the spam folder.
+## 9. Emails (contact questions, leave, schedules)
+Emails go out through the shop's own Gmail, free, about 500 a day. Google sign-in keys cannot send email, so it needs its own app password:
+1. Sign in to Google as `pharmacymedglow@gmail.com` and switch on 2-Step Verification (myaccount.google.com/security).
+2. Open myaccount.google.com/apppasswords, write the name `MedGlow website` and press Create. Google shows 16 letters once.
+3. Vercel -> Environment Variables: add `GMAIL_APP_PASSWORD` as a Secret, for Production only, and redeploy. Never send it to anybody.
+4. Send a test question on `/contact` and check the inbox and the spam folder.
 
-Optional: verify `medglowpharmacy.com.np` in Resend -> Domains, then set `MAIL_FROM` (for example `MedGlow website <website@medglowpharmacy.com.np>`) and `MAIL_TO` (one or more addresses, separated by commas). Without the key, questions are still saved in Admin -> Messages. The code is in `lib/mail.ts`.
+If the Google password is changed, Google removes the app password: make a new one. Another sender: `GMAIL_USER`. Other people for the shop's emails: `MAIL_TO` (separated by commas). Without the app password nothing is lost: questions are in Admin -> Messages and leave requests on the Approvals page. The code is in `lib/mail.ts`.
 
 ## 10. What is saved for signed-in customers
 - Cart: Supabase, table `customer_carts`.
@@ -143,7 +144,7 @@ Earlier changes:
 Pages: `/staff` for employees, and Admin -> Staff, Schedule, Leave and check-ins, Attendance, Users and roles.
 1. Supabase -> SQL Editor: run `supabase/migrations/20261228000000_staff.sql`. It only adds new tables.
 2. Vercel -> Environment Variables: add `SUPER_ADMIN_EMAILS` (separate several with commas), Production and Preview, and redeploy. Only these people see all users and give roles. Nobody can become a super admin on the website.
-3. Emails to heads and employees need a verified domain in Resend (section 9) and `MAIL_FROM`. Without it, requests still show on the Approvals page. A leave request goes: associate -> seniors, heads, admins; senior -> heads, admins; head -> admins. It is one email: who answers it is in To, all others in CC.
+3. Emails to heads and employees need `GMAIL_APP_PASSWORD` (section 9). Without it, requests still show on the Approvals page. A leave request goes: associate -> seniors, heads, admins; senior -> heads, admins; head -> admins. It is one email: who answers it is in To, all others in CC.
 4. On the shop Wi-Fi: Admin -> Staff -> **This is the shop Wi-Fi**. A website cannot read the name of a Wi-Fi, so it compares the internet address. Press it again when the internet company changes the address.
 
 Two sections: **HRIS** (staff, schedule, wishes, leave, attendance) and **Website** (orders and everything on the website). All staff can look at the Website section, only admins change something there: reading uses `getViewer()`, changing uses `getAdminUser()`, and `data-edit` hides the buttons. Only the super admin adds or removes staff and switches roles.
