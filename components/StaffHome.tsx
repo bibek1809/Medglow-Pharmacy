@@ -79,7 +79,7 @@ export default function StaffHome() {
         <section className="panel">
           <h2 className="text-lg font-semibold">My shifts</h2>
           <dl className="mt-3 space-y-2">{([['Today', me.shift], ['Tomorrow', me.tomorrow]] as const).map(([label, shift]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-semibold">{shiftText(shift)}</dd></div>)}</dl>
-          {me.nextWeek.wishesOpen && <p className="mt-4 text-sm text-muted-foreground">You can send or change your wish for next week until Friday night.</p>}
+          {me.nextWeek.wishesOpen && <p className="mt-4 text-sm text-muted-foreground">Please send your wish for next week by Friday, 8 pm.</p>}
           <div className="mt-5 flex flex-wrap gap-2"><Link href={me.nextWeek.ready ? `/staff/schedule?week=${me.nextWeek.week}` : '/staff/schedule'} className="btn btn-outline">{me.nextWeek.ready ? 'See next week' : 'See the schedule'}</Link>{me.nextWeek.wishesOpen && <Link href="/staff/wishes" className="btn btn-outline">My wish</Link>}</div>
         </section>
         <section className="panel">

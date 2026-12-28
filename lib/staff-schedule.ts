@@ -1,4 +1,4 @@
-import { addDays, SHIFTS, weekDays, type Employee, type Leave, type Plan, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
+import { addDays, showDay, SHIFTS, weekDays, type Employee, type Leave, type Plan, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
 
 // Makes the schedule of one week. Used in the browser for the first idea and on the server when nobody made one.
 //   1. Everybody with a weekly day off gets exactly one, the head too when there are two other employees. Wishes come first, the earliest wish before later ones.
@@ -143,6 +143,21 @@ export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave
 }
 
 type Check = { week: string; plan: Plan; team: (Member & { name: string })[]; leaves: Away[] }
+export type Clash = { key: string; ids: string[]; text: string }
+/** Wishes that cannot all come true: too many people want the same day off, or everybody who works that day wants the same shift. */
+export function wishClashes(team: (Member & { name: string })[], wishes: Pick<Wish, 'employee_id' | 'week_start' | 'day_off' | 'shifts'>[]): Clash[] {
+  const wishOf = new Map(wishes.map((wish) => [wish.employee_id, wish]))
+  const perDay = Math.ceil(team.filter((member) => hasDayOff(member, team)).length / 7) || 1
+  const list = (people: { name: string }[]) => people.map((member) => member.name).join(' and ')
+  return weekDays(wishes[0]?.week_start || '2027-01-03').flatMap((day, index) => {
+    const off = team.filter((member) => wishOf.get(member.id)?.day_off === index && hasDayOff(member, team))
+    const working = team.filter((member) => member.joined_on <= day && !off.includes(member)), clashes: Clash[] = []
+    if (off.length > perDay) clashes.push({ key: `${index} off`, ids: off.map((member) => member.id), text: `${showDay(day)}: ${list(off)} want the day off.` })
+    for (const { letter, name } of Object.values(SHIFTS)) if (working.length > 1 && working.every((member) => wishOf.get(member.id)?.shifts[index] === letter)) clashes.push({ key: `${index} ${letter}`, ids: working.map((member) => member.id), text: `${showDay(day)}: ${list(working)} want the ${name.toLowerCase()} shift, so nobody has the other shift.` })
+    return clashes
+  })
+}
+
 /** Shifts without anybody, and shifts where somebody on probation is alone. */
 export function shiftProblems({ week, plan, team, leaves }: Check) {
   const problems: string[] = []

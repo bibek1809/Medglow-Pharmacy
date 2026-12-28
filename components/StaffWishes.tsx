@@ -41,7 +41,7 @@ export default function StaffWishes() {
       </AdminHeading>
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
-      <p className="mb-5 text-sm text-muted-foreground">{data.wishesOpen ? `${planner ? 'Employees send their own wishes. You can also enter one for them.' : 'Choose the day off and the shifts you would like.'} Wishes close on Friday night. ${!data.schedule ? 'The schedule follows them when it can.' : planner ? 'The schedule for this week is already made. After a change here, make it again on the Schedule page.' : 'The schedule for this week is already made. Your senior or head sees your new wish and decides.'}` : 'Wishes for this week are closed.'}</p>
+      <p className="mb-5 text-sm text-muted-foreground">{data.wishesOpen ? `${planner ? 'Employees send their own wishes. You can also enter one for them.' : 'Choose the day off and the shifts you would like.'} Please send wishes by Friday, 8 pm. ${!data.schedule ? 'The schedule follows them when it can.' : planner ? 'The schedule for this week is already made. After a change here, make it again on the Schedule page.' : 'The schedule for this week is already made. Your senior or head sees your new wish and decides.'}` : 'Wishes for this week are closed.'}</p>
       {!shown.length && <AdminEmpty>Nobody is on the staff list for this week.</AdminEmpty>}
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {shown.map((member) => {

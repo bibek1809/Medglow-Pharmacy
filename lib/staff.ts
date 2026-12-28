@@ -8,7 +8,7 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { coverLeave, makePlan, shiftProblems, weekEnd, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { coverLeave, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isWeekDue, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
@@ -247,25 +247,48 @@ async function sendOnce(name: string, week: string, mail: Parameters<typeof send
   await deleteFile(fileOf(addDays(week, -7))).catch(() => undefined)
 }
 
-/** Every Friday morning all employees are asked for their wishes, because wishes close that night. */
+const clashMail = (week: string, clashes: Clash[]) => ({
+  to: superAdminEmails(), subject: `Staff wishes clash: ${showDates(week, weekEnd(week))}`,
+  text: [`Some wishes for ${showDates(week, weekEnd(week))} cannot all come true:`, '', ...clashes.map((clash) => clash.text), '', 'Please talk with them. Wishes can be changed here until Friday, 12 at night:', `${siteConfig.url}/admin/wishes?week=${week}`, '', 'If nobody changes a wish, the website chooses when it makes the schedule. A schedule that your team already made stays as it is.'].join('\n'),
+})
+const named = (team: Employee[]) => team.map((member) => ({ ...member, name: member.full_name }))
+
+/** Tells the super admin when the wish that was just saved clashes with the wishes of others. A clash that was already there is not sent again. */
+export async function mailNewClash(db: Db, week: string, employeeId: string, old: Pick<Wish, 'day_off' | 'shifts'> | null) {
+  const [staff, wishes] = await Promise.all([readEmployees(db, true), readWishes(db, week)])
+  const team = named(teamOf(staff, week)), now = wishClashes(team, wishes)
+  const before = wishClashes(team, wishes.flatMap((wish) => wish.employee_id !== employeeId ? [wish] : old ? [{ ...wish, ...old }] : []))
+  const isNew = (clash: Clash) => !before.some((other) => other.key === clash.key && clash.ids.every((id) => other.ids.includes(id)))
+  if (now.some(isNew)) await sendMail(clashMail(week, now))
+}
+
+/** Friday, 9 pm: to the super admin, if wishes for the next week still clash. Employees are asked to send them by 8 pm. */
+export async function mailOpenClashes(db: Db, now = Date.now()) {
+  const today = nepalDay(now), week = addDays(today, 2)
+  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '20:30'))) return
+  const clashes = wishClashes(named(teamOf(await readEmployees(db, true), week)), await readWishes(db, week))
+  if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes))
+}
+
+/** Every Friday at 8 am all employees are asked for their wishes by 8 pm. Wishes stay open until midnight, so that clashes can still be solved. */
 export async function mailWishReminder(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 2)
-  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '08:30'))) return
+  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '07:30')) || now > Date.parse(nepalTime(today, '20:00'))) return
   const team = teamOf(await readEmployees(db, true), week)
   if (!team.length) return
   const [schedule] = await readSchedules(db, week, week)
   await sendOnce('wishes', week, {
-    to: team.map((member) => member.email), subject: `Please send your wish for next week today: ${showDates(week, weekEnd(week))}`,
-    text: ['Good morning,', '', `Please send your wish for ${showDates(week, weekEnd(week))}: the day off and the shifts you would like. Talk with your team first, so that not everybody wants the same day.`, '',
-      `${siteConfig.url}/staff/wishes`, '', 'Wishes close tonight at midnight. If your wish is already there and still right, you do not need to do anything.',
-      schedule ? 'A schedule for this week is already made. Your senior or head sees new wishes and decides. Everybody gets the schedule by email tomorrow morning.' : 'The schedule is made from the wishes, and everybody gets it by email tomorrow morning.'].join('\n'),
+    to: team.map((member) => member.email), subject: `Please send your wish for next week by 8 pm today: ${showDates(week, weekEnd(week))}`,
+    text: ['Good morning,', '', `Do you have a wish for ${showDates(week, weekEnd(week))}? Please send the day off and the shifts you would like by 8 pm today. Talk with your team first, so that not everybody wants the same day.`, '',
+      `${siteConfig.url}/staff/wishes`, '', 'If your wish is already there and still right, or any day is fine for you, you do not need to do anything.',
+      schedule ? 'A schedule for this week is already made. Your senior or head sees new wishes and decides. Everybody gets the schedule by email tomorrow at 10 am.' : 'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
   })
 }
 
-/** Every Saturday morning all employees get the schedule of the next week, also when it was made and sent days before. */
+/** Every Saturday at 10 am all employees get the schedule of the next week, also when it was made and sent days before. */
 export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const today = nepalDay(now), week = addDays(today, 1)
-  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '05:30'))) return
+  if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '09:30'))) return
   const [staff, [schedule], leaves] = await Promise.all([readEmployees(db, true), readSchedules(db, week, week), readLeave(db, week, weekEnd(week))])
   const team = teamOf(staff, week).filter((member) => schedule?.plan[member.id])
   if (!schedule || !team.length) return

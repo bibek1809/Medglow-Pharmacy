@@ -1,5 +1,6 @@
+import { after } from 'next/server'
 import { text } from '@/lib/form-input'
-import { allow, broken, ensureSchedules, fail, mailSchedule, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
+import { allow, broken, ensureSchedules, fail, mailNewClash, mailSchedule, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
 import { nepaliLabel, staffMonths } from '@/lib/staff-months'
 import { hasDayOff, HEAD_OFF_FROM, isPlanFor, weekEnd } from '@/lib/staff-schedule'
 import { addDays, isDay, isWeekDue, nepalDay, weekDays, weekOf, wishesCloseAt, type Plan } from '@/lib/staff-types'
@@ -56,12 +57,14 @@ export async function POST(request: Request) {
     if (day_off !== null && !hasDayOff(member, team)) return fail(member.level === 'head' ? `A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.full_name} has no weekly day off. Use leave instead.`, 409)
     const wish = { day_off, shifts: body.shifts, note: text(body.note, 200), updated_at: new Date().toISOString() }
     // created_at stays the same after a change, so changing a note does not lose the place in the queue.
-    const { data, error } = await db.from('staff_wishes').select('day_off').eq('employee_id', member.id).eq('week_start', week).maybeSingle()
+    const { data, error } = await db.from('staff_wishes').select('day_off, shifts').eq('employee_id', member.id).eq('week_start', week).maybeSingle()
     if (error) throw error
     const { error: saveError } = data
       ? await db.from('staff_wishes').update({ ...wish, ...(data.day_off !== day_off ? { created_at: wish.updated_at } : {}) }).eq('employee_id', member.id).eq('week_start', week)
       : await db.from('staff_wishes').upsert({ ...wish, employee_id: member.id, week_start: week })
     if (saveError) throw saveError
+    // The email goes out after the answer, so nobody waits for it and a problem with it never loses the wish.
+    after(() => mailNewClash(db, week, member.id, data).catch((problem) => console.error('Clash email not sent', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('wish not saved', error) }
 }
