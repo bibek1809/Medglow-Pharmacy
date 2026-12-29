@@ -8,7 +8,7 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
-import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type ShiftChange } from '@/lib/staff-schedule'
+import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isScheduleMailed, isWeekDue, LEVELS, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
@@ -25,13 +25,17 @@ export function broken(what: string, error: unknown) {
   return fail('This did not work. Please try again.', 503)
 }
 
-/** roles: may add and remove staff and switch roles. That is the super admin. */
+/**
+ * roles: the super admin. Only they add, change and remove staff, switch roles, answer leave and check-ins (with the heads), write times, and change
+ * the shop Wi-Fi, the hours and the holidays. The normal admin login stays open on the shop computer, where everybody can use it, so in the staff
+ * section it changes only the schedule, from today on, and the wishes.
+ */
 export type Person = { user: User; admin: boolean; superAdmin: boolean; roles: boolean; employee: Employee | null; approver: boolean; planner: boolean }
 type Allowed = { ok: true; person: Person; db: ReturnType<typeof createAdminClient> } | { ok: false; response: Response }
 
 const numbers = (row: Record<string, unknown>) => ({ ...row, annual_leave: Number(row.annual_leave), sick_leave: Number(row.sick_leave) }) as Employee
 
-/** need: "any" is every employee and admin, "employee" has an active staff record, "approver" is a head or an admin, "planner" is a senior, a head or an admin: they see all wishes and can enter them for others. Only an approver changes a schedule. */
+/** need: "any" is every employee and admin, "employee" has an active staff record, "approver" is a head or an admin, "planner" is a senior, a head or an admin: they see all wishes and can enter them for others (mayWish). Only an approver changes a schedule. */
 export async function allow(request: Request, need: 'any' | 'employee' | 'planner' | 'approver' | 'admin'): Promise<Allowed> {
   const no = (error: string, status: number): Allowed => ({ ok: false, response: fail(error, status) })
   if (!['GET', 'HEAD'].includes(request.method) && !isTrustedMutationOrigin(request)) return no('Untrusted request origin', 403)
@@ -95,11 +99,19 @@ export const readLeave = async (db: Db, start: string, end: string, employeeId?:
 export const internetAddress = (request: Request) => visitorKey(request.headers)
 export const isAtShop = (request: Request, settings: StaffSettings) => settings.shop_networks.some((network) => network.address === internetAddress(request))
 
-/** Who may decide about this person's leave and check-ins. Nobody decides about themselves, except the super admin. */
+export const ONLY_SUPER = 'Only the super admin can change this. The admin login can change the schedule and the wishes.'
+
+/** Who may decide about this person's leave and check-ins: the super admin, and a head for everybody who is not a head. */
 export function mayDecide(person: Person, subject: Pick<Employee, 'id' | 'level'>) {
-  if (person.superAdmin) return true
-  if (person.employee?.id === subject.id) return false
-  return person.admin || (person.employee?.level === 'head' && subject.level !== 'head')
+  if (person.roles) return true
+  return person.employee?.level === 'head' && person.employee.id !== subject.id && subject.level !== 'head'
+}
+
+/** Whose wishes this person may write: an admin everybody's, a head and a senior their own and those of the levels below, everybody else their own. */
+export function mayWish(person: Person, subject: Pick<Employee, 'id' | 'level'>) {
+  if (person.admin || person.employee?.id === subject.id) return true
+  const order = Object.keys(LEVELS)
+  return !!person.employee && person.planner && order.indexOf(person.employee.level) < order.indexOf(subject.level)
 }
 
 /**
@@ -107,21 +119,20 @@ export function mayDecide(person: Person, subject: Pick<Employee, 'id' | 'level'
  *   associate -> seniors, heads, admins and super admins
  *   senior    -> heads, admins and super admins
  *   head      -> admins and super admins
- * It is one email. "To" is who answers it: the heads, or the admins if a head asks or there is no head. All others are in CC.
+ * It is one email. "To" is who answers it: the heads, or the super admin if a head asks or there is no head. All others are in CC.
  */
 export async function mailLeaveRequest(db: Db, employee: Employee, leave: Leave) {
   const [staff, admins] = await Promise.all([readEmployees(db, true), allAdminEmails()])
   const others = (level: Employee['level']) => staff.filter((other) => other.level === level && other.id !== employee.id).map((other) => other.email.toLowerCase())
   const heads = employee.level === 'head' ? [] : others('head'), supers = superAdminEmails()
-  const normal = admins.filter((email) => !supers.includes(email))
-  const to = heads.length ? heads : normal.length ? normal : admins
+  const to = heads.length ? heads : supers.length ? supers : admins
   const cc = [...new Set([...(employee.level === 'associate' ? others('senior') : []), ...admins])].filter((email) => !to.includes(email))
   const lines = [
     `${employee.full_name}${employee.job_title ? ` (${employee.job_title})` : ''} is asking for leave.`, '',
     `When: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half].toLowerCase()}` : ''}`, `Days: ${showDays(leave.days)}`, `Reason: ${leave.reason}`, '',
   ]
   const subject = `Leave request: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
-  return sendMail({ to, cc, subject, text: [...lines, 'A head or an admin can approve or reject it here:', `${siteConfig.url}/staff/approvals`].join('\n') })
+  return sendMail({ to, cc, subject, text: [...lines, heads.length ? 'A head or the super admin can approve or reject it here:' : 'The super admin can approve or reject it here:', `${siteConfig.url}/staff/approvals`].join('\n') })
 }
 
 /** The admins from the Vercel settings and the ones chosen on the website. */
@@ -152,7 +163,18 @@ export async function readWishes(db: Db, week: string) {
   return (data || []) as Wish[]
 }
 
-export const teamOf = (staff: Employee[], week: string) => staff.filter((row) => row.is_active && row.joined_on <= weekEnd(week))
+/** Everybody who is on the schedule of a week. Part-time employees are not. */
+export const teamOf = (staff: Employee[], week: string) => staff.filter((row) => row.is_active && !row.part_time && row.joined_on <= weekEnd(week))
+
+/** The day before and the day after a week, so that nobody gets two free days in a row. */
+export async function readNear(db: Db, staff: Employee[], week: string): Promise<Near> {
+  const before = addDays(week, -1), after = addDays(week, 7)
+  const [schedules, holidays] = await Promise.all([readSchedules(db, before, after), readHolidays(db, before, after)])
+  const off = (start: string, index: number) => { const plan = schedules.find((schedule) => schedule.week_start === start)?.plan; return staff.filter((row) => plan?.[row.id]?.[index] === 'off' && row.joined_on <= addDays(start, index)).map((row) => row.id) }
+  return { before: off(addDays(week, -7), 6), after: off(after, 0), holidays: holidays.map((holiday) => holiday.day) }
+}
+/** Leave that touches the week or the day before or after it. */
+export const readLeaveAround = (db: Db, week: string) => readLeave(db, addDays(week, -1), addDays(week, 7))
 
 let cleanedOn = ''
 /** Only last month, this month and next month are kept. Runs once a day, when somebody opens the staff page. */
@@ -173,7 +195,7 @@ export async function ensureSchedules(db: Db) {
   for (const start of [week, addDays(week, 7)]) {
     const team = teamOf(staff, start)
     if (!isWeekDue(start) || !team.length || made.some((schedule) => schedule.week_start === start)) continue
-    const plan = makePlan({ week: start, team, wishes: await readWishes(db, start), leaves: await readLeave(db, start, weekEnd(start)) })
+    const plan = makePlan({ week: start, team, wishes: await readWishes(db, start), leaves: await readLeaveAround(db, start), near: await readNear(db, staff, start) })
     const { error: saveError } = await db.from('staff_schedules').insert({ week_start: start, plan, automatic: true, made_by: 'Website' })
     if (saveError?.code === '23505') continue // somebody else was faster
     if (saveError) throw saveError
@@ -188,35 +210,50 @@ export async function ensureSchedules(db: Db) {
 export async function deleteEmployee(db: Db, id: string) {
   const done = async (work: PromiseLike<{ error: unknown }>) => { const { error } = await work; if (error) throw error }
   await done(db.from('employees').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', id))
+  await changeRows(db, id, () => null)
+  for (const table of ['staff_attendance', 'staff_leave', 'staff_wishes']) await done(db.from(table).delete().eq('employee_id', id))
+  await done(db.from('employees').delete().eq('id', id))
+}
+
+/** Changes one person's row in every schedule that has one. null takes the row away. Nobody else's days change. */
+async function changeRows(db: Db, id: string, change: (week: string, row: Shift[]) => Shift[] | null) {
   const { data: weeks, error } = await db.from('staff_schedules').select('week_start').limit(500)
   if (error) throw error
   for (const { week_start: week } of (weeks || []) as { week_start: string }[]) {
     for (let attempt = 0; ; attempt++) {
       // Read again each time, so a schedule that somebody saves at this moment is never overwritten.
       const [schedule] = await readSchedules(db, week, week)
-      if (!schedule?.plan[id]) break
+      const old = schedule?.plan[id], row = old && change(week, old)
+      if (!old || JSON.stringify(row) === JSON.stringify(old)) break
       const plan = { ...schedule.plan }
-      delete plan[id]
+      if (row) plan[id] = row
+      else delete plan[id]
       const table = db.from('staff_schedules')
-      const change = Object.keys(plan).length ? table.update({ plan, updated_at: new Date().toISOString() }) : table.delete()
-      const { data, error: saveError } = await change.eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
+      const save = Object.keys(plan).length ? table.update({ plan, updated_at: new Date().toISOString() }) : table.delete()
+      const { data, error: saveError } = await save.eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
       if (saveError) throw saveError
       if (data?.length) break
       if (attempt >= 3) throw new Error('schedule is being changed')
     }
   }
-  for (const table of ['staff_attendance', 'staff_leave', 'staff_wishes']) await done(db.from(table).delete().eq('employee_id', id))
-  await done(db.from('employees').delete().eq('id', id))
+}
+
+/** Somebody works part-time now: they leave the schedule from tomorrow. The days that are over stay, because the attendance needs them. */
+export async function leaveSchedules(db: Db, id: string) {
+  const today = nepalDay(), current = weekOf(today)
+  await changeRows(db, id, (week, row) => week > current ? null : week < current ? row : row.map((shift, index) => (addDays(week, index) > today ? 'off' : shift)))
+  const { error } = await db.from('staff_wishes').delete().eq('employee_id', id).gt('week_start', current)
+  if (error) throw error
 }
 
 /** Says welcome to a new employee and shows where to sign in. There is no password: they use Google with this email address. */
-export function mailWelcome({ email, full_name, joined_on }: Pick<Employee, 'email' | 'full_name' | 'joined_on'>) {
+export function mailWelcome({ email, full_name, joined_on, part_time }: Pick<Employee, 'email' | 'full_name' | 'joined_on' | 'part_time'>) {
   return sendMail({
     to: [email], subject: 'Welcome to the MedGlow Pharmacy team',
     text: [`Namaste ${full_name},`, '', `Welcome to MedGlow Pharmacy! Your first working day is ${showDay(joined_on)}.`, '',
       'Sign in to your staff page here:', `${siteConfig.url}/auth/login?next=/staff`, '',
       `Google asks which account you want to use. Choose this one: ${email}. You do not need a password from us.`, '',
-      'On your staff page you can:', '  check in and check out at the shop', '  see your work schedule', '  send your wish for the next week, by Friday 8 pm', '  ask for leave', '',
+      'On your staff page you can:', '  check in and check out at the shop', ...(part_time ? [] : ['  see your work schedule', '  send your wish for the next week, by Friday 8 pm']), '  ask for leave', ...(part_time ? ['  add product photos and correct product details, under Website, Products'] : []), '',
       'Open the link once on your phone, so that you are ready on your first day.', '', 'MedGlow Pharmacy', siteConfig.url].join('\n'),
   }).catch(() => false)
 }
@@ -225,9 +262,9 @@ export function mailWelcome({ email, full_name, joined_on }: Pick<Employee, 'ema
 async function addNewPeople(db: Db, staff: Employee[], schedule: Schedule, today: string) {
   const week = schedule.week_start, team = teamOf(staff, week), fresh = team.filter((member) => !schedule.plan[member.id])
   if (!fresh.length) return
-  const leaves = await readLeave(db, week, weekEnd(week)), plan = { ...schedule.plan }
+  const [leaves, near] = await Promise.all([readLeaveAround(db, week), readNear(db, staff, week)]), plan = { ...schedule.plan }
   // People on probation last, so that they can join the other new ones.
-  for (const member of [...fresh].sort((a, b) => Number(a.on_probation) - Number(b.on_probation))) plan[member.id] = joinPlan({ week, today, plan, team, leaves, member })
+  for (const member of [...fresh].sort((a, b) => Number(a.on_probation) - Number(b.on_probation))) plan[member.id] = joinPlan({ week, today, plan, team, leaves, member, near })
   // If somebody saves this schedule at the same moment, nothing changes here and the next visit adds them.
   const { error } = await db.from('staff_schedules').update({ plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at)
   if (error) throw error
@@ -243,9 +280,9 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
   for (const { week_start: week } of await readSchedules(db, from, leave.end_date)) {
     for (let attempt = 0; ; attempt++) {
       // Read again each time, so a schedule that somebody saves at this moment is never overwritten.
-      const [[schedule], wishes, leaves] = await Promise.all([readSchedules(db, week, week), readWishes(db, week), readLeave(db, week, weekEnd(week))])
+      const [[schedule], wishes, leaves, near] = await Promise.all([readSchedules(db, week, week), readWishes(db, week), readLeaveAround(db, week), readNear(db, staff, week)])
       if (!schedule) break
-      const result = coverLeave({ week, today, plan: schedule.plan, team: teamOf(staff, week), wishes, leaves, leave })
+      const result = coverLeave({ week, today, plan: schedule.plan, team: teamOf(staff, week), wishes, leaves, leave, near })
       if (result.changes.length) {
         const { data, error } = await db.from('staff_schedules').update({ plan: result.plan, updated_at: new Date().toISOString() }).eq('week_start', week).eq('updated_at', schedule.updated_at).select('week_start')
         if (error) throw error

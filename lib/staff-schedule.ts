@@ -6,6 +6,8 @@ import { addDays, showDay, SHIFTS, weekDays, type Employee, type Leave, type Pla
 //   2. As few people as possible are off on the same day.
 //   3. Both shifts have somebody on every day when at least two people work. Then wishes, then an even share.
 //   4. Somebody on probation always has a colleague in the shift who is not on probation, even if the other shift stays empty then.
+//   5. Nobody gets two free days in a row: a day off never comes right beside the day off of the week before or after, approved leave or a
+//      public holiday. Only an empty shift would be worse. Somebody who wishes for it gets it when nobody else wants that day off.
 // What nobody wished for is random.
 
 type Member = Pick<Employee, 'id' | 'level' | 'weekly_off' | 'joined_on' | 'on_probation'>
@@ -17,7 +19,18 @@ export const hasDayOff = (member: Pick<Member, 'level' | 'weekly_off'>, team: Pi
 export const coveringHead = <T extends Pick<Member, 'level' | 'weekly_off' | 'on_probation'>>(team: T[]) => team.find((member) => member.level === 'head' && !hasDayOff(member, team))
 type Away = Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>
 
-export function makePlan({ week, team, wishes, leaves, random = Math.random }: { week: string; team: Member[]; wishes: Wish[]; leaves: Away[]; random?: () => number }): Plan {
+/** What is right before and after the week: who is off on the Saturday before, who is off on the Sunday after, and the public holidays. */
+export type Near = { before: string[]; after: string[]; holidays: string[] }
+export const NOTHING_NEAR: Near = { before: [], after: [], holidays: [] }
+/** True when this day off would make two free days in a row. */
+export function besideFreeDay(week: string, id: string, index: number, near: Near, leaves: Away[]) {
+  if ((index === 0 && near.before.includes(id)) || (index === 6 && near.after.includes(id))) return true
+  return [-1, 1].map((step) => addDays(week, index + step)).some((day) => near.holidays.includes(day) || leaves.some((leave) => leave.employee_id === id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day))
+}
+/** Counts more than a wish or the weekend, and less than an empty shift. */
+const IN_A_ROW = 8
+
+export function makePlan({ week, team, wishes, leaves, near = NOTHING_NEAR, random = Math.random }: { week: string; team: Member[]; wishes: Wish[]; leaves: Away[]; near?: Near; random?: () => number }): Plan {
   const days = weekDays(week)
   const plan: Plan = Object.fromEntries(team.map((member) => [member.id, days.map(() => 'off' as Shift)]))
   const wishOf = new Map(wishes.map((wish) => [wish.employee_id, wish]))
@@ -39,7 +52,7 @@ export function makePlan({ week, team, wishes, leaves, random = Math.random }: {
   const wishesFor = (index: number) => wishes.filter((wish) => wish.day_off === index).length
   for (const member of needs) {
     const wanted = wishOf.get(member.id)?.day_off ?? null
-    if (wanted !== null && offs[wanted] < mostTogether && days.every((_, index) => tooFew(member, wanted) <= tooFew(member, index))) take(member.id, wanted)
+    if (wanted !== null && (wishesFor(wanted) < 2 || !besideFreeDay(week, member.id, wanted, near, leaves)) && offs[wanted] < mostTogether && days.every((_, index) => tooFew(member, wanted) <= tooFew(member, index))) take(member.id, wanted)
     else if (member.level === 'head') choose(member)
   }
   for (const member of needs) if (!dayOff.has(member.id)) choose(member)
@@ -50,7 +63,7 @@ export function makePlan({ week, team, wishes, leaves, random = Math.random }: {
     const weekend = (index: number) => index === 0 || index === 6
     // The head takes the weekend day that nobody wished for.
     const right = (index: number) => member.level === 'head' ? (weekend(index) ? 0 : 3) + wishesFor(index) * 0.6 : weekend(index) ? 0.65 : 0
-    const best = days.map((_, index) => ({ index, score: missing(index) + tooFew(member, index) + right(index) + random() * 0.3 })).sort((a, b) => a.score - b.score)[0]
+    const best = days.map((_, index) => ({ index, score: missing(index) + tooFew(member, index) + right(index) + (besideFreeDay(week, member.id, index, near, leaves) ? IN_A_ROW : 0) + random() * 0.3 })).sort((a, b) => a.score - b.score)[0]
     take(member.id, best.index)
   }
 
@@ -87,7 +100,7 @@ export function makePlan({ week, team, wishes, leaves, random = Math.random }: {
  * They fill empty shifts first, then the shift with fewer people. Somebody on probation joins a colleague who is not on probation.
  * Days before they start stay free. Whoever works the whole week gets one day off, on a day when they are needed least.
  */
-export function joinPlan({ week, today, plan, team, leaves, member, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; leaves: Away[]; member: Member; random?: () => number }): Shift[] {
+export function joinPlan({ week, today, plan, team, leaves, member, near = NOTHING_NEAR, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; leaves: Away[]; member: Member; near?: Near; random?: () => number }): Shift[] {
   const days = weekDays(week), from = member.joined_on > today ? member.joined_on : today
   const onLeave = (id: string, day: string) => leaves.some((leave) => leave.employee_id === id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day)
   const both: WorkShift[] = ['morning', 'evening']
@@ -98,7 +111,7 @@ export function joinPlan({ week, today, plan, team, leaves, member, random = Mat
     // High when they are needed that day. Somebody on probation is needed nowhere, and is best off when nobody could be with them.
     const needed = (index: number) => member.on_probation ? (both.some((shift) => skilled(index, shift)) ? 10 : 0) : both.filter((shift) => !skilled(index, shift)).length * 10
     const right = (index: number) => ((index === 0 || index === 6) === (member.level === 'head') ? 0 : 3)
-    off = days.map((day, index) => ({ index, score: needed(index) + right(index) - here(index, 'morning').length - here(index, 'evening').length + (onLeave(member.id, day) ? 100 : 0) + random() * 0.5 })).sort((a, b) => a.score - b.score)[0].index
+    off = days.map((day, index) => ({ index, score: needed(index) + right(index) + (besideFreeDay(week, member.id, index, near, leaves) ? IN_A_ROW : 0) - here(index, 'morning').length - here(index, 'evening').length + (onLeave(member.id, day) ? 100 : 0) + random() * 0.5 })).sort((a, b) => a.score - b.score)[0].index
   }
   const count = { morning: 0, evening: 0 }
   return days.map((day, index) => {
@@ -120,7 +133,7 @@ export type Gap = { day: string; shift: WorkShift }
  * A shift with only people on probation counts as empty. If nobody can join them, they go to the other shift.
  * Days up to and including "today" stay, because people are already at work. All other days stay as they are.
  */
-export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; wishes: Wish[]; leaves: Away[]; leave: Away; random?: () => number }): { plan: Plan; changes: ShiftChange[]; gaps: Gap[] } {
+export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave, near = NOTHING_NEAR, random = Math.random }: { week: string; today: string; plan: Plan; team: Member[]; wishes: Wish[]; leaves: Away[]; leave: Away; near?: Near; random?: () => number }): { plan: Plan; changes: ShiftChange[]; gaps: Gap[] } {
   const days = weekDays(week)
   const plan: Plan = Object.fromEntries(Object.entries(old).map(([id, row]) => [id, [...row]]))
   const members = team.filter((member) => plan[member.id])
@@ -152,7 +165,7 @@ export function coverLeave({ week, today, plan: old, team, wishes, leaves, leave
       if (day <= today || other === index || works === 'off' || !free(member, other)) return []
       const left = on(other, works).filter((item) => item !== member), same = isFine(left) ? left.length : 0, rest = on(other, otherOf(works)).length
       if (!same && !canLeave(other, otherOf(works)).length) return [] // that day would get an empty shift instead
-      return [{ member, other, works, same, score: cost(member, index, 'off') + (same ? 0 : 5) - (same + rest) * 0.1 + random() * 0.05 }]
+      return [{ member, other, works, same, score: cost(member, index, 'off') + (same ? 0 : 5) + (besideFreeDay(week, member.id, other, near, leaves) ? 20 : 0) - (same + rest) * 0.1 + random() * 0.05 }]
     })).sort((a, b) => a.score - b.score)
     const best = options[0]
     if (!best) return false
@@ -210,7 +223,7 @@ export function shiftProblems({ week, plan, team, leaves }: Check) {
 }
 
 /** What a person who makes the schedule should look at again. */
-export function planProblems({ week, plan, team, leaves }: Check) {
+export function planProblems({ week, plan, team, leaves, near = NOTHING_NEAR, wishes = [] }: Check & { near?: Near; wishes?: Pick<Wish, 'employee_id' | 'day_off'>[] }) {
   const problems = shiftProblems({ week, plan, team, leaves })
   for (const member of team) {
     const from = member.joined_on > week ? weekDays(week).filter((day) => day < member.joined_on).length : 0
@@ -218,6 +231,9 @@ export function planProblems({ week, plan, team, leaves }: Check) {
     const may = hasDayOff(member, team)
     if (!may && off) problems.push(member.level === 'head' ? `${member.name} is the head and can have a day off only with ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.name} has no weekly day off, but ${off} in this schedule.`)
     if (may && !from && off !== 1) problems.push(`${member.name} has ${off} days off instead of 1.`)
+    for (const [index, list, other] of [[0, near.before, -1], [6, near.after, 7]] as const) {
+      if (may && !from && plan[member.id]?.[index] === 'off' && list.includes(member.id) && !wishes.some((wish) => wish.employee_id === member.id && wish.day_off === index)) problems.push(`${member.name} has two days off in a row: ${[index, other].sort((a, b) => a - b).map((at) => showDay(addDays(week, at))).join(' and ')}.`)
+    }
   }
   return problems
 }

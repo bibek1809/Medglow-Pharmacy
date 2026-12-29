@@ -33,7 +33,7 @@ export default function StaffLeave() {
   }
   return (
     <>
-      <AdminHeading title="Leave" text="Ask here. Your head or an admin answers." />
+      <AdminHeading title="Leave" text="Ask here. Your head or the super admin answers." />
       <form onSubmit={send} className="panel">
         <h2 className="text-lg font-semibold">Ask for leave</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">

@@ -28,7 +28,7 @@ export default function StaffAttendance() {
       <WorkNumbers work={me.summary} />
       <h2 className="mb-3 mt-8 text-lg font-semibold">Days</h2>
       <DayList days={me.attendance} today={me.today} />
-      <p className="mt-4 text-sm text-muted-foreground">You forgot to check in or out? Ask your admin to write the right time.</p>
+      <p className="mt-4 text-sm text-muted-foreground">You forgot to check in or out? Ask the super admin to write the right time.</p>
     </>
   )
 }

@@ -34,20 +34,24 @@ const HRIS: MenuItem[] = [
 const isOpen = (pathname: string, href: string) => ['/admin', '/staff'].includes(href) ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 
 const EditContext = createContext(true)
+const DetailsContext = createContext(false)
+/** True for part-time employees on the Products page: they change photos and details, but not prices. */
+export const useOnlyDetails = () => useContext(DetailsContext)
 /** False for employees in the website section: they look, admins change. The server checks it again. */
 export const useCanEdit = () => useContext(EditContext)
 
-export default function AdminShell({ email, admin, staff = false, children }: { email: string; admin: boolean; staff?: boolean; children: ReactNode }) {
+export default function AdminShell({ email, admin, partTime = false, staff = false, children }: { email: string; admin: boolean; partTime?: boolean; staff?: boolean; children: ReactNode }) {
   const pathname = usePathname() || ''
   const hris = HRIS.some((item) => isOpen(pathname, item.href))
   const adminPage = hris || pathname.startsWith('/admin/whatsapp')
+  const details = partTime && isOpen(pathname, '/admin/products'), canEdit = admin || details
   const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => admin || !item.adminOnly)
 
   return (
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>
       {!admin && adminPage
         ? <><AdminHeading title="Only for admins" text="You cannot open this page." /><a href="/staff" className="btn btn-primary">My staff page</a></>
-        : <EditContext.Provider value={admin}><div data-view-only={admin ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">You can look at everything here. Only an admin can change it.</p>}{children}</div></EditContext.Provider>}
+        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
     </TeamFrame>
   )
 }

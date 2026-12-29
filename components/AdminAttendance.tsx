@@ -9,7 +9,7 @@ import { adminFetch, csvCell, downloadCsv, errorText } from '@/lib/admin-client'
 import { showMinutes, timeInput, type Period, type WorkSummary } from '@/lib/staff-types'
 
 type Person = { id: string; name: string; jobTitle: string; summary: WorkSummary }
-type Data = { today: string; periods: Period[]; period: string; people: Person[]; days: Day[] }
+type Data = { today: string; periods: Period[]; period: string; people: Person[]; days: Day[]; canCorrect: boolean }
 
 export default function AdminAttendance() {
   const [data, setData] = useState<Data | null>(null)
@@ -45,13 +45,13 @@ export default function AdminAttendance() {
       {data && !openId && (data.people.length ? <div className="overflow-x-auto rounded-2xl border border-border bg-card"><table className="w-full min-w-[44rem] text-sm"><thead><tr className="border-b border-border text-left">{['Name', 'Worked', 'Leave', 'Absent', 'Late', 'Hours', 'Overtime'].map((label) => <th key={label} scope="col" className="p-3 font-semibold">{label}</th>)}</tr></thead><tbody>{data.people.map(({ id, name, summary: work }) => <tr key={id} className="border-b border-border tabular-nums last:border-0"><th scope="row" className="p-3 text-left"><button type="button" onClick={() => setOpenId(id)} className="text-link">{name}</button></th><td className="p-3">{work.present}</td><td className="p-3">{work.leave}</td><td className={`p-3 ${work.absent ? 'font-semibold text-destructive' : ''}`}>{work.absent}</td><td className="p-3">{work.late}</td><td className="p-3">{showMinutes(work.minutes)}</td><td className="p-3">{showMinutes(work.overtimeMinutes)}</td></tr>)}</tbody></table></div> : <AdminEmpty>Nobody is on the staff list yet.</AdminEmpty>)}
       {data && person && <>
         <WorkNumbers work={person.summary} />
-        <form onSubmit={correct} className="panel mt-6">
+        {data.canCorrect && <form onSubmit={correct} className="panel mt-6">
           <h2 className="text-lg font-semibold">Write the right times</h2>
           <p className="mt-1 text-sm text-muted-foreground">For somebody who forgot to check in or out. Nepal time.</p>
           <div className="mt-4 flex flex-wrap items-end gap-3"><label className="label">Day<input required type="date" max={data.today} value={form.day} onChange={(event) => setForm({ ...form, day: event.target.value })} className="field" /></label><label className="label">In<input required type="time" value={form.check_in} onChange={(event) => setForm({ ...form, check_in: event.target.value })} className="field" /></label><label className="label">Out<input type="time" value={form.check_out} onChange={(event) => setForm({ ...form, check_out: event.target.value })} className="field" /></label><button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Saving…' : 'Save times'}</button></div>
-        </form>
+        </form>}
         <h2 className="mb-3 mt-8 text-lg font-semibold">Days</h2>
-        <DayList days={data.days} today={data.today} onCorrect={(day) => { setForm({ day: day.work_date, check_in: timeInput(day.check_in), check_out: timeInput(day.check_out) }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+        <DayList days={data.days} today={data.today} onCorrect={!data.canCorrect ? undefined : (day) => { setForm({ day: day.work_date, check_in: timeInput(day.check_in), check_out: timeInput(day.check_out) }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
       </>}
     </>
   )

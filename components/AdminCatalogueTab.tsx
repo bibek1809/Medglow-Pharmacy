@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Grid2x2, ImagePlus, List, Plus } from 'lucide-react'
 import AdminPhotoViewer, { canRemovePhoto } from '@/components/AdminPhotoViewer'
 import PhotoField from '@/components/PhotoField'
-import { AdminEmpty, AdminHeading, useCanEdit } from '@/components/AdminShell'
+import { AdminEmpty, AdminHeading, useCanEdit, useOnlyDetails } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, sendPhoto } from '@/lib/admin-client'
 import { departmentLabel, formatNPR, type AdminProduct, type Product, type ProductDepartment } from '@/lib/product-types'
 
@@ -34,14 +34,14 @@ export default function AdminCatalogueTab() {
   const [pictures, setPictures] = useState(false) // big pictures instead of the list
   const [viewing, setViewing] = useState<{ ids: string[]; index: number } | null>(null) // the open photo, and the products to page through
   const dialog = useRef<HTMLDialogElement>(null)
-  const canEdit = useCanEdit()
+  const canEdit = useCanEdit(), onlyDetails = useOnlyDetails()
 
   const refresh = () => adminFetch<{ products: AdminProduct[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || []))
   useEffect(() => {
     refresh().catch((problem) => { setError(errorText(problem)); setProducts([]) })
     const params = new URLSearchParams(window.location.search) // links from the Today page
     setFilter(params.get('show') || '')
-    if (params.get('new') && canEdit) setOpen(true)
+    if (params.get('new') && canEdit && !onlyDetails) setOpen(true)
   }, [])
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); if (!open) dialog.current?.close() }, [open])
   useEffect(() => { setVisible(PAGE_SIZE) }, [search, filter])
@@ -151,13 +151,13 @@ export default function AdminCatalogueTab() {
   return (
     <>
       <AdminHeading title="Products" text={products ? `${products.length} products in your shop` : 'Loading products…'}>
-        <button data-edit type="button" onClick={updateWebsite} disabled={busy} className="btn btn-outline">Update website now</button>
-        <button data-edit type="button" onClick={startNew} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</button>
+        {!onlyDetails && <><button data-edit type="button" onClick={updateWebsite} disabled={busy} className="btn btn-outline">Update website now</button>
+        <button data-edit type="button" onClick={startNew} className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</button></>}
       </AdminHeading>
       {!open && error && <p role="alert" className="note-error mb-4">{error}</p>}
       {message && <p role="status" className="note-ok mb-4">{message}</p>}
 
-      {products && !products.length && !error && <div data-edit className="panel mb-5"><p className="font-semibold">Your product list is empty</p><p className="mt-1 text-muted-foreground">Add the MedGlow list with one click. You can change every product later.</p><button type="button" disabled={busy} onClick={() => importList()} className="btn btn-primary mt-4">Add the MedGlow product list</button></div>}
+      {products && !products.length && !error && !onlyDetails && <div data-edit className="panel mb-5"><p className="font-semibold">Your product list is empty</p><p className="mt-1 text-muted-foreground">Add the MedGlow list with one click. You can change every product later.</p><button type="button" disabled={busy} onClick={() => importList()} className="btn btn-primary mt-4">Add the MedGlow product list</button></div>}
 
       <div className="mb-5 space-y-3">
         <input type="search" aria-label="Search products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, brand or POS code" className="field mt-0" />
@@ -186,7 +186,7 @@ export default function AdminCatalogueTab() {
       </ul>}
       {visible < shown.length && <div className="mt-5 text-center"><button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-outline">Show more ({shown.length - visible} left)</button></div>}
 
-      <details data-edit className="panel mt-8">
+      {!onlyDetails && <details data-edit className="panel mt-8">
         <summary className="font-semibold">Change many products at once</summary>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Name each photo file after the product’s web address, for example <code className="rounded bg-muted px-1.5 py-0.5">aiwibi-shampoo-300-ml.jpg</code>. If you put photos into the storage yourself, press “Find photos in storage”.</p>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -196,7 +196,7 @@ export default function AdminCatalogueTab() {
           <button type="button" onClick={exportCsv} className="btn btn-outline btn-small">Download list</button>
           <button type="button" disabled={busy} onClick={() => { if (window.confirm('Load the MedGlow product list again? Prices and other changes you made to those products will be replaced.')) importList() }} className="btn btn-outline btn-small">Reload MedGlow list</button>
         </div>
-      </details>
+      </details>}
 
       {viewed && viewing && <AdminPhotoViewer product={viewed} place={`${viewing.index + 1} of ${viewing.ids.length}`} busy={busy} error={error} onStep={viewing.ids.length > 1 ? (step) => { setError(''); setViewing({ ...viewing, index: (viewing.index + step + viewing.ids.length) % viewing.ids.length }) } : null} onPhoto={(file) => savePhoto(viewed, file)} onRemove={() => removePhoto(viewed)} onEdit={() => { setViewing(null); startEdit(viewed) }} onClose={() => setViewing(null)} />}
 
@@ -206,7 +206,7 @@ export default function AdminCatalogueTab() {
           <PhotoField label="Photo on a white background" value={draft.image} shown={draft.image || (editing && !canRemovePhoto(editing.image) ? editing.photo : '')} removable={canRemovePhoto(draft.image)} onChange={(image) => set('image', image)} onError={setError} />
           <label className="label">Product name<input required maxLength={200} className="field" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value, slug: !editingId && (!draft.slug || draft.slug === makeSlug(draft.name)) ? makeSlug(event.target.value) : draft.slug })} /></label>
           <div className="grid gap-5 sm:grid-cols-2">
-            <label className="label">Price in rupees<input type="number" min="0" step="1" inputMode="numeric" className="field" value={draft.price ?? ''} onChange={(event) => set('price', event.target.value ? Number(event.target.value) : null)} /></label>
+            <label className="label">Price in rupees{onlyDetails && <span className="font-normal text-muted-foreground"> (only an admin)</span>}<input disabled={onlyDetails} type="number" min="0" step="1" inputMode="numeric" className="field disabled:opacity-60" value={draft.price ?? ''} onChange={(event) => set('price', event.target.value ? Number(event.target.value) : null)} /></label>
             <label className="label">Size<input maxLength={120} className="field" value={draft.size} onChange={(event) => set('size', event.target.value)} placeholder="50 ml" /></label>
             <label className="label">Brand<input maxLength={120} list="known-brands" className="field" value={draft.brand} onChange={(event) => set('brand', event.target.value)} /></label>
             <label className="label">Department<select className="field" value={draft.department} onChange={(event) => set('department', event.target.value as ProductDepartment)}><option value="skincare">Skin care</option><option value="baby-care">Baby care</option></select></label>
@@ -217,20 +217,20 @@ export default function AdminCatalogueTab() {
           <label className="label">Description<textarea maxLength={4000} rows={3} className="field" value={draft.description} onChange={(event) => set('description', event.target.value)} /></label>
           <div className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-medium">
             <label className="flex items-center gap-2.5"><input type="checkbox" className="size-4 accent-primary" checked={draft.inStock} onChange={(event) => set('inStock', event.target.checked)} />In stock</label>
-            <label className="flex items-center gap-2.5"><input type="checkbox" className="size-4 accent-primary" checked={draft.featured} onChange={(event) => set('featured', event.target.checked)} />Show on home page</label>
+            {!onlyDetails && <label className="flex items-center gap-2.5"><input type="checkbox" className="size-4 accent-primary" checked={draft.featured} onChange={(event) => set('featured', event.target.checked)} />Show on home page</label>}
           </div>
           <details className="rounded-xl bg-muted p-4">
             <summary className="text-sm font-semibold">More details</summary>
             <div className="mt-4 space-y-4">
               <label className="label">How to use<textarea maxLength={2000} rows={2} className="field" value={draft.howToUse} onChange={(event) => set('howToUse', event.target.value)} /></label>
               <label className="label">Key ingredients<input maxLength={2000} className="field" value={draft.keyIngredients} onChange={(event) => set('keyIngredients', event.target.value)} /></label>
-              <label className="label">POS code<input maxLength={1000} className="field" value={draft.posCodes} onChange={(event) => set('posCodes', event.target.value)} /></label>
+              {!onlyDetails && <><label className="label">POS code<input maxLength={1000} className="field" value={draft.posCodes} onChange={(event) => set('posCodes', event.target.value)} /></label>
               <label className="label">Web address name<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Small letters, numbers and dashes only" className="field" value={draft.slug} onChange={(event) => set('slug', event.target.value)} /></label>
-              <p className="text-xs text-muted-foreground">Filled in for you. Do not change it later, because Google and customers use the old link.</p>
+              <p className="text-xs text-muted-foreground">Filled in for you. Do not change it later, because Google and customers use the old link.</p></>}
             </div>
           </details>
           {error && <p role="alert" className="note-error">{error}</p>}
-          <div className="flex flex-wrap gap-2 border-t border-border pt-5"><button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Saving…' : 'Save product'}</button><button type="button" onClick={() => setOpen(false)} className="btn btn-outline">Cancel</button>{editingId && <button type="button" disabled={busy} onClick={() => { const product = products?.find((item) => item.id === editingId); setOpen(false); if (product) remove(product) }} className="btn btn-danger ml-auto">Delete</button>}</div>
+          <div className="flex flex-wrap gap-2 border-t border-border pt-5"><button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Saving…' : 'Save product'}</button><button type="button" onClick={() => setOpen(false)} className="btn btn-outline">Cancel</button>{editingId && !onlyDetails && <button type="button" disabled={busy} onClick={() => { const product = products?.find((item) => item.id === editingId); setOpen(false); if (product) remove(product) }} className="btn btn-danger ml-auto">Delete</button>}</div>
         </form>
       </dialog>
     </>

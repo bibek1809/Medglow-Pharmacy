@@ -6,17 +6,17 @@ import { ChevronLeft, ChevronRight, Printer, Shuffle } from 'lucide-react'
 import Link from '@/components/AppLink'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { coveringHead, makePlan, planProblems, shiftProblems } from '@/lib/staff-schedule'
+import { coveringHead, makePlan, planProblems, shiftProblems, type Near } from '@/lib/staff-schedule'
 import { addDays, SHIFTS, showDates, showDay, WEEKDAYS, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish } from '@/lib/staff-types'
 
 export type ScheduleData = {
   today: string; week: string; current: string; first: string; last: string; canChange: boolean; days: { day: string; nepali: string; holiday: string }[]
-  me: string | null; planner: boolean; admin: boolean; wishesOpen: boolean; closesAt: string; schedule: Schedule | null
-  team: { id: string; name: string; level: Level; weekly_off: number | null; joined_on: string; on_probation: boolean }[]
+  me: string | null; planner: boolean; admin: boolean; pastLocked: boolean; near: Near; dayOffWishes: number[]; wishesOpen: boolean; closesAt: string; schedule: Schedule | null
+  team: { id: string; name: string; level: Level; weekly_off: number | null; joined_on: string; on_probation: boolean; mayWish: boolean }[]
   leaves: Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>[]; wishes: Wish[]
 }
 export const LETTERS = { A: 'Any shift', M: 'Morning', E: 'Evening' } as const
-const COLOUR: Record<Shift, string> = { morning: 'bg-amber-50 text-amber-950', evening: 'bg-primary text-primary-foreground', off: 'bg-secondary text-muted-foreground' }
+export const COLOUR: Record<Shift, string> = { morning: 'bg-amber-50 text-amber-950', evening: 'bg-primary text-primary-foreground', off: 'bg-secondary text-muted-foreground' }
 
 export function wishText(wish: Wish) {
   const shifts = [...wish.shifts].flatMap((letter, index) => letter === 'A' ? [] : [`${WEEKDAYS[index].slice(0, 3)} ${LETTERS[letter as 'M' | 'E'].toLowerCase()}`])
@@ -43,14 +43,14 @@ export default function StaffSchedule() {
   const plan = draft || schedule?.plan || null
   const editable = data.canChange, allDay = team.length > 1 ? coveringHead(team) : undefined
   const generate = () => {
-    const fresh = makePlan({ week, team, wishes: data.wishes, leaves: data.leaves })
+    const fresh = makePlan({ week, team, wishes: data.wishes, leaves: data.leaves, near: data.near })
     // Days that are over stay as they were.
     if (schedule) for (const { id } of team) days.forEach(({ day }, index) => { if (day < data.today && schedule.plan[id]) fresh[id][index] = schedule.plan[id][index] })
     setDraft(fresh); setMessage('')
   }
   const edit = () => { setMessage(''); setDraft(Object.fromEntries(team.map((member) => [member.id, schedule?.plan[member.id] ? [...schedule.plan[member.id]] : days.map((_, index) => index === member.weekly_off ? 'off' as Shift : 'morning' as Shift)]))) }
   const isAway = (id: string, day: string) => data.leaves.find((leave) => leave.employee_id === id && leave.start_date <= day && leave.end_date >= day)
-  const problems = draft ? planProblems({ week, plan: draft, team, leaves: data.leaves }) : plan && planner && week >= data.current ? shiftProblems({ week, plan, team, leaves: data.leaves }) : []
+  const problems = draft ? planProblems({ week, plan: draft, team, leaves: data.leaves, near: data.near, wishes: data.wishes }) : plan && planner && week >= data.current ? shiftProblems({ week, plan, team, leaves: data.leaves }) : []
 
   async function save() {
     setBusy(true); setError(''); setMessage('')
@@ -81,7 +81,7 @@ export default function StaffSchedule() {
               const shift = plan[member.id]?.[index], leave = isAway(member.id, day)
               if (day < member.joined_on) return <td key={day} className="p-1.5 text-center text-muted-foreground">–</td>
               if (leave && !leave.half && shift !== 'off') return <td key={day} className="p-1.5"><span className="block rounded-lg bg-red-50 px-1 py-2.5 text-center text-xs font-medium text-red-900">Leave</span></td>
-              if (draft) return <td key={day} className="p-1.5"><select aria-label={`${member.name}, ${WEEKDAYS[index]}`} value={shift} onChange={(event) => setDraft({ ...draft, [member.id]: draft[member.id].map((old, at) => at === index ? event.target.value as Shift : old) })} className={`w-full min-w-[5.5rem] rounded-lg border border-input px-1.5 py-2.5 text-xs font-medium ${COLOUR[shift || 'off']}`}>{Object.entries(SHIFTS).map(([value, { name }]) => <option key={value} value={value} className="bg-white text-foreground">{name}</option>)}<option value="off" className="bg-white text-foreground">Day off</option></select></td>
+              if (draft) return <td key={day} className="p-1.5"><select disabled={data.pastLocked && day < data.today && !!schedule?.plan[member.id]} aria-label={`${member.name}, ${WEEKDAYS[index]}`} value={shift} onChange={(event) => setDraft({ ...draft, [member.id]: draft[member.id].map((old, at) => at === index ? event.target.value as Shift : old) })} className={`w-full min-w-[5.5rem] rounded-lg border border-input disabled:opacity-60 px-1.5 py-2.5 text-xs font-medium ${COLOUR[shift || 'off']}`}>{Object.entries(SHIFTS).map(([value, { name }]) => <option key={value} value={value} className="bg-white text-foreground">{name}</option>)}<option value="off" className="bg-white text-foreground">Day off</option></select></td>
               return <td key={day} className="p-1.5"><span className={`block rounded-lg px-1 py-2.5 text-center text-xs font-medium ${shift ? COLOUR[shift] : ''}`}>{!shift ? '–' : shift === 'off' ? 'Day off' : SHIFTS[shift].name}{leave?.half && <span className="block font-normal">half leave</span>}</span></td>
             })}
           </tr>)}</tbody>

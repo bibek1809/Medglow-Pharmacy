@@ -2,12 +2,12 @@ import { after } from 'next/server'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isAdminUser } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
-import { allow, broken, deleteEmployee, ensureSchedules, fail, isId, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
+import { allow, broken, deleteEmployee, ensureSchedules, fail, isId, leaveSchedules, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
 import { isDay, LEVELS, nepalDay } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
-const ONLY_SUPER = 'Only the super admin can add or remove staff and change roles.'
+const ONLY_SUPER = 'Only the super admin can add, change or remove staff.'
 
 /** Employees, and the logins that can become one. */
 export async function GET(request: Request) {
@@ -19,7 +19,8 @@ export async function GET(request: Request) {
     const taken = new Set(employees.map((row) => row.email))
     const logins = !person.roles ? [] : users.flatMap((user) => user.email && user.email_confirmed_at && !taken.has(user.email.toLowerCase()) ? [{ email: user.email.toLowerCase(), name: nameOf(user) }] : []).sort((a, b) => a.email.localeCompare(b.email)).slice(0, 3000)
     const last = new Map(users.map((user) => [user.id, user.last_sign_in_at || null]))
-    return reply({ employees: employees.map((row) => ({ ...row, lastLogin: row.user_id ? last.get(row.user_id) || null : null })), logins, settings, today: nepalDay(), canChangeRoles: person.roles })
+    // The admin login is open on the shop computer, so private details stay with the super admin.
+    return reply({ employees: employees.map((row) => ({ ...row, ...(person.roles ? {} : { address: '', emergency_contact: '' }), lastLogin: row.user_id ? last.get(row.user_id) || null : null })), logins, settings, today: nepalDay(), canChangeRoles: person.roles })
   } catch (error) { return broken('employees not read', error) }
 }
 
@@ -33,7 +34,13 @@ function readForm(body: Record<string, unknown>) {
   if (!isDay(body.joined_on) || body.joined_on < '2000-01-01') return 'Please choose the first working day.'
   if (off !== null && (!Number.isInteger(off) || off < 0 || off > 6)) return 'Please choose the weekly day off.'
   if (![annual, sick].every((days) => days >= 0 && days <= 365 && Number.isInteger(days * 2))) return 'Leave days must be whole or half numbers.'
-  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick, on_probation: body.level === 'associate' && body.on_probation === true }
+  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick, ...workType(body) }
+}
+
+/** A head always works full-time, and probation is only about the schedule, so nobody part-time needs it. */
+function workType(body: Record<string, unknown>) {
+  const part_time = body.level !== 'head' && body.part_time === true
+  return { part_time, on_probation: !part_time && body.level === 'associate' && body.on_probation === true }
 }
 
 /** Only the super admin: makes an existing login an employee. An email that never signed in gets an account without a password; Google opens it. */
@@ -66,31 +73,33 @@ export async function POST(request: Request) {
       await db.from('employees').delete().eq('user_id', user.id)
       throw markError
     }
-    const mailed = await mailWelcome({ email, full_name: form.full_name, joined_on: form.joined_on })
+    const mailed = await mailWelcome({ email, full_name: form.full_name, joined_on: form.joined_on, part_time: form.part_time })
     // Schedules that are already made get a row for this person. Nobody else's days change.
     after(() => ensureSchedules(db).catch((problem) => console.error('New person not in the schedule yet', problem?.code || 'unknown error')))
     return reply({ success: true, mailed }, 201)
   } catch (error) { return broken('employee not added', error) }
 }
 
-/** Admins change the details. Only the super admin changes the role. */
+/** Only the super admin: changes the details, the role, and full-time or part-time. */
 export async function PATCH(request: Request) {
   const access = await allow(request, 'admin')
   if (!access.ok) return access.response
   const { db, person } = access
+  if (!person.roles) return fail(ONLY_SUPER, 409)
   const body = await request.json().catch(() => null)
   if (!isId(body?.id)) return fail('Invalid person.')
   const now = new Date().toISOString()
   try {
-    const { data: row, error } = await db.from('employees').select('id, level').eq('id', body.id).maybeSingle()
+    const { data: row, error } = await db.from('employees').select('id').eq('id', body.id).maybeSingle()
     if (error) throw error
     if (!row) return fail('This person was not found. Refresh the list.', 404)
-    if (person.employee?.id === row.id && !person.superAdmin) return fail('Another admin has to change your own staff record.', 409)
     const form = readForm(body)
     if (typeof form === 'string') return fail(form)
-    if (form.level !== row.level && !person.roles) return fail(ONLY_SUPER, 409)
     const { error: saveError } = await db.from('employees').update({ ...form, updated_at: now }).eq('id', row.id)
     if (saveError) throw saveError
+    // Every time, so that saving again finishes the work after a problem.
+    if (form.part_time) await leaveSchedules(db, row.id)
+    else after(() => ensureSchedules(db).catch((problem) => console.error('Changed person not in the schedule yet', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('employee not changed', error) }
 }

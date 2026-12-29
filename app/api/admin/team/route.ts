@@ -113,7 +113,7 @@ export async function PATCH(request: Request) {
     }
     // The table first, because it decides what an employee may do. The mark on the login only opens the page.
     if (level) {
-      const today = nepalDay(), usual = level === 'head' ? { weekly_off: null } : {}
+      const today = nepalDay(), usual = level === 'head' ? { weekly_off: null, part_time: false } : {}
       if (row) {
         if (row.level !== level || !row.is_active) {
           const { error: saveError } = await db.from('employees').update({ level, is_active: true, ...(row.level !== level ? usual : {}), ...(row.is_active ? {} : { tracked_from: today }), updated_at: new Date().toISOString() }).eq('id', row.id)

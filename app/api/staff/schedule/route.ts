@@ -1,6 +1,6 @@
 import { after } from 'next/server'
 import { text } from '@/lib/form-input'
-import { allow, broken, ensureSchedules, fail, mailNewClash, personName, readEmployees, readHolidays, readLeave, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
+import { allow, broken, ensureSchedules, fail, mailNewClash, mayWish, personName, readEmployees, readHolidays, readLeaveAround, readNear, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
 import { nepaliLabel, staffMonths } from '@/lib/staff-months'
 import { hasDayOff, HEAD_OFF_FROM, isPlanFor, weekEnd } from '@/lib/staff-schedule'
 import { addDays, isDay, isScheduleMailed, isWeekDue, nepalDay, weekDays, weekOf, wishesCloseAt, type Plan } from '@/lib/staff-types'
@@ -25,21 +25,22 @@ export async function GET(request: Request) {
     const wanted = new URL(request.url).searchParams.get('week')
     const { first, last } = weeksFor(today)
     const week = isWeek(wanted) && wanted >= first && wanted <= last ? wanted : current
-    const [staff, schedules, wishes, leaves, holidays] = await Promise.all([readEmployees(db), readSchedules(db, week, week), readWishes(db, week), readLeave(db, week, weekEnd(week)), readHolidays(db, week, weekEnd(week))])
-    const schedule = schedules[0] || null
-    const team = staff.filter((row) => (row.is_active && row.joined_on <= weekEnd(week)) || schedule?.plan[row.id])
+    const [staff, schedules, wishes, leaves, holidays] = await Promise.all([readEmployees(db), readSchedules(db, week, week), readWishes(db, week), readLeaveAround(db, week), readHolidays(db, week, weekEnd(week))])
+    const schedule = schedules[0] || null, onSchedule = teamOf(staff, week)
+    // Somebody who works part-time now still shows in the weeks that are over.
+    const team = staff.filter((row) => onSchedule.includes(row) || (schedule?.plan[row.id] && (!row.part_time || week < current)))
     return reply({
-      today, week, current, first, last, canChange: person.admin || (person.approver && !isWeekDue(week)), days: weekDays(week).map((day) => ({ day, nepali: nepaliLabel(day), holiday: holidays.find((holiday) => holiday.day === day)?.name || '' })),
-      me: person.employee?.id || null, planner: person.planner, admin: person.admin,
-      wishesOpen: (person.planner || !!person.employee) && week > current && !isWeekDue(week) && !schedule, closesAt: wishesCloseAt(week),
-      schedule, team: team.map((row) => ({ id: row.id, name: row.full_name, level: row.level, weekly_off: row.weekly_off, joined_on: row.joined_on, on_probation: person.planner && row.on_probation })),
+      today, week, current, first, last, canChange: person.roles || (person.admin && week >= current) || (person.approver && !isWeekDue(week)), days: weekDays(week).map((day) => ({ day, nepali: nepaliLabel(day), holiday: holidays.find((holiday) => holiday.day === day)?.name || '' })),
+      me: person.employee?.id || null, planner: person.planner, admin: person.admin, pastLocked: !person.roles, near: await readNear(db, staff, week),
+      dayOffWishes: weekDays(week).map((_, index) => wishes.filter((wish) => wish.day_off === index).length), wishesOpen: (person.planner || (!!person.employee && !person.employee.part_time)) && week > current && !isWeekDue(week) && !schedule, closesAt: wishesCloseAt(week),
+      schedule, team: team.map((row) => ({ id: row.id, name: row.full_name, level: row.level, weekly_off: row.weekly_off, joined_on: row.joined_on, on_probation: person.planner && row.on_probation, mayWish: mayWish(person, row) })),
       leaves: leaves.filter((leave) => leave.status === 'approved').map(({ employee_id, start_date, end_date, half, status }) => ({ employee_id, start_date, end_date, half, status })),
       wishes: wishes.filter((wish) => person.planner || wish.employee_id === person.employee?.id),
     })
   } catch (error) { return broken('schedule not read', error) }
 }
 
-/** Saves a wish for a coming week until Friday night: your own, or anybody's for a senior, a head or an admin. Once a schedule is published, nobody can change a wish of that week. */
+/** Saves a wish for a coming week until Friday night: your own, or those of the levels below for a senior or a head, anybody's for an admin. Once a schedule is published, nobody can change a wish of that week. */
 export async function POST(request: Request) {
   const access = await allow(request, 'any')
   if (!access.ok) return access.response
@@ -53,10 +54,12 @@ export async function POST(request: Request) {
   if (isWeekDue(week)) return fail('Wishes for this week are closed. They close on Friday night.', 409)
   try {
     if ((await readSchedules(db, week, week)).length) return fail('The schedule for this week is already published, so wishes are closed. Only a head or an admin can change the schedule.', 409)
-    const team = teamOf(await readEmployees(db, true), week), member = team.find((row) => row.id === body.employee_id)
+    const staff = await readEmployees(db, true), team = teamOf(staff, week), member = team.find((row) => row.id === body.employee_id)
+    if (staff.some((row) => row.id === body.employee_id && row.part_time)) return fail('Part-time employees are not on the schedule, so they need no wish.', 409)
     if (!member) return fail('This person is not on the staff list for this week. Refresh the page.', 409)
+    if (!mayWish(person, member)) return fail(person.employee?.level === 'head' ? 'You can change your own wish and the wishes of seniors and associates.' : 'You can change your own wish and the wishes of associates.', 409)
     if (day_off !== null && !hasDayOff(member, team)) return fail(member.level === 'head' ? `A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.full_name} has no weekly day off. Use leave instead.`, 409)
-    const wish = { day_off, shifts: body.shifts, note: text(body.note, 200), updated_at: new Date().toISOString() }
+    const wish = { day_off, shifts: body.shifts, note: text(body.note, 200), written_by: person.employee?.id === member.id ? '' : person.admin ? 'an admin' : personName(person), updated_at: new Date().toISOString() }
     // created_at stays the same after a change, so changing a note does not lose the place in the queue.
     const { data, error } = await db.from('staff_wishes').select('day_off, shifts').eq('employee_id', member.id).eq('week_start', week).maybeSingle()
     if (error) throw error
@@ -70,7 +73,7 @@ export async function POST(request: Request) {
   } catch (error) { return broken('wish not saved', error) }
 }
 
-/** Publishes the schedule of a week, which closes the wishes. Heads until the Friday before it, admins always. */
+/** Publishes the schedule of a week, which closes the wishes. Heads until the Friday before it, admins also later. Days that are over: only the super admin. */
 export async function PUT(request: Request) {
   const access = await allow(request, 'approver')
   if (!access.ok) return access.response
@@ -85,6 +88,8 @@ export async function PUT(request: Request) {
     if (!isPlanFor(body.plan, ids)) return fail('The staff list has changed. Refresh the page and try again.', 409)
     const [old] = await readSchedules(db, week, week)
     if ((old?.updated_at || null) !== (body.version || null)) return fail('Somebody else just saved this schedule. Refresh the page to see it.', 409)
+    if (!person.roles && week < current) return fail('This week is over. Only the super admin can change it.', 409)
+    if (!person.roles && ids.some((id) => weekDays(week).some((day, index) => day < today && old?.plan[id] && old.plan[id][index] !== body.plan[id][index]))) return fail('Days that are over can be changed only by the super admin.', 409)
     const plan: Plan = { ...(old?.plan || {}) }
     for (const id of ids) plan[id] = body.plan[id]
     const row = { plan, automatic: false, made_by: personName(person), updated_at: new Date().toISOString() }

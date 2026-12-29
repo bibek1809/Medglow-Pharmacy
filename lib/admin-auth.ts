@@ -9,6 +9,7 @@ import { createAdminClient, createClient } from '@/lib/supabase/server'
 // admin can, and only they choose the admins. Nobody can become one through the website.
 // Employees have app_metadata.is_staff. It opens the staff page; the "employees" table says what they may do there.
 // They also look at everything in the website section (getViewer), but only admins change something there (getAdminUser).
+// One exception: part-time employees also change photos and details of products (getProductEditor).
 
 const emails = (value: string | undefined) => (value || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean)
 
@@ -59,14 +60,25 @@ export async function getAdminUser() {
   return isAdminUser(user) ? user : null
 }
 
-/** Who may look at orders, products and the rest of the website section: admins, and everybody on the staff list. */
-export async function getViewer() {
+/** An admin or somebody on the staff list, and whether they work part-time. */
+export async function getTeamMember() {
   const user = await signedIn()
-  if (isAdminUser(user)) return user
+  if (user && isAdminUser(user)) return { user, admin: true, partTime: false }
   if (!user || !isStaffUser(user)) return null
   // The table decides, not the login: a person who left loses access at once.
-  const { data } = await createAdminClient().from('employees').select('id').eq('user_id', user.id).eq('is_active', true).maybeSingle()
-  return data ? user : null
+  const { data } = await createAdminClient().from('employees').select('*').eq('user_id', user.id).eq('is_active', true).maybeSingle()
+  return data ? { user, admin: false, partTime: data.part_time === true } : null
+}
+
+/** Who may look at orders, products and the rest of the website section: admins, and everybody on the staff list. */
+export async function getViewer() {
+  return (await getTeamMember())?.user ?? null
+}
+
+/** Who may change a product: admins everything, part-time employees the photo and the details (see PART_TIME_FIELDS). */
+export async function getProductEditor() {
+  const member = await getTeamMember()
+  return member && (member.admin || member.partTime) ? member : null
 }
 
 export async function getSuperAdmin() {

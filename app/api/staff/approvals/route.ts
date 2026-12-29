@@ -1,11 +1,11 @@
 import { text } from '@/lib/form-input'
-import { allow, broken, fail, isId, mayDecide, personName, readAttendance, readEmployees, readLeave, readSchedules, reply } from '@/lib/staff'
+import { allow, broken, fail, isId, mayDecide, ONLY_SUPER, personName, readAttendance, readEmployees, readLeave, readSchedules, reply } from '@/lib/staff'
 import { nepaliLabel } from '@/lib/staff-months'
 import { addDays, nepalDay, shiftFinder, type Attendance, type Leave } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
-/** What waits for a head or an admin, and who is in the shop today. No salaries and no private details here. */
+/** What waits for a head or the super admin, and who is in the shop today. No salaries and no private details here. */
 export async function GET(request: Request) {
   const access = await allow(request, 'approver')
   if (!access.ok) return access.response
@@ -24,13 +24,13 @@ export async function GET(request: Request) {
     const mine = (row: { employee_id: string }) => { const who = byId.get(row.employee_id); return !!who && mayDecide(person, who) }
     const active = staff.filter((row) => row.is_active && row.joined_on <= today)
     return reply({
-      today, todayNepali: nepaliLabel(today),
+      canDecide: person.roles || person.employee?.level === 'head', today, todayNepali: nepaliLabel(today),
       leaves: ((waitingLeave.data || []) as Leave[]).filter(mine).map((row) => ({ ...withName(row), days: Number(row.days), nepali: nepaliLabel(row.start_date) })),
       checks: ((waitingChecks.data || []) as Attendance[]).filter(mine).map(withName),
       team: active.map((row) => {
         const check = todayRows.find((item) => item.employee_id === row.id)
         const leave = todayLeave.find((item) => item.employee_id === row.id && item.status === 'approved' && item.start_date <= today && item.end_date >= today)
-        return { id: row.id, name: row.full_name, jobTitle: row.job_title, level: row.level, shift: shiftFinder(row, schedules)(today), check_in: check?.check_in || null, check_out: check?.check_out || null, status: check?.status || null, leave: leave ? { kind: leave.kind, half: leave.half } : null }
+        return { id: row.id, name: row.full_name, jobTitle: row.job_title, level: row.level, partTime: row.part_time, shift: shiftFinder(row, schedules)(today), check_in: check?.check_in || null, check_out: check?.check_out || null, status: check?.status || null, leave: leave ? { kind: leave.kind, half: leave.half } : null }
       }),
       soon: todayLeave.filter((row) => row.status === 'approved' && row.end_date > today).map((row) => ({ id: row.id, name: byId.get(row.employee_id)?.full_name || '', start_date: row.start_date, end_date: row.end_date, half: row.half })),
     })
@@ -42,6 +42,7 @@ export async function PATCH(request: Request) {
   const access = await allow(request, 'approver')
   if (!access.ok) return access.response
   const { person, db } = access
+  if (person.admin && !person.roles) return fail(ONLY_SUPER, 409)
   const body = await request.json().catch(() => null)
   if (!isId(body?.id) || !['approve', 'reject'].includes(body?.action)) return fail('Invalid request.')
   try {

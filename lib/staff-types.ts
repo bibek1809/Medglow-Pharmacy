@@ -14,6 +14,8 @@ export type Employee = {
   job_title: string; level: Level; joined_on: string; tracked_from: string; weekly_off: number | null; annual_leave: number; sick_leave: number; is_active: boolean
   /** Only associates. Somebody on probation always works with a colleague who is not. */
   on_probation: boolean
+  /** Checks in and out, but is not on the weekly schedule and is never absent. */
+  part_time: boolean
 }
 export type Attendance = {
   id: string; employee_id: string; work_date: string; check_in: string; check_out: string | null
@@ -69,7 +71,7 @@ export type WorkSummary = {
 
 /** Counts one person's month. A day that is not over yet is never an absence. */
 export function summarise({ employee, start, end, today, hoursPerDay, attendance, leaves, holidays, shiftOf }: {
-  employee: Pick<Employee, 'joined_on' | 'tracked_from'>; shiftOf: (day: string) => Shift | null; start: string; end: string; today: string; hoursPerDay: number
+  employee: Pick<Employee, 'joined_on' | 'tracked_from' | 'part_time'>; shiftOf: (day: string) => Shift | null; start: string; end: string; today: string; hoursPerDay: number
   attendance: Attendance[]; leaves: Leave[]; holidays: Set<string>
 }): WorkSummary {
   const total: WorkSummary = { working: 0, present: 0, leave: 0, absent: 0, waiting: 0, notCheckedOut: 0, late: 0, minutes: 0, overtimeMinutes: 0 }
@@ -78,10 +80,13 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
   for (const day of eachDay(start, end)) {
     if (day < employee.joined_on) continue
     const row = byDay.get(day)
-    const works = shiftOf(day) !== 'off' && !holidays.has(day)
+    const shift = shiftOf(day)
+    // Somebody part-time has working days only from the time when they were still on the schedule.
+    const due = shift !== 'off' && !holidays.has(day) && !(employee.part_time && !shift)
+    const works = due || (employee.part_time && !shift && !holidays.has(day))
     let left = works ? 1 : 0
     if (works) {
-      total.working += 1
+      if (due) total.working += 1
       for (const leave of approved) {
         if (day < leave.start_date || day > leave.end_date) continue
         const part = Math.min(left, leave.half ? 0.5 : 1)
@@ -94,10 +99,10 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
       total.present += works ? left : 1
       total.minutes += minutes
       total.overtimeMinutes += Math.max(0, minutes - left * hoursPerDay * 60)
-      if (works && left === 1 && minutesLate(row, shiftOf(day))) total.late += 1
+      if (works && left === 1 && minutesLate(row, shift)) total.late += 1
       if (!row.check_out && day < today) total.notCheckedOut += 1
     } else if (row?.status === 'waiting') total.waiting += 1
-    else if (left && day < today && day >= employee.tracked_from) total.absent += left
+    else if (due && left && day < today && day >= employee.tracked_from) total.absent += left
   }
   return total
 }
@@ -112,7 +117,7 @@ export type WorkShift = keyof typeof SHIFTS
 export type Shift = WorkShift | 'off'
 export type Plan = Record<string, Shift[]>
 export type Schedule = { week_start: string; plan: Plan; automatic: boolean; made_by: string; updated_at: string }
-export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; created_at: string; updated_at: string }
+export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; written_by: string; created_at: string; updated_at: string }
 
 /** The Sunday that starts the week of a day. */
 export const weekOf = (day: string) => addDays(day, -weekdayOf(day))
@@ -133,7 +138,7 @@ export function minutesLate(row: Pick<Attendance, 'check_in' | 'work_date'>, shi
 }
 
 /** A person's shift on a day. Without a schedule only the usual day off is known. */
-export function shiftFinder(employee: Pick<Employee, 'id' | 'weekly_off'>, schedules: Pick<Schedule, 'week_start' | 'plan'>[]) {
+export function shiftFinder(employee: Pick<Employee, 'id' | 'weekly_off' | 'part_time'>, schedules: Pick<Schedule, 'week_start' | 'plan'>[]) {
   const plans = new Map(schedules.map((schedule) => [schedule.week_start, schedule.plan[employee.id]]))
-  return (day: string): Shift | null => plans.get(weekOf(day))?.[weekdayOf(day)] ?? (weekdayOf(day) === employee.weekly_off ? 'off' : null)
+  return (day: string): Shift | null => plans.get(weekOf(day))?.[weekdayOf(day)] ?? (!employee.part_time && weekdayOf(day) === employee.weekly_off ? 'off' : null)
 }

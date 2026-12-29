@@ -511,5 +511,11 @@ grant execute on function public.staff_clean_old(date) to service_role;
 -- Somebody new can be on probation. The schedule never leaves them alone in a shift.
 alter table public.employees add column if not exists on_probation boolean not null default false;
 
+-- ===== 20261229000000_part_time_and_wishes.sql =====
+-- Part-time employees check in and out, but they are not on the weekly schedule.
+alter table public.employees add column if not exists part_time boolean not null default false;
+-- Who wrote a wish for somebody else.
+alter table public.staff_wishes add column if not exists written_by text not null default '';
+
 notify pgrst, 'reload schema';
 commit;

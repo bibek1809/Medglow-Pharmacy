@@ -49,7 +49,7 @@ export default function AdminTeam() {
 
   return (
     <>
-      <AdminHeading title={canChange ? 'Users and roles' : 'Admins'} text={canChange ? 'Everybody who has signed in on the website. Choose what each person may do.' : 'People who can open this admin portal. They manage the website and the staff.'} />
+      <AdminHeading title={canChange ? 'Users and roles' : 'Admins'} text={canChange ? 'Everybody who has signed in on the website. Choose what each person may do.' : 'People who can open this admin portal. They manage the website and the schedule.'} />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {message && <div role="status" className="note-ok mb-4"><p>{message}</p>{added && <a href={`https://wa.me/?text=${encodeURIComponent(invitation())}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-small mt-3"><WhatsAppIcon className="size-4" />Tell them on WhatsApp</a>}</div>}
 
@@ -63,7 +63,7 @@ export default function AdminTeam() {
       </form>}
 
       {canChange && people && <Everybody people={people} search={search} setSearch={setSearch} show={show} setShow={setShow} busy={busy} change={(person, role, staffToo) => change('PATCH', { id: person.id, admin: role === 'admin', level: role === 'admin' ? staffToo : role === 'customer' ? null : role }, `${person.name || person.email} is now: ${ROLES[role]}.`)} />}
-      {canChange && people && <p className="mt-4 text-sm text-muted-foreground">Admins manage the shop and the staff. Heads approve leave and make the schedule. Seniors see all wishes and can enter them. Associates see their own page. All staff can look at the website section, but not change it. Names, first working day and day off are under Staff.</p>}
+      {canChange && people && <p className="mt-4 text-sm text-muted-foreground">Admins manage the website and can change the schedule. Heads approve leave and make the schedule. Seniors see all wishes and can enter those of associates. Associates see their own page. All staff can look at the website section, but not change it. Only part-time employees also add product photos and change product details there. Names, first working day and day off are under Staff.</p>}
 
       {!team && <p className="text-muted-foreground">Loading…</p>}
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
@@ -105,7 +105,7 @@ function Everybody({ people, search, setSearch, show, setShow, busy, change }: {
             {role === 'super' ? <span className="rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground">Super admin</span> : person.owner ? <span className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium">Admin, set in Vercel</span>
               : <select aria-label={`Role of ${person.name || person.email}`} disabled={busy || !person.confirmed} value={asking?.role || role} onChange={(event) => setAsk(event.target.value === role ? null : { id: person.id, role: event.target.value })} className="field !mt-0 !w-auto">{Object.entries(ROLES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
           </div>
-          {asking && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><p className="w-full font-medium">Make {person.name || person.email} {ROLES[asking.role]}?{asking.role === 'admin' && ' They manage the website and the staff, and no longer check in.'}{asking.role === 'customer' && ' They can no longer open the admin or staff pages.'}{person.level && ['admin', 'customer'].includes(asking.role) && ' Their schedule, check-ins, leave and wishes are deleted forever.'}</p><button type="button" disabled={busy} onClick={async () => { await change(person, asking.role, person.level); setAsk(null) }} className="btn btn-primary btn-small">Yes, change it</button><button type="button" disabled={busy} onClick={() => setAsk(null)} className="btn btn-outline btn-small">Cancel</button></div>}
+          {asking && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"><p className="w-full font-medium">Make {person.name || person.email} {ROLES[asking.role]}?{asking.role === 'admin' && ' They manage the website and the schedule, and no longer check in.'}{asking.role === 'customer' && ' They can no longer open the admin or staff pages.'}{person.level && ['admin', 'customer'].includes(asking.role) && ' Their schedule, check-ins, leave and wishes are deleted forever.'}</p><button type="button" disabled={busy} onClick={async () => { await change(person, asking.role, person.level); setAsk(null) }} className="btn btn-primary btn-small">Yes, change it</button><button type="button" disabled={busy} onClick={() => setAsk(null)} className="btn btn-outline btn-small">Cancel</button></div>}
         </li> })}
       </ul>
       {!found.length && <p className="text-muted-foreground">Nobody found.</p>}

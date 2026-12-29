@@ -1,4 +1,4 @@
-import { getAdminUser, getViewer } from '@/lib/admin-auth'
+import { getAdminUser, getProductEditor, getViewer } from '@/lib/admin-auth'
 import { getProducts } from '@/lib/products'
 import { refreshProducts } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -68,6 +68,12 @@ function validateProduct(value: unknown) {
   }
 }
 
+/** What part-time employees can change. Prices, the home page, POS codes, web addresses, new products and deleting stay with the admins. */
+const PART_TIME_FIELDS = ['name', 'brand', 'category', 'subcategory', 'key_ingredients', 'size', 'description', 'how_to_use', 'image', 'in_stock'] as const
+function onlyDetails(product: NonNullable<ReturnType<typeof validateProduct>>) {
+  return Object.fromEntries(PART_TIME_FIELDS.map((key) => [key, product[key]]))
+}
+
 function quickChange(body: Record<string, unknown>) {
   const change: { image?: string; in_stock?: boolean } = {}
   if (typeof body.image === 'string' && body.image.length <= 1000 && isAllowedImage(body.image)) change.image = body.image
@@ -125,13 +131,15 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (!(await isAdmin())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  const editor = await getProductEditor()
+  if (!editor) return Response.json({ error: 'Admin access required' }, { status: 403 })
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const body = await request.json().catch(() => null)
   if (!body || typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return Response.json({ error: 'Invalid product id.' }, { status: 400 })
   // One tap in the list changes only the photo or the stock, so it never undoes what a colleague changed at the same time.
   const quick = 'name' in body ? null : quickChange(body)
-  const product = quick || validateProduct(body)
+  const full = quick ? null : validateProduct(body)
+  const product = quick || (full && !editor.admin ? onlyDetails(full) : full)
   if (!product) return Response.json({ error: 'Check the product details, category, price and image URL.' }, { status: 400 })
   const { data: before } = await createAdminClient().from('catalog_products').select('slug,subcategory,brand').eq('id', body.id).maybeSingle()
   const { data, error } = await createAdminClient().from('catalog_products').update({ ...product, updated_at: new Date().toISOString() }).eq('id', body.id).select('id,slug,subcategory,brand')

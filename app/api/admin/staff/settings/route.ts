@@ -1,5 +1,5 @@
 import { text } from '@/lib/form-input'
-import { allow, broken, fail, internetAddress, isAtShop, readHolidays, readSettings, reply } from '@/lib/staff'
+import { allow, broken, fail, internetAddress, ONLY_SUPER, isAtShop, readHolidays, readSettings, reply } from '@/lib/staff'
 import { nepaliLabel } from '@/lib/staff-months'
 import { addDays, isDay, nepalDay } from '@/lib/staff-types'
 
@@ -13,6 +13,8 @@ export async function GET(request: Request) {
   try {
     const settings = await readSettings(access.db), today = nepalDay()
     const holidays = await readHolidays(access.db, addDays(today, -400), addDays(today, 800))
+    // The shop computer needs only the holidays.
+    if (!access.person.roles) return reply({ holidays: holidays.map((holiday) => ({ ...holiday, nepali: nepaliLabel(holiday.day) })) })
     return reply({ settings, address: internetAddress(request), atShop: isAtShop(request, settings), holidays: holidays.map((holiday) => ({ ...holiday, nepali: nepaliLabel(holiday.day) })) })
   } catch (error) { return broken('settings not read', error) }
 }
@@ -21,6 +23,7 @@ export async function PUT(request: Request) {
   const access = await allow(request, 'admin')
   if (!access.ok) return access.response
   const { db, person } = access
+  if (!person.roles) return fail(ONLY_SUPER, 409)
   const body = await request.json().catch(() => null)
   const updated_at = new Date().toISOString()
   try {

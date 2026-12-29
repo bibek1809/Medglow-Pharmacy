@@ -76,16 +76,21 @@ export default function StaffHome() {
           {next.length > 0 && <ul className="mt-3 space-y-3 text-sm">{next.map((leave) => <li key={leave.id} className="flex flex-wrap items-center justify-between gap-2"><span>{showDates(leave.start_date, leave.end_date)}</span><StatusTag status={leave.status} /></li>)}</ul>}
           <Link href="/staff/leave" className="btn btn-outline mt-5">Ask for leave</Link>
         </section>
-        <section className="panel">
+        {employee.part_time && <section className="panel">
+          <h2 className="text-lg font-semibold">Products</h2>
+          <p className="mt-3 text-muted-foreground">Add missing photos and correct the product details on the website.</p>
+          <a href="/admin/products?show=no-photo" className="btn btn-outline mt-5">Open products</a>
+        </section>}
+        {!employee.part_time && <section className="panel">
           <h2 className="text-lg font-semibold">My shifts</h2>
           <dl className="mt-3 space-y-2">{([['Today', me.shift], ['Tomorrow', me.tomorrow]] as const).map(([label, shift]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-semibold">{shiftText(shift)}</dd></div>)}</dl>
           {me.nextWeek.wishesOpen && <p className="mt-4 text-sm text-muted-foreground">Please send your wish for next week by Friday, 8 pm.</p>}
           <div className="mt-5 flex flex-wrap gap-2"><Link href={me.nextWeek.ready ? `/staff/schedule?week=${me.nextWeek.week}` : '/staff/schedule'} className="btn btn-outline">{me.nextWeek.ready ? 'See next week' : 'See the schedule'}</Link>{me.nextWeek.wishesOpen && <Link href="/staff/wishes" className="btn btn-outline">My wish</Link>}</div>
-        </section>
+        </section>}
         <section className="panel">
           <h2 className="text-lg font-semibold">My details</h2>
-          <dl className="mt-3 space-y-2 text-sm">{([['Job', employee.job_title || '–'], ['Type', LEVELS[employee.level]], ['Working since', showDay(employee.joined_on)], ['Usual day off', employee.weekly_off === null ? 'From the schedule' : WEEKDAYS[employee.weekly_off]], ['Mobile', employee.phone ? `+${employee.phone}` : '–'], ['Emergency contact', employee.emergency_contact || '–'], ['Email', employee.email]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right font-medium">{value}</dd></div>)}</dl>
-          <p className="mt-4 text-sm text-muted-foreground">Something is wrong? Tell your admin.</p>
+          <dl className="mt-3 space-y-2 text-sm">{([['Job', employee.job_title || '–'], ['Type', `${LEVELS[employee.level]}${employee.part_time ? ', part-time' : ''}`], ['Working since', showDay(employee.joined_on)], ...(employee.part_time ? [] : [['Usual day off', employee.weekly_off === null ? 'From the schedule' : WEEKDAYS[employee.weekly_off]] as const]), ['Mobile', employee.phone ? `+${employee.phone}` : '–'], ['Emergency contact', employee.emergency_contact || '–'], ['Email', employee.email]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right font-medium">{value}</dd></div>)}</dl>
+          <p className="mt-4 text-sm text-muted-foreground">Something is wrong? Tell the super admin.</p>
         </section>
         <section className="panel">
           <h2 className="text-lg font-semibold">Next public holidays</h2>

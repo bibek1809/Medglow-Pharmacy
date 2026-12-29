@@ -9,9 +9,10 @@ import { LEVELS, SHOP_WIFI, showDay, WEEKDAYS, type Employee, type Holiday, type
 
 type Row = Employee & { lastLogin: string | null }
 type Data = { employees: Row[]; logins: { email: string; name: string }[]; settings: StaffSettings; today: string; canChangeRoles: boolean }
-type Form = { id?: string; email: string; full_name: string; phone: string; address: string; emergency_contact: string; job_title: string; level: Level; joined_on: string; weekly_off: number | null; annual_leave: number; sick_leave: number; on_probation: boolean }
+type Form = { id?: string; email: string; full_name: string; phone: string; address: string; emergency_contact: string; job_title: string; level: Level; joined_on: string; weekly_off: number | null; annual_leave: number; sick_leave: number; on_probation: boolean; part_time: boolean }
 
-const LEVEL_HELP: Record<Level, string> = { head: 'Approves leave and makes the schedule', senior: 'Enters wishes for others', associate: 'Own page, and looks at the website section' }
+const SWITCH = 'relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition-transform checked:bg-primary checked:before:translate-x-5'
+const LEVEL_HELP: Record<Level, string> = { head: 'Approves leave and makes the schedule', senior: 'Can enter the wishes of associates', associate: 'Own page, and looks at the website section' }
 
 export default function AdminStaff() {
   const [data, setData] = useState<Data | null>(null)
@@ -29,9 +30,10 @@ export default function AdminStaff() {
   }
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (form && await send(form.id ? 'PATCH' : 'POST', form, form.id ? 'The details are saved.' : ({ mailed }) => `${form.full_name} is on the staff list. ${mailed ? `A welcome email with the sign-in link went to ${form.email}.` : `The welcome email could not be sent. Please tell them to sign in on the website with Google (${form.email}).`}`)) setForm(null)
+    const wasPartTime = !!data?.employees.find((row) => row.id === form?.id)?.part_time
+    if (form && await send(form.id ? 'PATCH' : 'POST', form, form.id ? (wasPartTime !== form.part_time ? (form.part_time ? `${form.full_name} works part-time now and is off the schedule from tomorrow. Please check who has their shifts.` : `${form.full_name} is full-time again. The next weeks get a row for them. For this week, please choose the shifts in the schedule.`) : 'The details are saved.') : ({ mailed }) => `${form.full_name} is on the staff list. ${mailed ? `A welcome email with the sign-in link went to ${form.email}.` : `The welcome email could not be sent. Please tell them to sign in on the website with Google (${form.email}).`}`)) setForm(null)
   }
-  const add = () => data && setForm({ email: '', full_name: '', phone: '', address: '', emergency_contact: '', job_title: '', level: 'associate', joined_on: data.today, weekly_off: 6, annual_leave: data.settings.annual_leave, sick_leave: data.settings.sick_leave, on_probation: false })
+  const add = () => data && setForm({ email: '', full_name: '', phone: '', address: '', emergency_contact: '', job_title: '', level: 'associate', joined_on: data.today, weekly_off: 6, annual_leave: data.settings.annual_leave, sick_leave: data.settings.sick_leave, on_probation: false, part_time: false })
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((old) => old && { ...old, [key]: value })
   const chooseEmail = (email: string) => { const login = data?.logins.find((item) => item.email === email.trim().toLowerCase()); setForm((old) => old && { ...old, email, full_name: old.full_name || login?.name || '' }) }
 
@@ -45,12 +47,13 @@ export default function AdminStaff() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="label">Google email<input required type="email" list="logins" disabled={!!form.id} maxLength={254} autoComplete="off" value={form.email} onChange={(event) => chooseEmail(event.target.value)} className="field disabled:opacity-60" /><datalist id="logins">{data?.logins.map((login) => <option key={login.email} value={login.email}>{login.name}</option>)}</datalist>{!form.id && <span className="mt-1 block text-xs font-normal text-muted-foreground">Type a few letters to choose somebody who already signed in, or write a new email.</span>}</label>
           <label className="label">Full name<input required minLength={2} maxLength={80} value={form.full_name} onChange={(event) => set('full_name', event.target.value)} className="field" /></label>
-          <label className="label">Type<select disabled={!data?.canChangeRoles} value={form.level} onChange={(event) => { const level = event.target.value as Level; setForm({ ...form, level, weekly_off: level === 'head' ? null : form.weekly_off ?? 6 }) }} className="field">{Object.entries(LEVELS).map(([value, label]) => <option key={value} value={value}>{label}: {LEVEL_HELP[value as Level]}</option>)}</select>{!data?.canChangeRoles && <span className="mt-1 block text-xs font-normal text-muted-foreground">Only the super admin can change this.</span>}</label>
+          <label className="label">Type<select value={form.level} onChange={(event) => { const level = event.target.value as Level; setForm({ ...form, level, part_time: level !== 'head' && form.part_time, weekly_off: level === 'head' ? null : form.weekly_off ?? 6 }) }} className="field">{Object.entries(LEVELS).map(([value, label]) => <option key={value} value={value}>{label}: {LEVEL_HELP[value as Level]}</option>)}</select></label>
           <label className="label">Job<input maxLength={80} placeholder="Pharmacist" value={form.job_title} onChange={(event) => set('job_title', event.target.value)} className="field" /></label>
           <label className="label">Mobile<input type="tel" maxLength={20} value={form.phone} onChange={(event) => set('phone', event.target.value)} className="field" /></label>
           <label className="label">First working day<input required type="date" value={form.joined_on} onChange={(event) => set('joined_on', event.target.value)} className="field" /></label>
-          {form.level === 'head' ? <p className="self-end rounded-xl bg-muted p-3 text-sm text-muted-foreground">A head gets a weekly day off when there are at least 2 other employees who are not on probation: Saturday or Sunday, if there is no other wish.</p> : <label className="label">Usual day off<select value={form.weekly_off ?? 'none'} onChange={(event) => set('weekly_off', event.target.value === 'none' ? null : Number(event.target.value))} className="field"><option value="none">No weekly day off</option>{WEEKDAYS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">The weekly schedule can give another day.</span></label>}
-          {form.level === 'associate' && <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border p-3 text-sm sm:col-span-2"><span><span className="block font-medium">In probation</span><span className="text-muted-foreground">The schedule never leaves them alone in a shift. Switch it off when the probation time is over.</span></span><input type="checkbox" role="switch" checked={form.on_probation} onChange={(event) => set('on_probation', event.target.checked)} className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition-transform checked:bg-primary checked:before:translate-x-5" /></label>}
+          {form.level !== 'head' && <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border p-3 text-sm sm:col-span-2"><span><span className="block font-medium">Part-time</span><span className="text-muted-foreground">Checks in and out, but is not on the weekly schedule. Can also add product photos and change product details, but not prices.</span></span><input type="checkbox" role="switch" checked={form.part_time} onChange={(event) => set('part_time', event.target.checked)} className={SWITCH} /></label>}
+          {form.part_time ? null : form.level === 'head' ? <p className="self-end rounded-xl bg-muted p-3 text-sm text-muted-foreground">A head gets a weekly day off when there are at least 2 other employees who are not on probation: Saturday or Sunday, if there is no other wish.</p> : <label className="label">Usual day off<select value={form.weekly_off ?? 'none'} onChange={(event) => set('weekly_off', event.target.value === 'none' ? null : Number(event.target.value))} className="field"><option value="none">No weekly day off</option>{WEEKDAYS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">The weekly schedule can give another day.</span></label>}
+          {form.level === 'associate' && !form.part_time && <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border p-3 text-sm sm:col-span-2"><span><span className="block font-medium">In probation</span><span className="text-muted-foreground">The schedule never leaves them alone in a shift. Switch it off when the probation time is over.</span></span><input type="checkbox" role="switch" checked={form.on_probation} onChange={(event) => set('on_probation', event.target.checked)} className={SWITCH} /></label>}
           <label className="label">Address<input maxLength={200} value={form.address} onChange={(event) => set('address', event.target.value)} className="field" /></label>
           <label className="label">Emergency contact<input maxLength={120} placeholder="Name and mobile" value={form.emergency_contact} onChange={(event) => set('emergency_contact', event.target.value)} className="field" /></label>
         </div>
@@ -61,20 +64,20 @@ export default function AdminStaff() {
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {data?.employees.map((row) => <li key={row.id} className="p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0"><p className="font-medium">{row.full_name} <span className="ml-1"><StatusTag status="info">{LEVELS[row.level]}</StatusTag></span>{row.on_probation && <span className="ml-1"><StatusTag status="waiting">Probation</StatusTag></span>}{!row.is_active && <span className="ml-1"><StatusTag status="cancelled">Left</StatusTag></span>}</p><p className="break-words text-sm text-muted-foreground">{[row.job_title, row.email, row.phone && `+${row.phone}`, row.level === 'head' ? '' : row.weekly_off === null ? 'No weekly day off' : `${WEEKDAYS[row.weekly_off]} off`, row.lastLogin ? '' : 'Has not signed in yet'].filter(Boolean).join(' · ')}</p></div>
-            {askId !== row.id && <div className="flex gap-2"><button type="button" onClick={() => { setForm({ ...row }); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="btn btn-outline btn-small">Edit</button>{data.canChangeRoles && <button type="button" onClick={() => setAskId(row.id)} className="btn btn-danger btn-small">Remove</button>}</div>}
+            <div className="min-w-0"><p className="font-medium">{row.full_name} <span className="ml-1"><StatusTag status="info">{LEVELS[row.level]}</StatusTag></span>{row.part_time && <span className="ml-1"><StatusTag status="info">Part-time</StatusTag></span>}{row.on_probation && <span className="ml-1"><StatusTag status="waiting">Probation</StatusTag></span>}{!row.is_active && <span className="ml-1"><StatusTag status="cancelled">Left</StatusTag></span>}</p><p className="break-words text-sm text-muted-foreground">{[row.job_title, row.email, row.phone && `+${row.phone}`, row.level === 'head' ? '' : row.part_time ? 'Not on the schedule' : row.weekly_off === null ? 'No weekly day off' : `${WEEKDAYS[row.weekly_off]} off`, row.lastLogin ? '' : 'Has not signed in yet'].filter(Boolean).join(' · ')}</p></div>
+            {data.canChangeRoles && askId !== row.id && <div className="flex gap-2"><button type="button" onClick={() => { setForm({ ...row }); setMessage(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="btn btn-outline btn-small">Edit</button><button type="button" onClick={() => setAskId(row.id)} className="btn btn-danger btn-small">Remove</button></div>}
           </div>
           {askId === row.id && <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-950"><p className="font-medium">Remove {row.full_name} forever? Their place in all schedules, check-ins, leave, wishes and staff details are deleted. You cannot undo this.</p><p className="mt-1">If you need their attendance, for example for the last salary, write it down first. Nobody else&apos;s days change.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => send('DELETE', { id: row.id }, `${row.full_name} is removed everywhere. Please check the schedule of this week and the next one: their shifts are empty now.`)} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete everything</button><button type="button" onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep</button></div></div>}
         </li>)}
       </ul>
-      {data && !data.canChangeRoles && <p className="mt-4 text-sm text-muted-foreground">Only the super admin can add or remove staff and change roles. You can edit the other details.</p>}
+      {data && !data.canChangeRoles && <p className="mt-4 text-sm text-muted-foreground">Only the super admin can change staff, the shop Wi-Fi, the working hours and holidays. This login can change the schedule and the wishes.</p>}
       <StaffRules onError={setError} />
     </>
   )
 }
 
 function StaffRules({ onError }: { onError: (text: string) => void }) {
-  type Rules = { settings: StaffSettings; address: string; atShop: boolean; holidays: (Holiday & { nepali: string })[] }
+  type Rules = { settings?: StaffSettings; atShop?: boolean; holidays: (Holiday & { nepali: string })[] }
   const [data, setData] = useState<Rules | null>(null)
   const [holiday, setHoliday] = useState({ day: '', name: '' })
   const [busy, setBusy] = useState(false)
@@ -86,6 +89,8 @@ function StaffRules({ onError }: { onError: (text: string) => void }) {
   }
   if (!data) return null
   const { settings } = data
+  // Without the settings this is the admin login on the shop computer: it only looks at the holidays.
+  if (!settings) return data.holidays.length ? <section className="panel mt-9"><h2 className="text-lg font-semibold">Public holidays</h2><ul className="mt-3 divide-y divide-border text-sm">{data.holidays.map((row) => <li key={row.day} className="py-2"><span className="font-medium">{row.name}</span> <span className="text-muted-foreground">{showDay(row.day)} · {row.nepali}</span></li>)}</ul></section> : null
   return (
     <div className="mt-9 grid gap-4 lg:grid-cols-2">
       <section className="panel">

@@ -1,5 +1,5 @@
 import { text } from '@/lib/form-input'
-import { allow, broken, coverApprovedLeave, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, personName, readHolidays, readLeave, readSchedules, reply } from '@/lib/staff'
+import { allow, broken, coverApprovedLeave, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, ONLY_SUPER, personName, readHolidays, readLeave, readSchedules, reply } from '@/lib/staff'
 import { staffMonths } from '@/lib/staff-months'
 import { addDays, HALVES, isDay, leaveDays, nepalDay, shiftFinder, type Employee, type Half, type Leave } from '@/lib/staff-types'
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   } catch (error) { return broken('leave not saved', error) }
 }
 
-/** approve or reject: a head or an admin. cancel: the person who asked. */
+/** approve or reject: a head or the super admin. cancel: the person who asked. */
 export async function PATCH(request: Request) {
   const access = await allow(request, 'any')
   if (!access.ok) return access.response
@@ -59,7 +59,7 @@ export async function PATCH(request: Request) {
     if (action === 'cancel') {
       if (!own) return fail('Only the person who asked can cancel it.', 409)
       if (!OPEN.includes(row.status) || (row.status === 'approved' && row.start_date <= nepalDay())) return fail('This leave cannot be cancelled any more. Please talk to your head.', 409)
-    } else if (!mayDecide(person, row.employees)) return fail(own ? 'Someone else has to decide about your own leave.' : 'The admin decides about the leave of a head.', 409)
+    } else if (!mayDecide(person, row.employees)) return fail(own ? 'Someone else has to decide about your own leave.' : person.admin ? ONLY_SUPER : 'The super admin decides about the leave of a head.', 409)
     const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled'
     // Only when nobody else was faster.
     const { data: changed, error: updateError } = await db.from('staff_leave')

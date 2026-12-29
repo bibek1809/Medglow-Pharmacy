@@ -46,7 +46,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
 
   const items = [
     ...NAV.filter((item) => !item.own || me?.employee),
-    ...(me ? [{ href: '/staff/wishes', label: me.person.planner ? 'Staff wishes' : 'My wishes', icon: CalendarHeart }] : []),
+    ...(me && (me.person.planner || !me.employee?.part_time) ? [{ href: '/staff/wishes', label: me.person.planner ? 'Staff wishes' : 'My wishes', icon: CalendarHeart }] : []),
     ...(me?.person.approver ? [{ href: '/staff/approvals', label: 'Approvals', icon: BadgeCheck, count: me.waiting }] : []),
     ...(me?.person.admin ? [{ href: '/admin/staff', label: 'Manage staff', icon: IdCard }] : []),
   ]
