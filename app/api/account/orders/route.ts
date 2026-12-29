@@ -1,9 +1,8 @@
 import { after } from 'next/server'
 import { getCustomer } from '@/lib/customer'
-import { sendShopMail } from '@/lib/mail'
 import { orderChannel } from '@/lib/order-channel'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
-import { formatRs, STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
+import { formatRs, mailOrderTeam, STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -88,8 +87,8 @@ export async function DELETE(request: Request) {
     .eq('id', order.id).eq('status', 'received').is('claimed_by_phone', null).is('deleted_at', null).select('id')
   if (saveError) return failed()
   if (!done?.length) return Response.json({ error: 'Our team is already working on this order. Please call or message us to change it.' }, { status: 409, ...PRIVATE })
-  // The shop only has to hear about it when it already heard about the order.
+  // The team only has to hear about it when it already heard about the order.
   const known = orderChannel(order.status_history) === 'whatsapp' || (order.status_history || []).some((entry: { status: string }) => entry.status === 'mailed')
-  if (known) after(() => sendShopMail({ subject: `Order ${order.order_number} was cancelled by the customer`, text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.` }).catch(() => false))
+  if (known) after(() => mailOrderTeam({ subject: `Order ${order.order_number} was cancelled by the customer`, text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.` }).catch(() => false))
   return Response.json({ success: true }, PRIVATE)
 }

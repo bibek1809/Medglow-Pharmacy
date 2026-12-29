@@ -87,9 +87,22 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
 }
 
-/** Tells the shop about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
+/**
+ * Emails about orders go to all active employees, because they answer the customers. The admin email gets none.
+ * Only when there is no employee, or the database does not answer, the shop's own email gets it: an order is never lost.
+ */
+export async function mailOrderTeam(mail: { subject: string; text: string }) {
+  let team: string[] = []
+  try {
+    const { data } = await createAdminClient().from('employees').select('email').eq('is_active', true).order('email').limit(100)
+    team = (data || []).map((person) => person.email as string).filter(Boolean)
+  } catch { /* the shop's email gets it */ }
+  return team.length ? sendMail({ to: team, ...mail }) : sendShopMail(mail)
+}
+
+/** Tells the team about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
 export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
-  const sent = await sendShopMail({
+  const sent = await mailOrderTeam({
     subject: `${waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
       waited ? `${order.customer_name} opened this order in WhatsApp, but nobody has accepted it in Orders yet.` : `${order.customer_name} placed an order on the website${order.order_number ? ' and did not open it in WhatsApp' : ''}.`, '',
@@ -99,7 +112,7 @@ export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
       `Phone: +${order.customer_phone}`, `Address: ${order.location}`,
       ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
       `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment with the customer.`,
-      waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', '',
+      waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', ...(order.order_number ? ['Before you call, accept the order on the shop computer, so that nobody calls twice.'] : []), '',
       `${siteConfig.url}/admin/orders`,
     ].join('\n'),
   }).catch(() => false)
