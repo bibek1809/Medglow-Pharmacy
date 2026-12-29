@@ -350,7 +350,7 @@ function offlineFollowUp(message: string, { shown }: Talk): { reply: string; pro
   if (/cheap|price|cost|sasto|सस्तो|मूल्य/.test(query) && priced.length) return { reply: `${say('From the lowest price:', 'सस्तोबाट महँगो:')}\n${priced.map((product) => `- ${product.name}: ${formatNPR(product.price, product.currency)}`).join('\n')}`, products: priced }
   const usable = shown.filter((product) => product.howToUse).slice(0, 3)
   if (/how|often|when|night|evening|morning|daily|\buse\b|apply|lagau|patak|kahile|kasari|लगाउ|पटक|कहिले|कसरी|राति|बिहान/.test(query) && usable.length) return { reply: `${say('How to use them:', 'प्रयोग गर्ने तरिका:')}\n${usable.map((product) => `- ${product.name}: ${product.howToUse.slice(0, 260)}`).join('\n')}`, products: usable }
-  return { reply: say(`Sorry, I am very busy right now and do not want to guess. Please ask me again in a minute, or ask our pharmacist on WhatsApp: ${PHONE}`, `माफ गर्नुहोस्, अहिले म धेरै व्यस्त छु र अनुमान गरेर भन्न चाहन्नँ। एक मिनेटपछि फेरि सोध्नुहोस्, वा हाम्रो फार्मासिस्टलाई WhatsApp मा सोध्नुहोस्: ${PHONE}`), products: [] }
+  return { reply: say(`Sorry, I am very busy right now and do not want to guess. Please ask me again in a minute, or message our team on WhatsApp: ${PHONE}`, `माफ गर्नुहोस्, अहिले म धेरै व्यस्त छु र अनुमान गरेर भन्न चाहन्नँ। एक मिनेटपछि फेरि सोध्नुहोस्, वा हाम्रो टोलीलाई WhatsApp मा लेख्नुहोस्: ${PHONE}`), products: [] }
 }
 
 /** Turns product paths into cards, and drops any product path that is not in the catalogue. */
@@ -398,6 +398,14 @@ function medicineReply(message: string): string | null {
     ? `औषधि हामी वेबसाइट, फोन वा WhatsApp बाट बेच्दैनौं। तपाईंलाई मिल्छ कि मिल्दैन र पसलमा छ कि छैन, हाम्रो फार्मासिस्टले पसलमै बताउँछ। डाक्टरको पुर्जा भए साथमा ल्याउनुहोस्।\n\n${VISIT(true)}`
     : `We do not sell medicine on the website, by phone or on WhatsApp. Our pharmacist in the shop tells you if it suits you and if we have it. Bring your prescription if you have one.\n\n${VISIT(false)}`
 }
+/** "Can you deliver it?" right after a question about a medicine is still about that medicine. */
+function medicineAgain(message: string, history: ChatMessage[]): string | null {
+  const before = history.filter((item) => item.role === 'user').at(-1)?.content || ''
+  const text = `${message.toLowerCase()} ${inEnglish(message)}`
+  if (message.split(/\s+/).length > 9 || !(MEDICINE_NAMES.test(`${before.toLowerCase()} ${inEnglish(before)}`) || medicineReply(before))) return null
+  if (NAMES_A_KIND.test(text) || skinAdvice(text) || /\b(my order|cancel|track|products?|camp|cart)\b/.test(text)) return null
+  return /\b(deliver\w*|send|order|buy|whatsapp|price|cost|how much|get (it|one|this)|kati|magau\w*|kinna|pathau\w*)\b|मगाउ|पठाउ|किन्न|मूल्य|कति/.test(text) ? medicineReply(nepaliKind(message) !== null ? 'पारासिटामोल सिटामोल' : 'paracetamol') : null
+}
 /** Takes sentences with WhatsApp or the phone number out of an AI answer about medicine. */
 function shopOnly(reply: string, nepali: boolean) {
   const kept = reply.replace(/[^.!?।\n]*(whats\s?app|ह्वाट्सएप|व्हाट्सएप|976[- ]?3259854)[^.!?।\n]*[.!?।]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/^\s*[-•]\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
@@ -411,7 +419,7 @@ export async function POST(request: Request) {
 
   const urgent = urgentReply(message)
   if (urgent) return Response.json({ reply: urgent, products: [], source: 'safety' })
-  const medicine = medicineReply(message)
+  const medicine = medicineReply(message) || medicineAgain(message, normalizeHistory(body?.history))
   if (medicine) return Response.json({ reply: medicine, products: [], source: 'safety' })
 
   try {
