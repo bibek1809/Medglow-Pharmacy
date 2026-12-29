@@ -8,15 +8,15 @@ export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'How to order',
-  description: 'Order skin care and baby care from MedGlow Pharmacy in four steps: fill your cart, sign in, place the order, and we call you and deliver in Nepal. No WhatsApp needed.',
+  description: 'Order skin care and baby care from MedGlow Pharmacy in four steps: fill your cart, sign in, place the order, confirm it on WhatsApp or by phone, and we deliver in Nepal.',
   path: '/how-to-order',
 })
 
 const STEPS = [
   { title: 'Add products to your cart', text: 'Prices are in Nepali rupees.' },
   { title: 'Sign in and tell us where to deliver', text: 'Sign in with Google. Your cart and delivery details are saved for next time.' },
-  { title: 'Place the order', text: 'Our team gets it at once. You do not need WhatsApp, but you can send it there too.' },
-  { title: 'We confirm and deliver', text: 'Our team checks stock and calls you to confirm how to pay, and the delivery charge if it was not shown. Until we accept the order, you can cancel it in My account.' },
+  { title: 'Place the order', text: 'WhatsApp opens with your order already typed. Press Send there. No WhatsApp? Take away the tick before you order, and our team calls you.' },
+  { title: 'We confirm and deliver', text: 'Our team checks stock and answers on WhatsApp or calls you to confirm how to pay, and the delivery charge if it was not shown. Until we accept the order, you can cancel it in My account.' },
 ]
 
 export default function HowToOrderPage() {

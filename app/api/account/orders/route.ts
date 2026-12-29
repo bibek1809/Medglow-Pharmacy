@@ -44,23 +44,25 @@ export async function GET() {
   }
 }
 
-/** The customer opened an own order in WhatsApp, so the team answers there. */
+/** An own order was opened in WhatsApp, so the team answers there. With `channel: 'website'` the customer asks for a call instead. */
 export async function PATCH(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Please use the MedGlow website.' }, { status: 403, ...PRIVATE })
   const customer = await getCustomer()
   if (!customer) return Response.json({ error: 'Please sign in first.' }, { status: 401, ...PRIVATE })
   const body = await request.json().catch(() => null)
   const number = typeof body?.number === 'string' ? body.number.slice(0, 40) : ''
+  const channel = body?.channel === 'website' ? 'website' : 'whatsapp'
   const db = createAdminClient()
   // The team may change the order in this very moment, so it is read again when that happens.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { data: order, error } = await db.from('website_orders').select('*').eq('order_number', number).eq('user_id', customer.user.id).maybeSingle()
     if (error) break
     if (!order || order.deleted_at) return Response.json({ error: 'This order was not found.' }, { status: 404, ...PRIVATE })
-    if (['cancelled', 'delivered'].includes(order.status) || orderChannel(order.status_history) === 'whatsapp') return Response.json({ success: true }, PRIVATE)
+    if (['cancelled', 'delivered'].includes(order.status) || orderChannel(order.status_history) === channel) return Response.json({ success: true }, PRIVATE)
+    if ((order.status_history || []).filter((entry: { by?: string }) => entry.by === 'customer').length >= 10) return Response.json({ error: 'Please call us about this order.' }, { status: 429, ...PRIVATE })
     const now = new Date().toISOString()
     const { data: done, error: saveError } = await db.from('website_orders')
-      .update({ status_history: [...(order.status_history || []), { status: 'whatsapp', at: now, by: 'customer' }], updated_at: now })
+      .update({ status_history: [...(order.status_history || []), { status: channel, at: now, by: 'customer' }], updated_at: now })
       .eq('id', order.id).eq('updated_at', order.updated_at).select('id')
     if (saveError) break
     if (done?.length) return Response.json({ success: true }, PRIVATE)

@@ -10,6 +10,7 @@ import { useCart, type CartLine } from '@/components/CartProvider'
 import { chargeFor, FREE_DELIVERY_FROM } from '@/lib/delivery-places'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
+import { openWhatsApp } from '@/lib/open-whatsapp'
 import { siteConfig } from '@/lib/site-config'
 
 type Result = { orderNumber: string | null; subtotal: number; deliveryCharge: number | null; received: boolean; whatsappLink: string; phone: string }
@@ -21,7 +22,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   const [website, setWebsite] = useState('')
   const [error, setError] = useState('')
   const [firstOrder, setFirstOrder] = useState({ link: '', number: '' }) // an order that was already placed
-  const [onWhatsApp, setOnWhatsApp] = useState(false)
+  const [byWhatsApp, setByWhatsApp] = useState(true) // the customer's choice before ordering
+  const [chat, setChat] = useState<'' | 'opening' | 'open' | 'failed'>('') // WhatsApp, after the order
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const { loginOn, user, markSoldOut, setPrices } = useCart()
@@ -64,10 +66,10 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   }, [userId])
   useEffect(() => { if (user?.name) setDetails((value) => (value.name ? value : { ...value, name: user.name })) }, [user])
 
-  /** The team sees in Orders that this customer waits for an answer on WhatsApp. The link opens in any case. */
-  function tagWhatsApp(number: string | null) {
-    setOnWhatsApp(true)
-    if (number && user) fetch('/api/account/orders', { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number }) }).catch(() => { /* then the team calls */ })
+  /** The team sees in Orders where this customer waits for an answer: on WhatsApp, or for a call. */
+  function tagOrder(number: string | null, channel: 'whatsapp' | 'website') {
+    setChat(channel === 'whatsapp' ? 'open' : '')
+    if (number && user) fetch('/api/account/orders', { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number, channel }) }).catch(() => { /* then the team calls */ })
   }
 
   async function submit(event: FormEvent) {
@@ -99,6 +101,11 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
       setResult({ ...data, phone: details.phone })
       // Only when nothing reached the team, the cart stays: the customer still has to send the order.
       if (data.received) onOrdered()
+      // WhatsApp comes first. Without the tick, or when it does not open, the order stays a website order and the team calls.
+      if (byWhatsApp && !isInsideSocialApp()) {
+        setChat('opening')
+        openWhatsApp(data.whatsappLink, () => tagOrder(data.orderNumber, 'whatsapp'), () => setChat('failed'))
+      }
     } catch (problem) {
       // The browser reports a lost connection as a TypeError, in words that mean nothing to a customer.
       setError(problem instanceof TypeError ? 'No internet connection. Your order was not confirmed. Check your internet and press the button again.' : problem instanceof Error ? problem.message : 'Could not place the order.')
@@ -118,10 +125,11 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
         {result ? (
           <div className="space-y-4 p-5">
             {result.received
-              ? <div role="status" className="space-y-3 text-center leading-relaxed"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-8" aria-hidden="true" /></span><p className="text-xl font-semibold">Your order has been created</p>{result.orderNumber && <p>Order number <strong>{result.orderNumber}</strong></p>}<p className="text-muted-foreground">{onWhatsApp ? <>Press <strong>Send</strong> in WhatsApp, so that our team can answer you there</> : <>Our team calls you on <strong>{result.phone}</strong></>} to confirm {result.deliveryCharge === null ? 'the stock, the delivery charge' : 'the stock'} and how to pay.{!onWhatsApp && ' You do not need WhatsApp.'}{user && <> We also send the order to <span className="inline-block max-w-full break-words">{user.email}</span>.</>}</p></div>
+              ? <div role="status" className="space-y-3 text-center leading-relaxed"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-8" aria-hidden="true" /></span><p className="text-xl font-semibold">Your order has been created</p>{result.orderNumber && <p>Order number <strong>{result.orderNumber}</strong></p>}<p className="text-muted-foreground">{chat === 'opening' ? <>WhatsApp opens now. Press <strong>Send</strong> there, so that our team can answer you</> : chat === 'open' ? <>Press <strong>Send</strong> in WhatsApp, so that our team can answer you there</> : <>{chat === 'failed' && 'WhatsApp did not open. That is no problem. '}Our team calls you on <strong>{result.phone}</strong></>} to confirm {result.deliveryCharge === null ? 'the stock, the delivery charge' : 'the stock'} and how to pay.{user && <> We also send the order to <span className="inline-block max-w-full break-words">{user.email}</span>.</>}</p></div>
               : <p role="alert" className="note-error leading-relaxed">Our system does not answer right now, so <strong>your order has not reached us yet</strong>. Please send it on WhatsApp, or call us.</p>}
             <p className="text-center text-muted-foreground">{result.deliveryCharge === null ? <>Total: <strong className="text-foreground">{formatNPR(result.subtotal)}</strong> + delivery</> : <>Total with delivery: <strong className="text-foreground">{formatNPR(result.subtotal + result.deliveryCharge)}</strong></>}</p>
-            <a href={result.whatsappLink} onClick={() => tagWhatsApp(result.orderNumber)} target="_blank" rel="noopener noreferrer" className={`btn w-full ${result.received ? 'btn-outline' : 'btn-primary'}`}><WhatsAppIcon className="size-4" />{result.received ? 'Send it on WhatsApp too (optional)' : 'Send my order on WhatsApp'}</a>
+            <a href={result.whatsappLink} onClick={() => tagOrder(result.orderNumber, 'whatsapp')} target="_blank" rel="noopener noreferrer" className={`btn w-full ${result.received ? 'btn-outline' : 'btn-primary'}`}><WhatsAppIcon className="size-4" />{!result.received ? 'Send my order on WhatsApp' : chat === 'open' || chat === 'opening' ? 'Open WhatsApp again' : 'Open WhatsApp'}</a>
+            {result.received && chat === 'open' && <button type="button" onClick={() => tagOrder(result.orderNumber, 'website')} className="btn btn-outline w-full">I cannot use WhatsApp, please call me</button>}
             <a href={`tel:${siteConfig.phone}`} className="btn btn-outline w-full"><Phone className="size-4" aria-hidden="true" />Call {siteConfig.phoneLabel}</a>
             {result.received && user && <p className="text-sm text-muted-foreground">You can see or cancel this order in <a href="/account" className="text-link">My account</a>.</p>}
           </div>
@@ -172,10 +180,11 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
 
             <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
               {/* Next to the button, so that it is always on the screen. */}
-              {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder.link && <a href={firstOrder.link} onClick={() => tagWhatsApp(firstOrder.number)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
+              {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder.link && <a href={firstOrder.link} onClick={() => tagOrder(firstOrder.number, 'whatsapp')} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
               {charge !== null && <p aria-live="polite" className="mb-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{charge ? `With ${formatNPR(charge)} delivery` : 'Delivery is free'}</span><strong>{formatNPR(subtotal + charge)}</strong></p>}
-              <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><ShoppingBag className="size-4" aria-hidden="true" />{busy ? 'Placing your order…' : 'Place order'}</button>
-              <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. Our team calls you first.</p>
+              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl bg-muted p-3 text-sm"><input type="checkbox" checked={byWhatsApp} onChange={(event) => setByWhatsApp(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="font-semibold">Send my order on WhatsApp</span><span className="mt-0.5 block text-muted-foreground">{byWhatsApp ? 'WhatsApp opens with your order already typed. Just press Send.' : 'Our team calls you on your mobile number instead.'}</span></span></label>
+              <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><ShoppingBag className="size-4" aria-hidden="true" />{busy ? 'Placing your order…' : byWhatsApp ? 'Place order on WhatsApp' : 'Place order'}</button>
+              <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We first confirm the stock with you.</p>
             </div>
             </>}
           </form>
