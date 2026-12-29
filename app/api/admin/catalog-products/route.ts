@@ -100,6 +100,7 @@ function serializeProduct(row: Record<string, unknown>) {
     inStock: row.in_stock,
     posCodes: row.pos_codes,
     featured: row.featured,
+    details: row.details || {},
   }
 }
 

@@ -1,3 +1,5 @@
+import type { PackDetails, SavedDetails } from '@/lib/pack-details'
+
 export type ProductDepartment = 'skincare' | 'hair-care' | 'baby-care'
 
 export type Product = {
@@ -21,10 +23,12 @@ export type Product = {
   inStock: boolean
   posCodes: string
   featured?: boolean
+  /** Maker, distributor, expiry date and more, from the pack. */
+  details?: PackDetails
 }
 
 /** "photo" is the picture that customers see. "image" is only the address saved in the database, which can be empty. */
-export type AdminProduct = Product & { photo: string }
+export type AdminProduct = Omit<Product, 'details'> & { photo: string; details?: SavedDetails }
 
 /** The small part of a product that cards, the cart and the shop filters need. Keeps pages light. */
 export type CardProduct = Pick<Product, 'id' | 'slug' | 'name' | 'brand' | 'department' | 'category' | 'size' | 'image' | 'price' | 'oldPrice' | 'currency' | 'inStock'> & { search: string }

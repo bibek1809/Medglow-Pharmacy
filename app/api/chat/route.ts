@@ -1,3 +1,4 @@
+import { detailLines } from '@/lib/pack-details'
 import { generateText } from 'ai'
 import { currentBsDate, bsToAd } from '@/lib/nepali-date'
 import { getComingCamps } from '@/lib/camp-bookings'
@@ -57,12 +58,15 @@ NEPALI STYLE. Write like these sentences, with plain English letters only (no ā
 Short sentences, one idea in each. Do not mix English grammar into a Nepali sentence. If you are not sure of a Nepali word, use a simpler one.`,
 }
 
+const packText = (product: Product) => [...detailLines(product.details).map(([label, value]) => `${label}: ${value}`), product.details?.warnings && `Warnings: ${product.details.warnings}`].filter(Boolean).join('. ')
+
 function buildInstructions(matches: ProductMatch[], notes: string, camps: Camp[], forChild: boolean, nepali: ReturnType<typeof nepaliKind>, viewing?: Product, talk?: Talk, ownSkin = false, topics: string[] = []) {
   const list = matches.map(({ product, exact }, position) => [
     product.name, product.brand && `brand ${product.brand}`, product.size && `size ${product.size}`,
     `${formatNPR(product.price, product.currency)}${product.oldPrice ? ` (festival offer, normal price ${formatNPR(product.oldPrice, product.currency)})` : ''}`, product.inStock ? 'listed in stock' : 'out of stock',
     product.keyIngredients && `ingredients: ${product.keyIngredients.slice(0, 160)}`, product.category,
     position < 5 && product.description && `about: ${product.description.slice(0, 220)}`, position < 5 && product.howToUse && `how to use: ${product.howToUse.slice(0, 200)}`,
+    position < 5 && packText(product).slice(0, 500),
     exact && 'THE CUSTOMER NAMED THIS PRODUCT', `/products/${product.slug}`,
   ].filter(Boolean).join(' | ')).join('\n')
 
@@ -301,6 +305,7 @@ function offlineReply(message: string, matches: ProductMatch[], camps: Camp[], v
       named.description && named.description.slice(0, 300),
       named.keyIngredients && `Main ingredients: ${named.keyIngredients.slice(0, 200)}`,
       named.howToUse && `How to use: ${named.howToUse.slice(0, 300)}`,
+      packText(named).slice(0, 500),
       advice,
     ].filter(Boolean).join('\n\n')
     if (nepali) return { reply: `${named.name}: ${named.price === null ? 'मूल्यका लागि हामीलाई सोध्नुहोस्' : `मूल्य ${formatNPR(named.price, named.currency)}`}, ${named.inStock ? 'पसलमा उपलब्ध छ' : 'अहिले सकिएको छ'}। अर्डर गर्दा हाम्रो टोलीले स्टक पक्का गर्छ।${advice ? `\n\n${advice}` : ''}${others.length ? '\n\nमिल्दोजुल्दो अरू प्रडक्ट पनि तल राखेको छु।' : ''}`, products: [named, ...others] }

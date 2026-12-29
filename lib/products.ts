@@ -2,6 +2,7 @@ import { cache } from 'react'
 import neverDiscounted from '@/data/never-discounted.json'
 import sourceProducts from '@/data/products.json'
 import smallOfferOnly from '@/data/small-offer-only.json'
+import { cleanDetails } from '@/lib/pack-details'
 import { NORMAL_PERCENT, offerPrice } from '@/lib/festivals'
 import { renewWithin, RETRY } from '@/lib/page-life'
 import { isBundledPhoto, needsPhotoCredit, photoKey } from '@/lib/product-photos'
@@ -110,6 +111,7 @@ function fromDatabase(item: Record<string, unknown>): Product {
     inStock: item.in_stock === true,
     posCodes: text(item.pos_codes),
     featured: item.featured === true,
+    details: cleanDetails(item.details),
   }
 }
 
@@ -164,7 +166,7 @@ async function readProducts(): Promise<Product[]> {
     for (let from = 0; ; from += 1000) {
       const { data, error } = await db
         .from('catalog_products')
-        .select('id,external_id,slug,name,brand,category,subcategory,key_ingredients,size,description,how_to_use,image,price,currency,in_stock,pos_codes,featured')
+        .select('*') // no list of columns, so the shop also opens while a new column is still missing
         .order('name')
         .order('id')
         .range(from, from + 999)

@@ -2,18 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Grid2x2, ImagePlus, List, Plus } from 'lucide-react'
+import AdminPackDetails from '@/components/AdminPackDetails'
 import AdminPhotoViewer, { canRemovePhoto } from '@/components/AdminPhotoViewer'
 import PhotoField from '@/components/PhotoField'
 import { AdminEmpty, AdminHeading, useCanEdit, useOnlyDetails } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, sendPhoto } from '@/lib/admin-client'
+import { expiryState, expiryText } from '@/lib/pack-details'
 import { departmentLabel, formatNPR, type AdminProduct, type Product, type ProductDepartment } from '@/lib/product-types'
 
-type Draft = Omit<Product, 'id' | 'featured'> & { featured: boolean }
+type Draft = Omit<Product, 'id' | 'featured' | 'details'> & { featured: boolean }
 const EMPTY: Draft = { externalId: '', slug: '', name: '', brand: '', department: 'skincare', category: '', keyIngredients: '', size: '', description: '', howToUse: '', image: '', price: null, currency: 'NPR', inStock: true, posCodes: '', featured: false }
 const CSV_FIELDS = ['id', 'slug', 'name', 'brand', 'department', 'category', 'keyIngredients', 'size', 'price', 'currency', 'inStock', 'description', 'howToUse', 'image', 'posCodes', 'featured'] as const
-const FILTERS = [['', 'All'], ['photo', 'With photo'], ['no-photo', 'No photo'], ['out', 'Out of stock'], ['featured', 'On home page']] as const
+const FILTERS = [['', 'All'], ['photo', 'With photo'], ['no-photo', 'No photo'], ['out', 'Out of stock'], ['featured', 'On home page'], ['no-maker', 'No maker yet'], ['expiry', 'Expiry soon or past']] as const
 const PAGE_SIZE = 30
-const fits = (product: AdminProduct, filter: string) => (filter === 'photo' ? Boolean(product.photo) : filter === 'no-photo' ? !product.photo : filter === 'out' ? !product.inStock : filter === 'featured' ? product.featured === true : true)
+const fits = (product: AdminProduct, filter: string) => (filter === 'photo' ? Boolean(product.photo) : filter === 'no-photo' ? !product.photo : filter === 'out' ? !product.inStock : filter === 'featured' ? product.featured === true : filter === 'no-maker' ? !product.details?.maker : filter === 'expiry' ? Boolean(expiryState(product.details?.expiry)) : true)
 
 type SyncResult = { photos: number; linked: number; unmatched?: string[]; failed?: string[] }
 
@@ -33,6 +35,7 @@ export default function AdminCatalogueTab() {
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [pictures, setPictures] = useState(false) // big pictures instead of the list
   const [viewing, setViewing] = useState<{ ids: string[]; index: number } | null>(null) // the open photo, and the products to page through
+  const [packing, setPacking] = useState<AdminProduct | null>(null) // the product whose pack details are open
   const dialog = useRef<HTMLDialogElement>(null)
   const canEdit = useCanEdit(), onlyDetails = useOnlyDetails()
 
@@ -52,7 +55,7 @@ export default function AdminCatalogueTab() {
   }
 
   const startNew = () => { setEditingId(null); setDraft(EMPTY); setError(''); setOpen(true) }
-  const startEdit = ({ photo: _photo, ...product }: AdminProduct) => { setEditingId(product.id); setDraft({ ...product, featured: product.featured === true }); setError(''); setOpen(true) }
+  const startEdit = ({ photo: _photo, details: _details, ...product }: AdminProduct) => { setEditingId(product.id); setDraft({ ...product, featured: product.featured === true }); setError(''); setOpen(true) }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -170,6 +173,7 @@ export default function AdminCatalogueTab() {
           <li key={product.id} className="rounded-2xl border border-border bg-card p-2.5">
             {picture(product, 'aspect-square w-full')}
             <button type="button" disabled={!canEdit} onClick={() => startEdit(product)} className="mt-2 block w-full rounded-lg px-1 text-left hover:text-primary"><span className="line-clamp-2 text-sm font-medium">{product.name}</span><span className="block text-sm text-muted-foreground">{formatNPR(product.price, product.currency)}{product.inStock ? '' : ' · Out of stock'}</span></button>
+            <button type="button" onClick={() => setPacking(product)} className="btn btn-outline btn-small mt-2 w-full">Pack details</button>
           </li>
         ))}
       </ul> : <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
@@ -177,9 +181,10 @@ export default function AdminCatalogueTab() {
           <li key={product.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3.5 sm:flex-nowrap">
             {picture(product, 'size-20')}
             <button type="button" disabled={!canEdit} onClick={() => startEdit(product)} className="flex min-w-0 flex-1 basis-40 items-center text-left">
-              <span className="min-w-0"><span className="line-clamp-2 font-medium">{product.name}</span><span className="block truncate text-sm text-muted-foreground">{formatNPR(product.price, product.currency)} · {product.brand || departmentLabel(product.department)}{product.featured ? ' · Home page' : ''}</span></span>
+              <span className="min-w-0"><span className="line-clamp-2 font-medium">{product.name}</span><span className="block truncate text-sm text-muted-foreground">{formatNPR(product.price, product.currency)} · {product.brand || departmentLabel(product.department)}{product.featured ? ' · Home page' : ''}</span>{expiryState(product.details?.expiry) && <span className="block text-sm font-medium text-red-800">{expiryState(product.details?.expiry) === 'past' ? 'Expired: ' : 'Expires: '}{expiryText(product.details!.expiry!)}</span>}</span>
             </button>
             <button type="button" role="switch" aria-checked={product.inStock} aria-label={`${product.name} in stock`} disabled={busy || !canEdit} onClick={() => toggleStock(product)} className={`btn btn-small ${product.inStock ? 'bg-secondary text-secondary-foreground' : 'bg-red-50 text-red-800'}`}>{product.inStock ? 'In stock' : 'Out of stock'}</button>
+            <button type="button" onClick={() => { setError(''); setPacking(product) }} aria-label={`Pack details of ${product.name}`} className="btn btn-outline btn-small">Pack details</button>
             <button data-edit type="button" onClick={() => startEdit(product)} className="btn btn-outline btn-small">Edit</button>
           </li>
         ))}
@@ -199,6 +204,8 @@ export default function AdminCatalogueTab() {
       </details>}
 
       {viewed && viewing && <AdminPhotoViewer product={viewed} place={`${viewing.index + 1} of ${viewing.ids.length}`} busy={busy} error={error} onStep={viewing.ids.length > 1 ? (step) => { setError(''); setViewing({ ...viewing, index: (viewing.index + step + viewing.ids.length) % viewing.ids.length }) } : null} onPhoto={(file) => savePhoto(viewed, file)} onRemove={() => removePhoto(viewed)} onEdit={() => { setViewing(null); startEdit(viewed) }} onClose={() => setViewing(null)} />}
+
+      {packing && <AdminPackDetails key={packing.id} product={packing} products={products || []} onClose={() => setPacking(null)} onSaved={(details) => { setProducts((list) => list?.map((item) => (item.id === packing.id ? { ...item, details } : item)) || null); setPacking(null); setError(''); setMessage(`The pack details of ${packing.name} are saved.`) }} />}
 
       <dialog ref={dialog} aria-labelledby="product-form-title" onClose={() => setOpen(false)} className="m-auto max-h-[92dvh] w-[min(94vw,42rem)] rounded-3xl bg-card p-0 text-foreground backdrop:bg-black/40">
         <form onSubmit={save} className="space-y-5 p-5 sm:p-7">
@@ -229,6 +236,7 @@ export default function AdminCatalogueTab() {
               <p className="text-xs text-muted-foreground">Filled in for you. Do not change it later, because Google and customers use the old link.</p></>}
             </div>
           </details>
+          <p className="text-sm text-muted-foreground">Maker, distributor, expiry date and warnings: save the product, then press “Pack details” in the list.</p>
           {error && <p role="alert" className="note-error">{error}</p>}
           <div className="flex flex-wrap gap-2 border-t border-border pt-5"><button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Saving…' : 'Save product'}</button><button type="button" onClick={() => setOpen(false)} className="btn btn-outline">Cancel</button>{editingId && !onlyDetails && <button type="button" disabled={busy} onClick={() => { const product = products?.find((item) => item.id === editingId); setOpen(false); if (product) remove(product) }} className="btn btn-danger ml-auto">Delete</button>}</div>
         </form>

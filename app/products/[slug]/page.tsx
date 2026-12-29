@@ -10,6 +10,7 @@ import ProductPhoto from '@/components/ProductPhoto'
 import SiteShell, { Breadcrumbs, JsonLd } from '@/components/SiteShell'
 import { collectionPathFor, getBrandCollections, slugify } from '@/lib/collections'
 import { canOrder, formatNPR, toCard, type Product } from '@/lib/product-types'
+import { detailLines } from '@/lib/pack-details'
 import { namePage } from '@/lib/page-life'
 import { getProductBySlug, getProducts } from '@/lib/products'
 import { brandName, typeName } from '@/lib/refresh-website'
@@ -56,7 +57,7 @@ export default async function ProductPage({ params }: Props) {
     .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category) || Number(Boolean(b.image)) - Number(Boolean(a.image)))
     .slice(0, 4)
   const question = encodeURIComponent(`Namaste MedGlow Pharmacy, I would like to ask about ${product.name} (${formatNPR(product.price, product.currency)}). ${siteConfig.url}/products/${product.slug}`)
-  const facts = [['Brand', product.brand], ['Size', product.size], ['Type', product.category], ['Key ingredients', product.keyIngredients]].filter(([, value]) => value)
+  const facts = [['Brand', product.brand], ['Size', product.size], ['Type', product.category], ['Key ingredients', product.keyIngredients], ...detailLines(product.details)].filter(([, value]) => value)
 
   return (
     <SiteShell>
@@ -71,6 +72,8 @@ export default async function ProductPage({ params }: Props) {
         category: type.name,
         ...(product.image ? { image: [new URL(product.image, siteConfig.url).toString()] } : {}),
         ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}),
+        ...(product.details?.maker ? { manufacturer: { '@type': 'Organization', name: product.details.maker } } : {}),
+        ...(product.details?.country ? { countryOfOrigin: { '@type': 'Country', name: product.details.country } } : {}),
         ...(product.price !== null ? { offers: schemaPrice(product) } : {}),
       }} />
       <div className="wrap py-8 sm:py-12">
@@ -91,8 +94,9 @@ export default async function ProductPage({ params }: Props) {
               <AddToCart product={toCard(product)} large />
               <a href={`${siteConfig.whatsapp}?text=${question}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4 text-primary" />Ask about this</a>
             </div>
-            {facts.length > 0 && <dl className="mt-8 divide-y divide-border border-y border-border text-sm">{facts.map(([label, value]) => <div key={label} className="grid grid-cols-[8rem_1fr] gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl>}
+            {facts.length > 0 && <dl className="mt-8 divide-y divide-border border-y border-border text-sm">{facts.map(([label, value], place) => <div key={place} className="grid grid-cols-[8rem_1fr] gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 break-words font-medium">{value}</dd></div>)}</dl>}
             {product.howToUse && <section className="mt-7"><h2 className="font-semibold">How to use</h2><p className="mt-1.5 leading-relaxed text-muted-foreground">{product.howToUse}</p></section>}
+            {product.details?.warnings && <section className="mt-7"><h2 className="font-semibold">Warnings</h2><p className="mt-1.5 break-words leading-relaxed text-muted-foreground">{product.details.warnings}</p></section>}
             <ul className="mt-7 space-y-3 rounded-2xl bg-muted p-5 text-sm">
               <li className="flex gap-3"><Truck className="size-5 shrink-0 text-primary" aria-hidden="true" />You see the delivery charge at checkout, or we tell you by phone before you pay.</li>
               <li className="flex gap-3"><MapPin className="size-5 shrink-0 text-primary" aria-hidden="true" />Or pick it up at {siteConfig.address}.</li>
