@@ -27,7 +27,7 @@ function alreadyOrdered(order: OrderRow & { user_id?: string | null }, userId?: 
   if (!userId || order.user_id !== userId) return Response.json({ error: 'These products were already ordered today with this phone number. To change the order or add more, please call or message us.' }, { status: 409 })
   return Response.json({
     error: `You already placed this order. Its number is ${order.order_number}, so you do not need to order again. To change it or add more, please call or message us.`,
-    whatsappLink: customerWhatsAppLink(order),
+    whatsappLink: customerWhatsAppLink(order), orderNumber: order.order_number,
   }, { status: 409 })
 }
 
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
   }, { status: 409 })
   const deliveryCharge = seen === undefined ? null : charge
 
-  // The team gets every order in the admin page and by email. A database problem must never lose one:
+  // The team gets every order in the admin page, and by email or on WhatsApp. A database problem must never lose one:
   // then the email alone brings it, and if that fails too, the customer is asked to send it on WhatsApp or to call.
   let saved: OrderRow | null = null
   try {
@@ -158,8 +158,8 @@ export async function POST(request: Request) {
 
   const order = { order_number: saved?.order_number ?? null, items, subtotal, delivery_charge: deliveryCharge, customer_name: name, customer_phone: phone, location, landmark, note }
   let received = true
-  if (saved) after(() => mailNewOrder(order))
-  else received = await mailNewOrder(order)
+  // A saved order is in Orders. The shop gets an email a few minutes later, only if the customer did not open it in WhatsApp (mailWaitingOrders).
+  if (!saved) received = await mailNewOrder(order)
   // Never told "we have your order" when nothing reached the team.
   const email = user?.email
   if (received && email) after(() => mailCustomer(email, order))

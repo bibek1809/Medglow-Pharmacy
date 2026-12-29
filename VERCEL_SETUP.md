@@ -86,7 +86,7 @@ Emails go out through the shop's own Gmail, free, about 500 a day. Google sign-i
 
 If the Google password is changed, Google removes the app password: make a new one. Another sender: `GMAIL_USER`. Other people for the shop's emails: `MAIL_TO` (separated by commas). Without the app password nothing is lost: questions are in Admin -> Messages and leave requests on the Approvals page. The code is in `lib/mail.ts`.
 
-Every order is emailed to the shop and to the customer, so nobody needs WhatsApp to order. When a weekly staff email or an order email fails, the Today page in Admin says so (`lib/notices.ts`).
+Every order is emailed to the customer. The shop gets an email only when the customer did not open the order in WhatsApp within 5 minutes, or when nobody accepted a WhatsApp order for one hour. For that, run `supabase/migrations/20261230000000_order_mail_event.sql` once. In Orders, the tag WhatsApp or Website says where to answer; the website only sees that WhatsApp was opened, so the team can change the tag. When a weekly staff email or an order email fails, the Today page in Admin says so (`lib/notices.ts`).
 
 Every Saturday the website moves its own sent emails older than 30 days to the Gmail Trash (`lib/mail-clean.ts`), with the same app password. It only touches emails with its invisible mark `X-MedGlow`. Star an email in Gmail to keep it.
 

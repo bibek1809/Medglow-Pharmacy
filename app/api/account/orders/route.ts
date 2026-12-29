@@ -1,6 +1,7 @@
 import { after } from 'next/server'
 import { getCustomer } from '@/lib/customer'
 import { sendShopMail } from '@/lib/mail'
+import { orderChannel } from '@/lib/order-channel'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { formatRs, STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
 import { getCachedProducts } from '@/lib/product-search'
@@ -44,6 +45,30 @@ export async function GET() {
   }
 }
 
+/** The customer opened an own order in WhatsApp, so the team answers there. */
+export async function PATCH(request: Request) {
+  if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Please use the MedGlow website.' }, { status: 403, ...PRIVATE })
+  const customer = await getCustomer()
+  if (!customer) return Response.json({ error: 'Please sign in first.' }, { status: 401, ...PRIVATE })
+  const body = await request.json().catch(() => null)
+  const number = typeof body?.number === 'string' ? body.number.slice(0, 40) : ''
+  const db = createAdminClient()
+  // The team may change the order in this very moment, so it is read again when that happens.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data: order, error } = await db.from('website_orders').select('*').eq('order_number', number).eq('user_id', customer.user.id).maybeSingle()
+    if (error) break
+    if (!order || order.deleted_at) return Response.json({ error: 'This order was not found.' }, { status: 404, ...PRIVATE })
+    if (['cancelled', 'delivered'].includes(order.status) || orderChannel(order.status_history) === 'whatsapp') return Response.json({ success: true }, PRIVATE)
+    const now = new Date().toISOString()
+    const { data: done, error: saveError } = await db.from('website_orders')
+      .update({ status_history: [...(order.status_history || []), { status: 'whatsapp', at: now, by: 'customer' }], updated_at: now })
+      .eq('id', order.id).eq('updated_at', order.updated_at).select('id')
+    if (saveError) break
+    if (done?.length) return Response.json({ success: true }, PRIVATE)
+  }
+  return Response.json({ error: 'This could not be saved.' }, { status: 503, ...PRIVATE })
+}
+
 /** The customer cancels an own order that nobody has accepted yet. */
 export async function DELETE(request: Request) {
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Please cancel the order from the MedGlow website.' }, { status: 403, ...PRIVATE })
@@ -63,6 +88,8 @@ export async function DELETE(request: Request) {
     .eq('id', order.id).eq('status', 'received').is('claimed_by_phone', null).is('deleted_at', null).select('id')
   if (saveError) return failed()
   if (!done?.length) return Response.json({ error: 'Our team is already working on this order. Please call or message us to change it.' }, { status: 409, ...PRIVATE })
-  after(() => sendShopMail({ subject: `Order ${order.order_number} was cancelled by the customer`, text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.` }).catch(() => false))
+  // The shop only has to hear about it when it already heard about the order.
+  const known = orderChannel(order.status_history) === 'whatsapp' || (order.status_history || []).some((entry: { status: string }) => entry.status === 'mailed')
+  if (known) after(() => sendShopMail({ subject: `Order ${order.order_number} was cancelled by the customer`, text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.` }).catch(() => false))
   return Response.json({ success: true }, PRIVATE)
 }

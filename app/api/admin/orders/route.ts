@@ -1,6 +1,7 @@
 import { after } from 'next/server'
 import { getAdminUser, getViewer } from '@/lib/admin-auth'
-import { dispatchOrderAlerts, ORDER_STATUSES, type OrderRow } from '@/lib/orders'
+import { dispatchOrderAlerts, mailWaitingOrders, ORDER_STATUSES, type OrderRow } from '@/lib/orders'
+import { orderChannel } from '@/lib/order-channel'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
@@ -54,11 +55,13 @@ export async function GET(request: Request) {
   let { data, error } = await newest().is('deleted_at', null)
   if (isMissingColumn(error)) ({ data, error } = await newest())
   if (error) return Response.json({ error: 'Unable to load orders. Has the orders migration been run in Supabase?' }, { status: 503 })
+  // Also without the event in Supabase, the email goes out when somebody of the team opens the website.
+  after(() => mailWaitingOrders().catch(() => console.error('Waiting orders could not be checked')))
   return Response.json({ orders: data, staff: getStaff() })
 }
 
 const notSaved = () => Response.json({ error: 'The change was not saved. Please try again.' }, { status: 503 })
-const changedMeanwhile = (order?: OrderRow) => Response.json({ error: order?.status === 'cancelled' && order.status_history?.at(-1)?.by === 'customer' ? `The customer cancelled order ${order.order_number}. Please do not send it.` : 'This order was changed a moment ago. Please look at it again.' }, { status: 409 })
+const changedMeanwhile = (order?: OrderRow) => Response.json({ error: order?.status === 'cancelled' && order.status_history?.findLast((entry) => entry.status === 'cancelled')?.by === 'customer' ? `The customer cancelled order ${order.order_number}. Please do not send it.` : 'This order was changed a moment ago. Please look at it again.' }, { status: 409 })
 
 export async function PATCH(request: Request) {
   const admin = await getAdminUser()
@@ -90,6 +93,12 @@ export async function PATCH(request: Request) {
     case 'status': {
       if (!(ORDER_STATUSES as readonly string[]).includes(body.status)) return Response.json({ error: 'Invalid status.' }, { status: 400 })
       problem = await save({ status: body.status, status_history: [...order.status_history, { status: body.status, at: now, by }] })
+      break
+    }
+    case 'channel': {
+      if (body.channel !== 'whatsapp' && body.channel !== 'website') return Response.json({ error: 'Invalid tag.' }, { status: 400 })
+      if (['cancelled', 'delivered'].includes(order.status)) return Response.json({ error: 'This order is finished, so its tag stays.' }, { status: 409 })
+      if (orderChannel(order.status_history) !== body.channel) problem = await save({ status_history: [...(order.status_history || []), { status: body.channel, at: now, by }] })
       break
     }
     case 'delete':

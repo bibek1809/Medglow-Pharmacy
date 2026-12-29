@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
 import { sendMail, sendShopMail } from '@/lib/mail'
 import { noteOrderMail } from '@/lib/notices'
+import { orderChannel } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
 
 export const ORDER_STATUSES = ['received', 'accepted', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
@@ -86,23 +87,55 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
 }
 
-/** Tells the shop about every order by email, so it does not depend on WhatsApp. Returns false when the email did not go out. */
-export async function mailNewOrder(order: WhatsAppOrder) {
+/** Tells the shop about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
+export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
   const sent = await sendShopMail({
-    subject: `New order ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
+    subject: `${waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
-      `${order.customer_name} placed an order on the website.`, '',
+      waited ? `${order.customer_name} opened this order in WhatsApp, but nobody has accepted it in Orders yet.` : `${order.customer_name} placed an order on the website${order.order_number ? ' and did not open it in WhatsApp' : ''}.`, '',
       ...(order.order_number ? [`Order: ${order.order_number}`] : ['The database did not answer, so this order is NOT in Orders. Please keep this email.']),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
       ...totalLines(order), '',
       `Phone: +${order.customer_phone}`, `Address: ${order.location}`,
       ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
-      `Please call the customer to confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment. They may not have WhatsApp.`, '',
+      `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment with the customer.`,
+      waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', '',
       `${siteConfig.url}/admin/orders`,
     ].join('\n'),
   }).catch(() => false)
   await noteOrderMail(sent)
   return sent
+}
+
+const MAIL_AFTER_MS = 5 * 60_000 // time for the customer to open the order in WhatsApp
+const WHATSAPP_MAIL_AFTER_MS = 60 * 60_000 // they may have opened WhatsApp without pressing Send
+const MAIL_UNTIL_MS = 2 * 86_400_000
+
+/**
+ * The shop gets no email about an order that the team answers on WhatsApp. So every order waits a few minutes first.
+ * An order that somebody accepted, cancelled or deleted meanwhile needs no email. The history remembers that the email went out.
+ */
+export async function mailWaitingOrders(now = Date.now()) {
+  const db = createAdminClient()
+  const { data, error } = await db.from('website_orders').select('*').eq('status', 'received').gte('created_at', new Date(now - MAIL_UNTIL_MS).toISOString()).order('created_at', { ascending: true }).limit(200)
+  if (error) throw new Error(error.code || 'database')
+  for (const order of (data || []) as (OrderRow & { updated_at: string })[]) {
+    const history = order.status_history || [], onWhatsApp = orderChannel(history) === 'whatsapp'
+    if (order.deleted_at || order.is_test || history.some((entry) => entry.status === 'mailed')) continue
+    if (now - Date.parse(order.created_at) < (onWhatsApp ? WHATSAPP_MAIL_AFTER_MS : MAIL_AFTER_MS)) continue
+    // Noted before sending, and only if nobody changed the order: so two runs at once never send two emails.
+    const at = new Date(now).toISOString()
+    const { data: mine } = await db.from('website_orders').update({ status_history: [...history, { status: 'mailed', at, by: 'website' }], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
+    if (!mine?.length || await mailNewOrder(order, onWhatsApp)) continue
+    // The email failed: take the note away again, so that the next run tries once more.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { data: fresh } = await db.from('website_orders').select('status_history,updated_at').eq('id', order.id).maybeSingle()
+      if (!fresh) break
+      const { data: undone } = await db.from('website_orders').update({ status_history: (fresh.status_history as OrderRow['status_history']).filter((entry) => entry.status !== 'mailed'), updated_at: new Date().toISOString() }).eq('id', order.id).eq('updated_at', fresh.updated_at).select('id')
+      if (undone?.length) break
+    }
+    break // Gmail does not answer, so the others wait for the next run too.
+  }
 }
 
 /** The customer gets the order by email too, at the address they signed in with. */
@@ -114,7 +147,7 @@ export function mailCustomer(email: string, order: WhatsAppOrder) {
       ...(order.order_number ? [`Order: ${order.order_number}`] : []),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
       ...totalLines(order), `Deliver to: ${order.location}`, '',
-      `Our team calls you on +${order.customer_phone} to confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and how to pay. You pay nothing before that.`, '',
+      `Our team calls you on +${order.customer_phone}, or answers you on WhatsApp if you sent the order there too, to confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and how to pay. You pay nothing before that.`, '',
       ...(order.order_number ? ['See the order, or cancel it until our team accepts it:', `${siteConfig.url}/account`, ''] : []),
       `If something arrives damaged, we change it. Send us a photo on WhatsApp or call ${siteConfig.phoneLabel}.`, '',
       'You did not order this? Please reply to this email.', '', 'MedGlow Pharmacy', siteConfig.address,
