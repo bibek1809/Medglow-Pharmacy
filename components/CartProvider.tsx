@@ -20,7 +20,9 @@ type Cart = {
   clear: () => void
   openCart: () => void
   markSoldOut: (slugs: string[]) => void
+  setPrices: (prices: NewPrice[]) => void
 }
+export type NewPrice = { slug: string; price: number; oldPrice: number | null }
 
 /** Sent before signing out. A listener can add a promise to the list to finish saving first. */
 export const BEFORE_SIGN_OUT = 'medglow-before-sign-out'
@@ -183,9 +185,14 @@ export default function CartProvider({ children, loginOn = false }: { children: 
   const openCart = useCallback(() => setOpen(true), [])
   const markSoldOut = useCallback((slugs: string[]) => setLines((current) => current.map((line) => (slugs.includes(line.product.slug) ? { ...line, product: { ...line.product, inStock: false } } : line))), [])
 
+  const setPrices = useCallback((prices: NewPrice[]) => setLines((current) => current.map((line) => {
+    const now = prices.find((item) => item.slug === line.product.slug)
+    return now ? { ...line, product: { ...line.product, price: now.price, oldPrice: now.oldPrice ?? undefined } } : line
+  })), [])
+
   const count = lines.reduce((total, line) => total + line.quantity, 0)
   const subtotal = lines.reduce((total, line) => total + (canOrder(line.product) ? (line.product.price || 0) * line.quantity : 0), 0)
-  const value = useMemo(() => ({ loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut }), [loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut])
+  const value = useMemo(() => ({ loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut, setPrices }), [loginOn, user, signOut, leaving, lines, count, add, setQuantity, clear, openCart, markSoldOut, setPrices])
 
   return (
     <CartContext.Provider value={value}>

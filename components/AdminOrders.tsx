@@ -12,6 +12,7 @@ type Order = {
   id: string; order_number: string; customer_name: string; customer_phone: string; location: string; landmark: string; note: string
   payment_method: string; items: Item[]; subtotal: number; status: string; alert_status: string
   alert_results: { to: string; ok: boolean; error?: string }[]; claimed_by_name: string | null; claimed_at: string | null; is_test: boolean; created_at: string
+  status_history?: { status: string; at: string; by?: string }[]
   deleted_at?: string | null; deleted_by?: string | null
 }
 
@@ -70,16 +71,33 @@ export default function AdminOrders() {
     ...(orders || []).map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, order.location, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, LABELS[order.status], order.claimed_by_name || '']),
   ].map((row) => row.map(csvCell).join(',')))
 
+  /** All delivered orders, also the ones that were erased, without the customer. */
+  async function downloadSales() {
+    setBusyId('sales')
+    try {
+      const { sales } = await adminFetch<{ sales: { order_number: string; ordered_at: string; delivered_at: string; items: Item[]; total: number }[] }>('/api/admin/orders?status=sales')
+      if (!sales.length) setMessage('There are no delivered orders yet.')
+      else downloadCsv(`medglow-sales-${new Date().toISOString().slice(0, 10)}.csv`, [
+        ['Order', 'Ordered', 'Delivered', 'Items', 'Total'],
+        ...sales.map((sale) => [sale.order_number, new Date(sale.ordered_at).toLocaleDateString('en-GB'), new Date(sale.delivered_at).toLocaleDateString('en-GB'), sale.items.map((item) => `${item.name} x${item.quantity} at ${item.price}`).join('; '), Number(sale.total)]),
+      ].map((row) => row.map(csvCell).join(',')))
+      setError('')
+    } catch (problem) { setError(errorText(problem)) }
+    setBusyId('')
+  }
+  const byCustomer = (order: Order) => order.status === 'cancelled' && order.status_history?.at(-1)?.by === 'customer'
+
   return (
     <>
-      <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here for 7 days. Then they are deleted forever by themselves. Bring back an order that you want to keep.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days.'}>
+      <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here for 7 days. Then they are deleted forever by themselves. Bring back an order that you want to keep.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days. The sales record keeps them without the customer’s name.'}>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
         <button data-edit type="button" onClick={exportCsv} disabled={!orders?.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
+        <button data-edit type="button" onClick={downloadSales} disabled={busyId === 'sales'} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Sales record</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
       <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!filter} onClick={() => show('')} className="chip">All</button>{STATUSES.map((status) => <button key={status} type="button" aria-pressed={filter === status} onClick={() => show(status)} className="chip">{LABELS[status]}</button>)}<button type="button" aria-pressed={filter === 'deleted'} onClick={() => show('deleted')} className="chip"><Trash2 className="size-4" aria-hidden="true" />Deleted</button></div>
-      {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter === 'deleted' ? 'No deleted orders.' : filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer sends one.'}</AdminEmpty> : null}
+      {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter === 'deleted' ? 'No deleted orders.' : filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer places one.'}</AdminEmpty> : null}
       <ul className="space-y-4">
         {(orders || []).map((order) => {
           const next = NEXT[order.status]
@@ -89,7 +107,7 @@ export default function AdminOrders() {
             <li key={order.id} className={`panel ${order.status === 'received' ? '!border-accent' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="text-lg font-semibold">{order.customer_name}</h2><p className="text-sm text-muted-foreground">{order.order_number} · {new Date(order.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{order.is_test ? ' · Test' : ''}</p></div>
-                <span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{LABELS[order.status] || order.status}</span>
+                <span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{byCustomer(order) ? 'Cancelled by the customer' : LABELS[order.status] || order.status}</span>
               </div>
               <div className="mt-4 grid gap-5 text-sm sm:grid-cols-[1.3fr_1fr]">
                 <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal))}</span></li></ul>
@@ -101,7 +119,7 @@ export default function AdminOrders() {
                 <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(order.id, {}, `Order ${order.order_number} was deleted forever.`, 'DELETE')} className="btn btn-small bg-red-700 text-white hover:bg-red-800">Yes, delete forever</button><button type="button" disabled={busy} onClick={() => setAskId('')} className="btn btn-outline btn-small">Keep it</button></div>
               </div>}
               <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
-                {next && !order.deleted_at && <button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
+                {next && !order.deleted_at && <button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status, from: order.status })} className="btn btn-primary btn-small">{next.label}</button>}
                 <a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>
                 <a href={`tel:+${order.customer_phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
                 {order.deleted_at
@@ -111,7 +129,7 @@ export default function AdminOrders() {
               {!order.deleted_at && <details data-edit className="mt-4 border-t border-border pt-3 text-sm print:hidden">
                 <summary className="text-muted-foreground">More options</summary>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <select aria-label={`Status of ${order.order_number}`} disabled={busy} value={order.status} onChange={(event) => act(order.id, { action: 'status', status: event.target.value })} className="field mt-0 w-auto py-1.5">{STATUSES.map((status) => <option key={status} value={status}>{LABELS[status]}</option>)}</select>
+                  <select aria-label={`Status of ${order.order_number}`} disabled={busy} value={order.status} onChange={(event) => act(order.id, { action: 'status', status: event.target.value, from: order.status })} className="field mt-0 w-auto py-1.5">{STATUSES.map((status) => <option key={status} value={status}>{LABELS[status]}</option>)}</select>
                   {staff.length > 0 && <select aria-label="Give this order to" disabled={busy} value="" onChange={(event) => { if (event.target.value) act(order.id, { action: 'assign', phone: event.target.value }) }} className="field mt-0 w-auto py-1.5"><option value="">Give to…</option>{staff.map((person) => <option key={person.phone} value={person.phone}>{person.name}</option>)}</select>}
                   {order.claimed_by_name ? <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'release' })} className="btn btn-outline btn-small">Let someone else take it</button> : <button type="button" disabled={busy} onClick={() => act(order.id, { action: 'resend' })} className="btn btn-outline btn-small">Send staff alert again</button>}
                   <button type="button" onClick={() => window.print()} className="btn btn-outline btn-small">Print list</button>

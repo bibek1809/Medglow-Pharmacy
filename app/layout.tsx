@@ -14,7 +14,7 @@ const montserrat = Montserrat({ variable: '--font-montserrat', subsets: ['latin'
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: { default: 'MedGlow Pharmacy Bhaktapur | Skin Care and Baby Care in Nepal', template: '%s | MedGlow Pharmacy' },
-  description: 'Skin care and baby care with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
+  description: 'Skin care and baby care with prices in Nepali rupees. Order online from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
   applicationName: siteConfig.name,
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-snippet': -1, 'max-image-preview': 'large', 'max-video-preview': -1 } },
   formatDetection: { telephone: false },

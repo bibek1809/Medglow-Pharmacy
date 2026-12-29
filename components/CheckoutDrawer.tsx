@@ -1,26 +1,28 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Minus, Plus, ShoppingBag, X } from 'lucide-react'
+import { Check, Minus, Phone, Plus, ShoppingBag, X } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/AccountMenu'
+import PlacePicker from '@/components/PlacePicker'
 import ProductPhoto from '@/components/ProductPhoto'
 import { useCart, type CartLine } from '@/components/CartProvider'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
+import { siteConfig } from '@/lib/site-config'
 
-type Result = { orderNumber: string | null; subtotal: number; whatsappLink: string }
+type Result = { orderNumber: string | null; subtotal: number; received: boolean; whatsappLink: string; phone: string }
 
 const DETAILS_KEY = 'medglow-checkout-details'
 
 export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }: { lines: CartLine[]; onQuantity: (id: string, quantity: number) => void; onClose: () => void; onOrdered: () => void }) {
-  const [details, setDetails] = useState({ name: '', phone: '', location: '', landmark: '', note: '' })
+  const [details, setDetails] = useState({ name: '', phone: '', location: '', landmark: '', note: '', place: '' })
   const [website, setWebsite] = useState('')
   const [error, setError] = useState('')
   const [firstOrder, setFirstOrder] = useState('') // the WhatsApp link of an order that was already placed
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
-  const { loginOn, user, markSoldOut } = useCart()
+  const { loginOn, user, markSoldOut, setPrices } = useCart()
   const [inApp, setInApp] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const phoneInput = useRef<HTMLInputElement>(null)
@@ -51,7 +53,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     let stopped = false
     fetch('/api/account/cache?part=delivery', { cache: 'no-store' }).then((response) => (response.ok ? response.json() : null)).then((data) => {
       const saved = data?.delivery
-      if (!stopped && saved) setDetails((value) => ({ ...value, name: value.name || saved.name, phone: value.phone || saved.phone, location: value.location || saved.location, landmark: value.landmark || saved.landmark }))
+      if (!stopped && saved) setDetails((value) => ({ ...value, name: value.name || saved.name, phone: value.phone || saved.phone, location: value.location || saved.location, landmark: value.landmark || saved.landmark, place: value.place || saved.place || '' }))
     }).catch(() => { /* the customer types them */ })
     return () => { stopped = true }
   }, [userId])
@@ -62,27 +64,28 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     if (busy) return
     setError(''); setFirstOrder('')
     if (!normalizePhone(details.phone)) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); phoneInput.current?.focus(); return }
+    if (!details.place) { setError('Choose your nearest delivery place from the list.'); document.getElementById('delivery-place')?.focus(); return }
     setBusy(true)
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...details, website, items: available.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
+        body: JSON.stringify({ ...details, website, total: subtotal, items: available.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         if (response.status === 409 && typeof data.whatsappLink === 'string') setFirstOrder(data.whatsappLink)
         if (Array.isArray(data.soldOut)) markSoldOut(data.soldOut)
+        if (Array.isArray(data.prices)) setPrices(data.prices)
         throw new Error(data.error || 'Could not place the order.')
       }
-      const delivery = { name: details.name, phone: details.phone, location: details.location, landmark: details.landmark }
+      const delivery = { name: details.name, phone: details.phone, location: details.location, landmark: details.landmark, place: details.place }
       let known = false
       try { known = localStorage.getItem(DETAILS_KEY) === JSON.stringify(delivery); localStorage.setItem(DETAILS_KEY, JSON.stringify(delivery)) } catch { /* storage is off */ }
       if (user && !known) fetch('/api/account/cache?part=delivery', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: delivery }) }).catch(() => { /* only a convenience */ })
-      setResult(data)
-      onOrdered()
-      // Hand over to WhatsApp after a moment, so the emptied cart is saved first.
-      window.setTimeout(() => window.location.assign(data.whatsappLink), 800)
+      setResult({ ...data, phone: details.phone })
+      // Only when nothing reached the team, the cart stays: the customer still has to send the order.
+      if (data.received) onOrdered()
     } catch (problem) {
       // The browser reports a lost connection as a TypeError, in words that mean nothing to a customer.
       setError(problem instanceof TypeError ? 'No internet connection. Your order was not confirmed. Check your internet and press the button again.' : problem instanceof Error ? problem.message : 'Could not place the order.')
@@ -92,18 +95,22 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby="checkout-title" onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close() }} className="ml-auto mr-0 h-dvh max-h-none w-full max-w-md bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/40">
-      <div className="flex min-h-full flex-col">
+    <dialog ref={dialog} aria-labelledby="checkout-title" onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close() }} className={`bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/40 ${result ? 'm-auto h-fit max-h-[92dvh] w-[calc(100%-2rem)] max-w-md rounded-3xl' : 'ml-auto mr-0 h-dvh max-h-none w-full max-w-md'}`}>
+      <div className={`flex flex-col ${result ? '' : 'min-h-full'}`}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-4">
-          <h2 id="checkout-title" className="text-lg font-semibold">{result ? 'One last step' : 'Your order'}</h2>
+          <h2 id="checkout-title" className="text-lg font-semibold">{!result ? 'Your order' : result.received ? 'Order created' : 'One last step'}</h2>
           <button type="button" onClick={() => dialog.current?.close()} aria-label="Close" className="flex size-10 items-center justify-center rounded-full hover:bg-muted"><X className="size-5" /></button>
         </div>
 
         {result ? (
           <div className="space-y-4 p-5">
-            <p className="note-ok leading-relaxed">{result.orderNumber && <>Your order number is <strong>{result.orderNumber}</strong>. </>}WhatsApp is opening with your order already typed. <strong>Press Send there</strong> so our team gets it.</p>
-            <p className="text-muted-foreground">Total: <strong className="text-foreground">{formatNPR(result.subtotal)}</strong> + delivery</p>
-            <a href={result.whatsappLink} target="_blank" rel="noopener noreferrer" className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />Open WhatsApp</a>
+            {result.received
+              ? <div role="status" className="space-y-3 text-center leading-relaxed"><span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-8" aria-hidden="true" /></span><p className="text-xl font-semibold">Your order has been created</p>{result.orderNumber && <p>Order number <strong>{result.orderNumber}</strong></p>}<p className="text-muted-foreground">Our team calls you on <strong>{result.phone}</strong> to confirm the stock, the delivery charge and how to pay. You do not need WhatsApp.{user && <> We also send the order to <span className="inline-block max-w-full break-words">{user.email}</span>.</>}</p></div>
+              : <p role="alert" className="note-error leading-relaxed">Our system does not answer right now, so <strong>your order has not reached us yet</strong>. Please send it on WhatsApp, or call us.</p>}
+            <p className="text-center text-muted-foreground">Total: <strong className="text-foreground">{formatNPR(result.subtotal)}</strong> + delivery</p>
+            <a href={result.whatsappLink} target="_blank" rel="noopener noreferrer" className={`btn w-full ${result.received ? 'btn-outline' : 'btn-primary'}`}><WhatsAppIcon className="size-4" />{result.received ? 'Send it on WhatsApp too (optional)' : 'Send my order on WhatsApp'}</a>
+            <a href={`tel:${siteConfig.phone}`} className="btn btn-outline w-full"><Phone className="size-4" aria-hidden="true" />Call {siteConfig.phoneLabel}</a>
+            {result.received && user && <p className="text-sm text-muted-foreground">You can see or cancel this order in <a href="/account" className="text-link">My account</a>.</p>}
           </div>
         ) : !lines.length ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
@@ -127,7 +134,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
                 </li>
               ))}
             </ul>
-            <div className="border-y border-border bg-muted px-5 py-3.5"><p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal)}</span></p>{saving > 0 && <p className="mt-0.5 flex justify-between text-sm font-medium text-[#a81f26]"><span>Festival offer, already taken off</span><span>{formatNPR(saving)}</span></p>}<p className="mt-0.5 text-sm text-muted-foreground">Delivery charge is extra. We confirm it on WhatsApp.</p></div>
+            <div className="border-y border-border bg-muted px-5 py-3.5"><p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal)}</span></p>{saving > 0 && <p className="mt-0.5 flex justify-between text-sm font-medium text-[#a81f26]"><span>Festival offer, already taken off</span><span>{formatNPR(saving)}</span></p>}<p className="mt-0.5 text-sm text-muted-foreground">Delivery charge is extra. We tell you before we send anything.</p></div>
 
             {askLogin ? (
               <div className="space-y-3 p-5">
@@ -143,7 +150,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
               <legend className="mb-4 text-base font-semibold">Where should we deliver?</legend>
               <label className="label">Full name<input required minLength={2} maxLength={80} autoComplete="name" value={details.name} onChange={(event) => setDetails({ ...details, name: event.target.value })} className="field" /></label>
               <label className="label">Mobile number<input ref={phoneInput} required inputMode="numeric" autoComplete="tel" placeholder="98XXXXXXXX" value={details.phone} onChange={(event) => setDetails({ ...details, phone: event.target.value })} className="field" /></label>
-              <label className="label">Area, tole and ward<input required minLength={3} maxLength={300} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
+              <PlacePicker value={details.place} onChange={(place) => setDetails((value) => ({ ...value, place }))} />
+              <label className="label">Area, tole and ward<input required minLength={3} maxLength={200} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
               <label className="label">Landmark (optional)<input maxLength={200} value={details.landmark} onChange={(event) => setDetails({ ...details, landmark: event.target.value })} className="field" /></label>
               <label className="label">Note (optional)<textarea maxLength={500} rows={2} value={details.note} onChange={(event) => setDetails({ ...details, note: event.target.value })} className="field" /></label>
               <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(event) => setWebsite(event.target.value)} className="hidden" name="website" />
@@ -152,8 +160,8 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
             <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
               {/* Next to the button, so that it is always on the screen. */}
               {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder && <a href={firstOrder} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
-              <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><WhatsAppIcon className="size-4" />{busy ? 'Preparing your order…' : 'Send order on WhatsApp'}</button>
-              <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We agree on payment in the chat.</p>
+              <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><ShoppingBag className="size-4" aria-hidden="true" />{busy ? 'Placing your order…' : 'Place order'}</button>
+              <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. Our team calls you first.</p>
             </div>
             </>}
           </form>

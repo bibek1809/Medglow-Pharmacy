@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
+import { sendMail, sendShopMail } from '@/lib/mail'
+import { noteOrderMail } from '@/lib/notices'
 import { siteConfig } from '@/lib/site-config'
 
 export const ORDER_STATUSES = ['received', 'accepted', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
@@ -74,6 +76,42 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
     'Please confirm stock, delivery charge and payment.',
   ]
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
+/** Tells the shop about every order by email, so it does not depend on WhatsApp. Returns false when the email did not go out. */
+export async function mailNewOrder(order: WhatsAppOrder) {
+  const sent = await sendShopMail({
+    subject: `New order ${order.order_number || 'without a number'}: ${formatRs(order.subtotal)}, ${order.customer_name}`,
+    text: [
+      `${order.customer_name} placed an order on the website.`, '',
+      ...(order.order_number ? [`Order: ${order.order_number}`] : ['The database did not answer, so this order is NOT in Orders. Please keep this email.']),
+      ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
+      `Total: ${formatRs(order.subtotal)} + delivery`, '',
+      `Phone: +${order.customer_phone}`, `Address: ${order.location}`,
+      ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
+      'Please call the customer to confirm the stock, the delivery charge and the payment. They may not have WhatsApp.', '',
+      `${siteConfig.url}/admin/orders`,
+    ].join('\n'),
+  }).catch(() => false)
+  await noteOrderMail(sent)
+  return sent
+}
+
+/** The customer gets the order by email too, at the address they signed in with. */
+export function mailCustomer(email: string, order: WhatsAppOrder) {
+  return sendMail({
+    to: [email], subject: `We have your order${order.order_number ? ` ${order.order_number}` : ''} - MedGlow Pharmacy`,
+    text: [
+      `Namaste ${order.customer_name},`, '', 'Thank you. We have your order.', '',
+      ...(order.order_number ? [`Order: ${order.order_number}`] : []),
+      ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
+      `Total: ${formatRs(order.subtotal)} + delivery`, `Deliver to: ${order.location}`, '',
+      `Our team calls you on +${order.customer_phone} to confirm the stock, the delivery charge and how to pay. You pay nothing before that.`, '',
+      ...(order.order_number ? ['See the order, or cancel it until our team accepts it:', `${siteConfig.url}/account`, ''] : []),
+      `If something arrives damaged, we change it. Send us a photo on WhatsApp or call ${siteConfig.phoneLabel}.`, '',
+      'You did not order this? Please reply to this email.', '', 'MedGlow Pharmacy', siteConfig.address,
+    ].join('\n'),
+  }).catch(() => false)
 }
 
 /** Sends the "Accept order" template to every staff number and records the result on the order. */

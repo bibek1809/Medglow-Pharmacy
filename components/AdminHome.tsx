@@ -21,6 +21,8 @@ export default function AdminHome() {
   const [carts, setCarts] = useState<SavedCart[] | null>(null)
   const [messages, setMessages] = useState<Message[] | null>(null)
   const [products, setProducts] = useState<AdminProduct[] | null>(null)
+  const [notices, setNotices] = useState<{ text: string; again: boolean }[]>([])
+  const [trying, setTrying] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
 
   useEffect(() => {
@@ -31,6 +33,15 @@ export default function AdminHome() {
     adminFetch<{ inquiries: Message[] }>('/api/admin/inquiries').then((data) => setMessages(data.inquiries || [])).catch(problem('Messages'))
     adminFetch<{ products: AdminProduct[] }>('/api/admin/catalog-products').then((data) => setProducts(data.products || [])).catch(problem('Products'))
   }, [])
+
+  // Emails that failed while nobody was looking.
+  const loadNotices = () => adminFetch<{ notices: { text: string; again: boolean }[] }>('/api/admin/notices').then((data) => setNotices(data.notices || [])).catch(() => { /* only a warning */ })
+  useEffect(() => { loadNotices() }, [])
+  async function tryAgain() {
+    setTrying(true)
+    await fetch('/api/timer', { cache: 'no-store' }).catch(() => null)
+    await loadNotices(); setTrying(false)
+  }
 
   const waiting = orders?.filter((order) => order.status === 'received') || []
   const newBookings = bookings?.filter((booking) => booking.status === 'new') || []
@@ -52,6 +63,7 @@ export default function AdminHome() {
         <Link data-edit href="/admin/products?new=1" className="btn btn-primary"><Plus className="size-4" aria-hidden="true" />Add product</Link>
         <Link data-edit href="/admin/notices" className="btn btn-outline"><Megaphone className="size-4" aria-hidden="true" />Post notice</Link>
       </AdminHeading>
+      {notices.map((notice) => <div key={notice.text} role="alert" className="note-error mb-3 flex flex-wrap items-center justify-between gap-3"><p>{notice.text}</p>{notice.again && <button type="button" disabled={trying} onClick={tryAgain} className="btn btn-outline btn-small">{trying ? 'Trying…' : 'Try again'}</button>}</div>)}
       {errors.map((error) => <p key={error} role="alert" className="note-error mb-3">{error}</p>)}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {tiles.map(({ href, label, value, icon: Icon, urgent }) => <Link key={label} href={href} className={`rounded-2xl border p-4 transition-colors hover:border-primary sm:p-5 ${urgent ? 'border-accent bg-amber-50' : 'border-border bg-card'}`}><Icon className="size-5 text-primary" aria-hidden="true" /><p className="mt-3 text-3xl font-bold tabular-nums">{value ?? '–'}</p><p className="mt-0.5 text-sm text-muted-foreground">{label}</p></Link>)}

@@ -10,7 +10,7 @@ import { deleteFile, readFile, saveFile } from '@/lib/photo-store'
 export const CACHE_PARTS = ['chat', 'delivery'] as const
 export type CachePart = (typeof CACHE_PARTS)[number]
 export type SavedMessage = { id: string; text: string; isBot: boolean; slugs: string[] }
-export type SavedDelivery = { name: string; phone: string; location: string; landmark: string }
+export type SavedDelivery = { name: string; phone: string; location: string; landmark: string; place: string }
 
 const MAX_MESSAGES = 30
 const CUSTOMER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -35,8 +35,8 @@ export function cleanChat(value: unknown): SavedMessage[] {
 }
 
 export function cleanDelivery(value: unknown): SavedDelivery | null {
-  const { name, phone, location, landmark } = record(value)
-  const details = { name: text(name, 80), phone: text(phone, 20), location: text(location, 300), landmark: text(landmark, 200) }
+  const { name, phone, location, landmark, place } = record(value)
+  const details = { name: text(name, 80), phone: text(phone, 20), location: text(location, 300), landmark: text(landmark, 200), place: /^[A-Z0-9]{2,12}$/.test(String(place)) ? String(place) : '' }
   return details.phone || details.location ? details : null
 }
 

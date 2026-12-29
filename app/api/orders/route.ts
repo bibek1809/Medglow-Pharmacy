@@ -5,10 +5,13 @@ import { getProducts } from '@/lib/products'
 import { getCustomer } from '@/lib/customer'
 import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
-import { customerWhatsAppLink, dispatchOrderAlerts, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
+import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
+import { OTHER_PLACE, placeName, type Place } from '@/lib/delivery-places'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { isWhatsAppConfigured } from '@/lib/whatsapp'
+import { formatNPR } from '@/lib/product-types'
+import places from '@/public/delivery-places.json'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,9 +24,9 @@ const sameItems = (items: OrderItem[]) => items.map((item) => `${item.slug} x${i
  * The link holds a name and an address, so an order that was only found by its phone number is never shown.
  */
 function alreadyOrdered(order: OrderRow & { user_id?: string | null }, userId?: string) {
-  if (!userId || order.user_id !== userId) return Response.json({ error: 'These products were already ordered today with this phone number. To change the order or add more, send us a message on WhatsApp.' }, { status: 409 })
+  if (!userId || order.user_id !== userId) return Response.json({ error: 'These products were already ordered today with this phone number. To change the order or add more, please call or message us.' }, { status: 409 })
   return Response.json({
-    error: `You already placed this order. Its number is ${order.order_number}, so you do not need to order again. To change it or add more, send us a message on WhatsApp.`,
+    error: `You already placed this order. Its number is ${order.order_number}, so you do not need to order again. To change it or add more, please call or message us.`,
     whatsappLink: customerWhatsAppLink(order),
   }, { status: 409 })
 }
@@ -42,12 +45,17 @@ export async function POST(request: Request) {
 
   const name = text(body.name, 80)
   const phone = normalizePhone(body.phone)
-  const location = text(body.location, 300)
+  const area = text(body.location, 200)
+  // A page that was opened before places existed sends none.
+  const place = body.place === undefined ? '' : text(body.place, 12)
+  const known = (places as Place[]).find(([code]) => code === place)
+  const location = [area, known ? placeName(known) : place === OTHER_PLACE ? 'place not in the courier list' : ''].filter(Boolean).join(' · ')
   const landmark = text(body.landmark, 200)
   const note = text(body.note, 500)
   if (name.length < 2) return Response.json({ error: 'Please enter your name.' }, { status: 400 })
   if (!phone) return Response.json({ error: 'Please enter a valid Nepali mobile number (98XXXXXXXX or 97XXXXXXXX).' }, { status: 400 })
-  if (location.length < 3) return Response.json({ error: 'Please enter your delivery location (area, tole, ward).' }, { status: 400 })
+  if (area.length < 3) return Response.json({ error: 'Please enter your delivery location (area, tole, ward).' }, { status: 400 })
+  if (body.place !== undefined && !known && place !== OTHER_PLACE) return Response.json({ error: 'Please choose your nearest delivery place from the list.' }, { status: 400 })
 
   const requested = Array.isArray(body.items) ? body.items.slice(0, 50) : []
   if (!requested.length) return Response.json({ error: 'Your cart is empty.' }, { status: 400 })
@@ -74,9 +82,14 @@ export async function POST(request: Request) {
   if (soldOut.length) return Response.json({ error: `${soldOut.map((item) => item.name).join(', ')} ${soldOut.length > 1 ? 'are' : 'is'} sold out now. Check your order and send it again without ${soldOut.length > 1 ? 'them' : 'it'}.`, soldOut: soldOut.map((item) => item.slug) }, { status: 409 })
   if (!items.length) return Response.json({ error: 'The items in your cart are no longer available. Please refresh the shop.' }, { status: 409 })
   const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0)
+  // Nobody orders at a price they have not seen.
+  if (typeof body.total === 'number' && Math.abs(body.total - subtotal) >= 1) return Response.json({
+    error: `A price changed while you were shopping. The new total is ${formatNPR(subtotal)}. If that is fine for you, press the button again.`,
+    prices: items.map(({ slug }) => { const product = bySlug.get(slug)!; return { slug, price: product.price, oldPrice: product.oldPrice ?? null } }),
+  }, { status: 409 })
 
-  // WhatsApp is how the team receives orders, so a database problem must never lose one:
-  // the customer is still handed over to WhatsApp, just without an order number.
+  // The team gets every order in the admin page and by email. A database problem must never lose one:
+  // then the email alone brings it, and if that fails too, the customer is asked to send it on WhatsApp or to call.
   let saved: OrderRow | null = null
   try {
     const db = createAdminClient()
@@ -92,7 +105,7 @@ export async function POST(request: Request) {
     // Every order alerts the team, so one account cannot send them without end.
     const recent = db.from('website_orders').select('id', { count: 'exact', head: true }).gte('created_at', new Date(Date.now() - DAY_MS).toISOString())
     const { count } = await (user ? recent.eq('user_id', user.id) : recent.eq('customer_phone', phone))
-    if ((count ?? 0) >= MAX_ORDERS_A_DAY) return Response.json({ error: 'You placed many orders today. To order more, please send us a message on WhatsApp.' }, { status: 429 })
+    if ((count ?? 0) >= MAX_ORDERS_A_DAY) return Response.json({ error: 'You placed many orders today. To order more, please call or message us.' }, { status: 429 })
     // The database refuses a second order with the same key, also when the button is pressed on two devices at once.
     const nepalDay = new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)
     const once_key = createHash('sha256').update(`${user?.id || phone}|${nepalDay}|${wanted}`).digest('hex')
@@ -129,6 +142,12 @@ export async function POST(request: Request) {
   const orderId = saved?.id
   if (orderId && isWhatsAppConfigured()) after(() => dispatchOrderAlerts(orderId).catch((error) => console.error('Order alert failed', error)))
 
-  const whatsappLink = customerWhatsAppLink({ order_number: saved?.order_number ?? null, items, subtotal, customer_name: name, customer_phone: phone, location, landmark, note })
-  return Response.json({ orderNumber: saved?.order_number ?? null, subtotal, whatsappLink }, { status: 201 })
+  const order = { order_number: saved?.order_number ?? null, items, subtotal, customer_name: name, customer_phone: phone, location, landmark, note }
+  let received = true
+  if (saved) after(() => mailNewOrder(order))
+  else received = await mailNewOrder(order)
+  // Never told "we have your order" when nothing reached the team.
+  const email = user?.email
+  if (received && email) after(() => mailCustomer(email, order))
+  return Response.json({ orderNumber: order.order_number, subtotal, received, whatsappLink: customerWhatsAppLink(order) }, { status: 201 })
 }

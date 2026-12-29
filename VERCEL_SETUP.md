@@ -86,6 +86,12 @@ Emails go out through the shop's own Gmail, free, about 500 a day. Google sign-i
 
 If the Google password is changed, Google removes the app password: make a new one. Another sender: `GMAIL_USER`. Other people for the shop's emails: `MAIL_TO` (separated by commas). Without the app password nothing is lost: questions are in Admin -> Messages and leave requests on the Approvals page. The code is in `lib/mail.ts`.
 
+Every order is emailed to the shop and to the customer, so nobody needs WhatsApp to order. When a weekly staff email or an order email fails, the Today page in Admin says so (`lib/notices.ts`).
+
+Every Saturday the website moves its own sent emails older than 30 days to the Gmail Trash (`lib/mail-clean.ts`), with the same app password. It only touches emails with its invisible mark `X-MedGlow`. Star an email in Gmail to keep it.
+
+Run `20261229000000_part_time_and_wishes.sql` and `20261229100000_sales_record.sql` in Supabase before this version goes live. The delivery places in `public/delivery-places.json` are a saved copy of the public list on nepalcanmove.com/locations.
+
 ## 10. What is saved for signed-in customers
 - Cart: Supabase, table `customer_carts`.
 - Last GlowMaya chat and delivery details: the private Blob store that also holds the product photos, in `customers/<customer id>/`. Only that customer's login can read them through the website. To remove a customer, also delete this folder.

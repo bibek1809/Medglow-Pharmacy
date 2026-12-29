@@ -42,8 +42,8 @@ function build(slug: string, path: string, rawName: string, products: Product[])
     path,
     name,
     title: `${name} price in Nepal`,
-    description: `${products.length} ${name.toLowerCase()} products${brands.length ? ` from ${brands.join(', ')} and more` : ''}, with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.`,
-    intro: COPY[slug]?.intro || `Compare prices and order ${name.toLowerCase()} from MedGlow Pharmacy in Dadhikot, Bhaktapur. Our team confirms stock and delivery on WhatsApp.`,
+    description: `${products.length} ${name.toLowerCase()} products${brands.length ? ` from ${brands.join(', ')} and more` : ''}, with prices in Nepali rupees. Order online from MedGlow Pharmacy in Dadhikot, Bhaktapur.`,
+    intro: COPY[slug]?.intro || `Compare prices and order ${name.toLowerCase()} from MedGlow Pharmacy in Dadhikot, Bhaktapur. Our team confirms stock and delivery by phone.`,
     products,
   }
 }
@@ -90,8 +90,8 @@ export function getBrandCollections(products: Product[]): Collection[] {
       path: `/brands/${slug}`,
       name: group.name,
       title: `${group.name} products price in Nepal`,
-      description: `${group.products.length} ${group.name} products${types.length ? `, including ${types.join(', ')}` : ''}, with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy, Dadhikot, Bhaktapur.`,
-      intro: `See the ${group.name} range at our Dadhikot store${types.length ? `: ${types.join(', ')}` : ''}. Our team confirms stock and delivery on WhatsApp.`,
+      description: `${group.products.length} ${group.name} products${types.length ? `, including ${types.join(', ')}` : ''}, with prices in Nepali rupees. Order online from MedGlow Pharmacy, Dadhikot, Bhaktapur.`,
+      intro: `See the ${group.name} range at our Dadhikot store${types.length ? `: ${types.join(', ')}` : ''}. Our team confirms stock and delivery by phone.`,
       products: group.products,
     }
   })

@@ -31,7 +31,7 @@ export const revalidate = 604800 // a week, see lib/page-life.ts
 export const metadata = {
   ...pageMetadata({
     title: 'MedGlow Pharmacy Bhaktapur | Skin Care and Baby Care in Nepal',
-    description: 'Shop sunscreen, face wash, serum, moisturiser and baby care with prices in Nepali rupees. Order on WhatsApp from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
+    description: 'Shop sunscreen, face wash, serum, moisturiser and baby care with prices in Nepali rupees. Order online from MedGlow Pharmacy in Dadhikot, Bhaktapur.',
     path: '/',
   }),
   title: { absolute: 'MedGlow Pharmacy Bhaktapur | Skin Care and Baby Care in Nepal' },

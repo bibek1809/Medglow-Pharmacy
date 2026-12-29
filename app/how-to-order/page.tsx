@@ -8,15 +8,15 @@ export const revalidate = 604800 // a week, see lib/page-life.ts
 
 export const metadata = pageMetadata({
   title: 'How to order',
-  description: 'Order skin care and baby care from MedGlow Pharmacy in four steps: fill your cart, sign in, send the order on WhatsApp, and we confirm and deliver in Nepal.',
+  description: 'Order skin care and baby care from MedGlow Pharmacy in four steps: fill your cart, sign in, place the order, and we call you and deliver in Nepal. No WhatsApp needed.',
   path: '/how-to-order',
 })
 
 const STEPS = [
   { title: 'Add products to your cart', text: 'Prices are in Nepali rupees.' },
   { title: 'Sign in and tell us where to deliver', text: 'Sign in with Google. Your cart and delivery details are saved for next time.' },
-  { title: 'Send the order on WhatsApp', text: 'We type the message for you. You only press Send.' },
-  { title: 'We confirm and deliver', text: 'Our team checks stock, then tells you the delivery charge and how to pay.' },
+  { title: 'Place the order', text: 'Our team gets it at once. You do not need WhatsApp, but you can send it there too.' },
+  { title: 'We confirm and deliver', text: 'Our team checks stock and calls you with the delivery charge and how to pay. Until we accept the order, you can cancel it in My account.' },
 ]
 
 export default function HowToOrderPage() {
@@ -31,6 +31,7 @@ export default function HowToOrderPage() {
           <Link href="/shop" className="btn btn-primary">Shop products</Link>
           <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Order by chat</a>
         </div>
+        <section className="mt-10 rounded-2xl border border-border p-5" aria-labelledby="damaged-title"><h2 id="damaged-title" className="text-lg font-semibold">Something arrived damaged?</h2><p className="mt-1 leading-relaxed text-muted-foreground">We change a damaged product. Open <Link href="/account" className="text-link">My account</Link>, choose the order and send us its details on WhatsApp with a photo of the damage, or call {siteConfig.phoneLabel}. We do not take back products for other reasons.</p></section>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
       </div>
     </SiteShell>

@@ -9,6 +9,9 @@ import { siteConfig } from '@/lib/site-config'
 const user = () => (process.env.GMAIL_USER || siteConfig.email).trim()
 // Google shows the app password in four groups. The spaces do not belong to it.
 const password = () => (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '')
+export const mailLogin = () => ({ user: user(), password: password() })
+/** An invisible line in every email of the website, so that lib/mail-clean.ts finds them again and never touches another email. */
+export const MAIL_MARK = 'X-MedGlow'
 // Only for tests on your own computer: a local address that shows the emails instead of sending them.
 const testUrl = () => (process.env.NODE_ENV === 'development' && process.env.MAIL_TEST_URL) || ''
 
@@ -24,7 +27,7 @@ export async function sendMail({ to: people, cc: copies = [], subject: title, te
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
   const cc = copies.map((email) => email.trim()).filter((email) => email && !to.includes(email))
-  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text, ...(html ? { html } : {}) }
+  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text, ...(html ? { html } : {}), headers: { [MAIL_MARK]: 'website' } }
   try {
     if (testUrl()) {
       const response = await fetch(testUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mail), signal: AbortSignal.timeout(10_000) })
