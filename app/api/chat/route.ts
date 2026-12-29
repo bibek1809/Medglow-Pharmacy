@@ -76,6 +76,7 @@ SHOP FACTS
 - How to order: add products to the cart at /shop, sign in with Google (needed for every order), fill in name, phone and location, and press "Place order". WhatsApp is not needed: the team gets the order at once and calls to confirm stock, delivery and payment. Nothing is paid on the website
 - Cancel: in /account, until the team accepts the order. After that by phone or WhatsApp
 - Damaged product: the shop changes it. The customer opens the order in /account and sends its details on WhatsApp with a photo, or calls. There are no returns or refunds for other reasons. Never promise one
+- Complaints: by phone, WhatsApp, email or the form at /contact (topic "Complaint"). The shop answers within 15 days
 - There is no order tracking on the website. For news about an order, the customer calls the shop or writes on WhatsApp with the order number
 - The website sells skin care, hair care and baby care only. Medicines and prescriptions are handled by the pharmacist in the shop or on WhatsApp. Minoxidil, ketoconazole and other medicines are not sold on the website: say so clearly when a customer asks for one
 - In the shop: prescription service, skin care advice, blood testing, baby care, vitamins, first aid and elderly care products

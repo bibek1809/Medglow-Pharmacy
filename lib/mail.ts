@@ -15,19 +15,20 @@ export const MAIL_MARK = 'X-MedGlow'
 // Only for tests on your own computer: a local address that shows the emails instead of sending them.
 const testUrl = () => (process.env.NODE_ENV === 'development' && process.env.MAIL_TEST_URL) || ''
 
-export function sendShopMail({ subject, text }: { subject: string; text: string }) {
-  return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text })
+/** `keep`: this email stays in Gmail, also after 30 days. */
+export function sendShopMail({ subject, text, keep }: { subject: string; text: string; keep?: boolean }) {
+  return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text, keep })
 }
 
 /** For words that people typed: they can never become a link or code in an email. */
 export const safeHtml = (words: string) => words.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
 /** Plain text. Only the work schedule also has `html`, for its table. Everything typed by people goes through safeHtml there. */
-export async function sendMail({ to: people, cc: copies = [], subject: title, text, html }: { to: string[]; cc?: string[]; subject: string; text: string; html?: string }) {
+export async function sendMail({ to: people, cc: copies = [], subject: title, text, html, keep }: { to: string[]; cc?: string[]; subject: string; text: string; html?: string; keep?: boolean }) {
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
   const cc = copies.map((email) => email.trim()).filter((email) => email && !to.includes(email))
-  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text, ...(html ? { html } : {}), headers: { [MAIL_MARK]: 'website' } }
+  const mail = { from: { name: 'MedGlow Pharmacy', address: user() }, to, cc, subject: title.replace(/\s+/g, ' ').slice(0, 150), text, ...(html ? { html } : {}), ...(keep ? {} : { headers: { [MAIL_MARK]: 'website' } }) }
   try {
     if (testUrl()) {
       const response = await fetch(testUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mail), signal: AbortSignal.timeout(10_000) })

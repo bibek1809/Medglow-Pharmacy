@@ -84,7 +84,7 @@ function SiteFooter() {
         <nav aria-label="Help">
           <h2 className="font-semibold text-white">Help</h2>
           <ul className="mt-3 space-y-2.5">
-            {[['/how-to-order', 'How to order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/career', 'Career'], ['/blog', 'Blog'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}><Link href={href} className="hover:text-white hover:underline">{label}</Link></li>)}
+            {[['/how-to-order', 'How to order'], ['/camps', 'Health camps'], ['/services', 'Our services'], ['/videos', 'Videos'], ['/contact', 'Contact'], ['/contact#complaint', 'Complaints'], ['/career', 'Career'], ['/blog', 'Blog'], ['/terms', 'Terms of service'], ['/privacy-policy', 'Privacy policy']].map(([href, label]) => <li key={href}>{href.includes('#') ? <a href={href} className="hover:text-white hover:underline">{label}</a> : <Link href={href} className="hover:text-white hover:underline">{label}</Link>}</li>)}
           </ul>
         </nav>
         <div>
@@ -99,6 +99,7 @@ function SiteFooter() {
       </div>
       <div className="wrap mt-10 border-t border-white/20 pb-24 pt-6 text-xs leading-relaxed text-white/80 sm:pb-8">
         <p>Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
+        <p className="mt-2">MedGlow Pharmacy, VAT number {siteConfig.vat}</p>
         <p className="mt-2">© {new Date().getFullYear()} MedGlow Pharmacy. Some product photos: Open Beauty Facts contributors, CC BY-SA 3.0.</p>
       </div>
     </footer>

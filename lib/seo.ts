@@ -41,6 +41,7 @@ export const pharmacySchema = {
   url: siteConfig.url,
   logo: `${siteConfig.url}/icon-512.png`,
   image: `${siteConfig.url}${siteConfig.socialImage}`,
+  vatID: siteConfig.vat,
   telephone: siteConfig.phone,
   email: siteConfig.email,
   currenciesAccepted: 'NPR',

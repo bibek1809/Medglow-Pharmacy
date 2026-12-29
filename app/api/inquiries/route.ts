@@ -1,5 +1,6 @@
 import { after } from 'next/server'
 import { sendShopMail } from '@/lib/mail'
+import { COMPLAINT, COMPLAINT_DAYS } from '@/lib/form-input'
 import { countLimits } from '@/lib/rate-limit'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -31,11 +32,15 @@ export async function POST(request: Request) {
   const now = new Date().toISOString()
   const { error } = await db.from('inquiries').insert({ name, email: null, phone: digits, message, product_interest: interest, created_at: now, updated_at: now })
   if (error) { console.error('Inquiry insert failed', error.code, error.message); return failed() }
+  const complaint = interest === COMPLAINT
+  const lastDay = new Date(Date.now() + COMPLAINT_DAYS * 86_400_000).toLocaleDateString('en-GB', { timeZone: 'Asia/Kathmandu', day: 'numeric', month: 'long', year: 'numeric' })
   // The message is already safe in Admin -> Messages, so the visitor does not wait for the email.
   // The email service allows only so many a day, so a flood of messages stays in Admin.
   if (!countLimits('inquiry-mails', [[20, 60 * 60_000], [60, 24 * 60 * 60_000]])) after(() => sendShopMail({
-    subject: `New question from ${name}: ${interest}`,
-    text: `${message}\n\nName: ${name}\nPhone: ${digits}\nTopic: ${interest}\n\nAnswer by phone or WhatsApp. All messages: ${siteConfig.url}/admin/messages`,
+    // A complaint has to be kept for five years, so the tidy-up of old emails leaves it alone.
+    keep: complaint,
+    subject: complaint ? `Complaint from ${name}: answer by ${lastDay}` : `New question from ${name}: ${interest}`,
+    text: `${message}\n\nName: ${name}\nPhone: ${digits}\nTopic: ${interest}\n\n${complaint ? `The customer must get an answer by ${lastDay}. Please keep this email.` : 'Answer by phone or WhatsApp.'} All messages: ${siteConfig.url}/admin/messages`,
   }))
   return Response.json({ success: true })
 }

@@ -10,6 +10,7 @@ export const siteConfig = {
   tiktok: 'https://www.tiktok.com/@medglow.skinpharmacy',
   tiktokHandle: '@medglow.skinpharmacy',
   address: 'Harsha Chowk, Dadhikot, Suryabinayak-4, Bhaktapur',
+  vat: '127168153',
   hours: 'Open every day, 7 am to 8 pm',
   map: 'https://maps.app.goo.gl/PgU5XyrT5geDbR3p9',
   logo: '/icon-512.png',

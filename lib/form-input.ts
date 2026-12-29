@@ -23,3 +23,7 @@ export function isPictureUrl(value: unknown): value is string {
 
 /** Finds the same person again: small letters, without spaces, dots and other signs. */
 export const personKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
+
+/** The topic of the contact form for a complaint. The law of Nepal gives the shop 15 days to answer one. */
+export const COMPLAINT = 'Complaint'
+export const COMPLAINT_DAYS = 15
