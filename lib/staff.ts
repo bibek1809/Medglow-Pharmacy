@@ -1,6 +1,6 @@
 import type { User } from '@supabase/supabase-js'
 import { adminEmails, canChooseAdmins, getSignedIn, isAdminUser, isStaffUser, isSuperAdmin, superAdminEmails } from '@/lib/admin-auth'
-import { safeHtml, sendMail } from '@/lib/mail'
+import { safeHtml, sendMail, toTeam } from '@/lib/mail'
 import { everyone } from '@/lib/people'
 import { deleteFile, saveFile } from '@/lib/photo-store'
 import { visitorKey } from '@/lib/rate-limit'
@@ -298,7 +298,7 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
   // Days in a week that goes out next Saturday are in that email already.
   const news = changes.filter((change) => isScheduleMailed(weekOf(change.day))), moved = staff.filter((row) => news.some((change) => change.id === row.id))
   const mailed = moved.length ? await sendMail({
-    to: moved.map((row) => row.email), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
+    ...toTeam(staff.filter((row) => row.level === 'head' || moved.includes(row))), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
     text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...news.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
   }).catch(() => false) : undefined
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
@@ -376,7 +376,7 @@ export async function mailWishReminder(db: Db, now = Date.now()) {
   const team = teamOf(await readEmployees(db, true), week)
   if (!team.length || (await readSchedules(db, week, week)).length) return
   await sendOnce('wishes', week, {
-    to: team.map((member) => member.email), subject: `Please send your wish for next week by 8 pm today: ${showDates(week, weekEnd(week))}`,
+    ...toTeam(team), subject: `Please send your wish for next week by 8 pm today: ${showDates(week, weekEnd(week))}`,
     text: ['Good morning,', '', `Do you have a wish for ${showDates(week, weekEnd(week))}? Please send the day off and the shifts you would like by 8 pm today. Talk with your team first, so that not everybody wants the same day.`, '',
       `${siteConfig.url}/staff/wishes`, '', 'If your wish is already there and still right, or any day is fine for you, you do not need to do anything.',
       'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
@@ -393,7 +393,7 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   // Everybody reads this email, so it names empty shifts but never who is on probation. The people who make the schedule see that on its page.
   const open = shiftProblems({ week, plan: schedule.plan, team: named(team), leaves }).filter((line) => !line.includes('on probation'))
   await sendOnce('schedule', week, {
-    to: team.map((member) => member.email), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
+    ...toTeam(team), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
     ...scheduleMail(team, week, schedule.plan, leaves, open),
   })
 }

@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Globe, Phone, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { Download, Globe, Phone, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
+import OrderForm from '@/components/AdminOrderForm'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
 import { orderChannel, type OrderChannel } from '@/lib/order-channel'
@@ -37,6 +38,7 @@ export default function AdminOrders() {
   const [busyId, setBusyId] = useState('')
   const [askId, setAskId] = useState('') // the order that is about to be deleted forever
   const [message, setMessage] = useState('')
+  const [adding, setAdding] = useState(false)
   const latest = useRef(0)
 
   const load = useCallback(async () => {
@@ -94,12 +96,14 @@ export default function AdminOrders() {
   return (
     <>
       <AdminHeading title="Orders" text={filter === 'deleted' ? 'Orders stay here for 7 days. Then they are deleted forever by themselves. Bring back an order that you want to keep.' : 'This list updates by itself every 30 seconds. Delivered orders move to Deleted after 2 days. The sales record keeps them without the customer’s name.'}>
+        <button data-edit type="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setMessage('') }} className="btn btn-primary btn-small"><Plus className="size-4" aria-hidden="true" />Add an order</button>
         <button type="button" onClick={load} className="btn btn-outline btn-small"><RefreshCw className="size-4" aria-hidden="true" />Refresh</button>
         <button data-edit type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
         <button data-edit type="button" onClick={downloadSales} disabled={busyId === 'sales'} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Sales record</button>
       </AdminHeading>
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
+      {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(done) => { setAdding(false); show(''); setMessage(done); load() }} />}
       <div role="group" aria-label="Where to answer" className="mb-3 flex flex-wrap gap-2 print:hidden">{([['', 'WhatsApp and website'], ['whatsapp', 'WhatsApp'], ['website', 'Website']] as const).map(([tag, label]) => <button key={label} type="button" aria-pressed={channel === tag} onClick={() => { setChannel(tag); setAskId('') }} className="chip">{tag === 'whatsapp' ? <WhatsAppIcon className="size-4" /> : tag === 'website' ? <Globe className="size-4" aria-hidden="true" /> : null}{label}{tag && count(tag)}</button>)}</div>
       <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!filter} onClick={() => show('')} className="chip">All</button>{STATUSES.map((status) => <button key={status} type="button" aria-pressed={filter === status} onClick={() => show(status)} className="chip">{LABELS[status]}</button>)}<button type="button" aria-pressed={filter === 'deleted'} onClick={() => show('deleted')} className="chip"><Trash2 className="size-4" aria-hidden="true" />Deleted</button></div>
       {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter === 'deleted' ? 'No deleted orders.' : filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer places one.'}</AdminEmpty> : null}

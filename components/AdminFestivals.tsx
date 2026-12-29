@@ -10,6 +10,7 @@ import { festivalDay, nepalDay, PERCENTS, type Festival, type FestivalMode } fro
 
 const MODES: [FestivalMode, string][] = [['on', 'Festival look and offer'], ['look', 'Festival look only'], ['off', 'Nothing']]
 
+type List = { festivals: Festival[]; now: string | null }
 const finished = (festival: Festival) => festival.end < nepalDay(Date.now())
 
 export default function AdminFestivals() {
@@ -22,13 +23,14 @@ export default function AdminFestivals() {
   const [dates, setDates] = useState(['', ''])
   const [form, setForm] = useState('') // 'new', or the id of the festival being changed
 
-  const load = useCallback(() => adminFetch<{ festivals: Festival[]; now: string | null }>('/api/admin/festivals').then((data) => { setFestivals(data.festivals || []); setNow(data.now) }), [])
+  const show = useCallback((data: List) => { setFestivals(data.festivals || []); setNow(data.now) }, [])
+  const load = useCallback(() => adminFetch<List>('/api/admin/festivals').then(show), [show])
   useEffect(() => { load().catch((problem) => { setError(errorText(problem)); setFestivals([]) }) }, [load])
 
   const canEdit = useCanEdit()
   async function change(body: object, done: string, method: 'PATCH' | 'POST' | 'DELETE' = 'PATCH') {
     setBusy(true); setError(''); setMessage('')
-    try { await adminFetch('/api/admin/festivals', { method, body }); await load(); setMessage(done); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false) }
+    try { show(await adminFetch<List>('/api/admin/festivals', { method, body })); setMessage(done); return true } catch (problem) { setError(errorText(problem)); return false } finally { setBusy(false) }
   }
 
   return (

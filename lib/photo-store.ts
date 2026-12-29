@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { deleteBackup, isBackupReady, listBackup, readBackup, saveBackup } from '@/lib/backup-store'
 import { createAdminClient } from '@/lib/supabase/server'
 
@@ -39,7 +39,8 @@ export async function readFile(pathname: string): Promise<Blob | null> {
 }
 
 async function readMain(pathname: string): Promise<Blob | null> {
-  const { data, error } = await files().download(pathname)
+  // Supabase keeps copies of a file for a while and would still give the old one right after a change. A new address each time gets the real file.
+  const { data, error } = await files().download(pathname, { cacheNonce: randomUUID() })
   if (!error) return data
   if (isMissing(error)) return null
   // A missing file is sometimes reported without words: look in the folder before calling it a problem.
@@ -58,7 +59,7 @@ export async function saveFile(pathname: string, body: ArrayBuffer | string, con
     await files().remove([pathname]).catch(() => undefined)
     return createHash('md5').update(content).digest('hex')
   }
-  const save = () => files().upload(pathname, content, { contentType, upsert: overwrite })
+  const save = () => files().upload(pathname, content, { contentType, upsert: overwrite, cacheControl: '0' })
   let { error } = await save()
   if (error && /bucket not found/i.test(error.message)) {
     const made = await createAdminClient().storage.createBucket(FOLDER, { public: false })

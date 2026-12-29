@@ -1,6 +1,6 @@
 import { getAdminUser, getViewer } from '@/lib/admin-auth'
 import { cleanOwn, cleanSettings, getFestivalSettings, isRange, MOST_OWN, saveFestivalSettings } from '@/lib/festival-store'
-import { comingFestivals, festivalNow, isPercent, nepalDay } from '@/lib/festivals'
+import { comingFestivals, festivalNow, isPercent, nepalDay, type FestivalSettings } from '@/lib/festivals'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 
@@ -11,16 +11,18 @@ const denied = () => Response.json({ error: 'Admin access required' }, { status:
 export async function GET() {
   if (!(await getViewer())) return denied()
   const settings = await getFestivalSettings(true)
-  if (!settings) return noAnswer()
-  return Response.json({ festivals: comingFestivals(settings), now: festivalNow(settings)?.key ?? null }, { headers: { 'Cache-Control': 'no-store' } })
+  return settings ? answer(settings) : noAnswer()
 }
+const answer = (settings: FestivalSettings) => Response.json({ festivals: comingFestivals(settings), now: festivalNow(settings)?.key ?? null }, { headers: { 'Cache-Control': 'no-store' } })
 
 const WRONG_PERCENT = 'Choose an offer from 1% to 10%.'
 const WRONG_DAYS = 'The last day must be after the first day, and a festival can take 45 days at most.'
-async function save(settings: unknown) {
-  try { await saveFestivalSettings(cleanSettings(settings)) } catch (error) { console.error('Festival settings could not be saved', error); return Response.json({ error: 'This could not be saved. Please try again.' }, { status: 503 }) }
+/** Saves and answers with the new list, so the page shows exactly what was saved. */
+async function save(value: unknown) {
+  const settings = cleanSettings(value)
+  try { await saveFestivalSettings(settings) } catch (error) { console.error('Festival settings could not be saved', error); return Response.json({ error: 'This could not be saved. Please try again.' }, { status: 503 }) }
   refreshWebsite()
-  return Response.json({ ok: true })
+  return answer(settings)
 }
 
 /** Adds a festival of the team, or changes one when its id is sent. */

@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ShoppingBag } from 'lucide-react'
 import CheckoutDrawer from '@/components/CheckoutDrawer'
 import { canOrder, formatNPR, type CardProduct } from '@/lib/product-types'
+import { countOnSite } from '@/lib/site-count'
 
 export type CartLine = { product: CardProduct; quantity: number }
 export type Customer = { id: string; name: string; email: string; admin?: boolean; staff?: boolean }
@@ -162,6 +163,7 @@ export default function CartProvider({ children, loginOn = false }: { children: 
     : current.map((line) => (line.product.id === id ? { ...line, quantity: Math.min(MAX_QUANTITY, quantity) } : line))), [])
   const add = useCallback((product: CardProduct) => {
     if (!canOrder(product)) return
+    countOnSite('cart', product.slug)
     setLines((current) => current.some((line) => line.product.id === product.id)
       ? current.map((line) => (line.product.id === product.id ? { product, quantity: Math.min(MAX_QUANTITY, line.quantity + 1) } : line))
       : [...current, { product, quantity: 1 }])

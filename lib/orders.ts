@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
-import { sendMail, sendShopMail } from '@/lib/mail'
+import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { noteOrderMail } from '@/lib/notices'
 import { orderChannel } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
@@ -88,16 +88,16 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
 }
 
 /**
- * Emails about orders go to all active employees, because they answer the customers. The admin email gets none.
+ * Emails about orders go to all active employees, because they answer the customers: to the head, the others in CC. The admin email gets none.
  * Only when there is no employee, or the database does not answer, the shop's own email gets it: an order is never lost.
  */
 export async function mailOrderTeam(mail: { subject: string; text: string }) {
-  let team: string[] = []
+  let team: { email: string; level: string }[] = []
   try {
-    const { data } = await createAdminClient().from('employees').select('email').eq('is_active', true).order('email').limit(100)
-    team = (data || []).map((person) => person.email as string).filter(Boolean)
+    const { data } = await createAdminClient().from('employees').select('email,level').eq('is_active', true).order('email').limit(100)
+    team = (data || []).filter((person) => person.email)
   } catch { /* the shop's email gets it */ }
-  return team.length ? sendMail({ to: team, ...mail }) : sendShopMail(mail)
+  return team.length ? sendMail({ ...toTeam(team), ...mail }) : sendShopMail(mail)
 }
 
 /** Tells the team about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */

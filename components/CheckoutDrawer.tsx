@@ -11,6 +11,7 @@ import { chargeFor, FREE_DELIVERY_FROM } from '@/lib/delivery-places'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
 import { openWhatsApp } from '@/lib/open-whatsapp'
+import { countOnSite } from '@/lib/site-count'
 import { siteConfig } from '@/lib/site-config'
 
 type Result = { orderNumber: string | null; subtotal: number; deliveryCharge: number | null; received: boolean; whatsappLink: string; phone: string }
@@ -51,7 +52,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     return () => { document.body.style.overflow = overflow }
   }, [])
 
-  useEffect(() => { setInApp(isInsideSocialApp()) }, [])
+  useEffect(() => { setInApp(isInsideSocialApp()); countOnSite('checkout') }, [])
   // On a new phone or computer, the delivery details used last time come from the account.
   const userId = user?.id
   useEffect(() => {
@@ -79,11 +80,12 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     if (!normalizePhone(details.phone)) { setError('Enter a valid mobile number, for example 98XXXXXXXX.'); phoneInput.current?.focus(); return }
     if (!details.place) { setError('Choose your nearest delivery place from the list.'); document.getElementById('delivery-place')?.focus(); return }
     setBusy(true)
+    const goChat = byWhatsApp && !isInsideSocialApp()
     try {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...details, website, total: subtotal, delivery: charge, items: available.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
+        body: JSON.stringify({ ...details, website, total: subtotal, delivery: charge, channel: goChat ? 'whatsapp' : 'website', items: available.map((line) => ({ id: line.product.id, slug: line.product.slug, quantity: line.quantity })) }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -101,10 +103,12 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
       setResult({ ...data, phone: details.phone })
       // Only when nothing reached the team, the cart stays: the customer still has to send the order.
       if (data.received) onOrdered()
-      // WhatsApp comes first. Without the tick, or when it does not open, the order stays a website order and the team calls.
-      if (byWhatsApp && !isInsideSocialApp()) {
+      // The order is in Orders already, with its tag, so the customer may leave now and never come back.
+      // Only when WhatsApp does not open, the tag changes to website and the team calls.
+      if (goChat) {
+        let failed = false
         setChat('opening')
-        openWhatsApp(data.whatsappLink, () => tagOrder(data.orderNumber, 'whatsapp'), () => setChat('failed'))
+        openWhatsApp(data.whatsappLink, () => (failed ? tagOrder(data.orderNumber, 'whatsapp') : setChat('open')), () => { failed = true; tagOrder(data.orderNumber, 'website'); setChat('failed') })
       }
     } catch (problem) {
       // The browser reports a lost connection as a TypeError, in words that mean nothing to a customer.
@@ -182,7 +186,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
               {/* Next to the button, so that it is always on the screen. */}
               {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder.link && <a href={firstOrder.link} onClick={() => tagOrder(firstOrder.number, 'whatsapp')} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
               {charge !== null && <p aria-live="polite" className="mb-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{charge ? `With ${formatNPR(charge)} delivery` : 'Delivery is free'}</span><strong>{formatNPR(subtotal + charge)}</strong></p>}
-              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl bg-muted p-3 text-sm"><input type="checkbox" checked={byWhatsApp} onChange={(event) => setByWhatsApp(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="font-semibold">Send my order on WhatsApp</span><span className="mt-0.5 block text-muted-foreground">{byWhatsApp ? 'WhatsApp opens with your order already typed. Just press Send.' : 'Our team calls you on your mobile number instead.'}</span></span></label>
+              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl bg-muted p-3 text-sm"><input type="checkbox" checked={byWhatsApp} onChange={(event) => setByWhatsApp(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="font-semibold">Send my order on WhatsApp</span><span className="mt-0.5 block text-muted-foreground">{byWhatsApp ? 'We save your order first. Then WhatsApp opens with it already typed. Just press Send.' : 'Our team calls you on your mobile number instead.'}</span></span></label>
               <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><ShoppingBag className="size-4" aria-hidden="true" />{busy ? 'Placing your order…' : byWhatsApp ? 'Place order on WhatsApp' : 'Place order'}</button>
               <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We first confirm the stock with you.</p>
             </div>

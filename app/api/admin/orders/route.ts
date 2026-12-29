@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminUser, getViewer } from '@/lib/admin-auth'
-import { dispatchOrderAlerts, mailWaitingOrders, ORDER_STATUSES, type OrderRow } from '@/lib/orders'
+import { normalizePhone, text } from '@/lib/form-input'
+import { dispatchOrderAlerts, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
 import { orderChannel } from '@/lib/order-channel'
+import { canOrder } from '@/lib/product-types'
+import { getProducts } from '@/lib/products'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
@@ -62,6 +66,48 @@ export async function GET(request: Request) {
 
 const notSaved = () => Response.json({ error: 'The change was not saved. Please try again.' }, { status: 503 })
 const changedMeanwhile = (order?: OrderRow) => Response.json({ error: order?.status === 'cancelled' && order.status_history?.findLast((entry) => entry.status === 'cancelled')?.by === 'customer' ? `The customer cancelled order ${order.order_number}. Please do not send it.` : 'This order was changed a moment ago. Please look at it again.' }, { status: 409 })
+
+/** An admin adds an order that came as a normal WhatsApp message or a call, so that every order is in one list. */
+export async function POST(request: Request) {
+  const admin = await getAdminUser()
+  if (!admin) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
+  const body = await request.json().catch(() => null)
+  const wrong = (error: string, status = 400) => Response.json({ error }, { status })
+  const name = text(body?.name, 80), phone = normalizePhone(body?.phone), location = text(body?.location, 300)
+  if (name.length < 2) return wrong('Enter the name of the customer.')
+  if (!phone) return wrong('Enter a valid mobile number, for example 98XXXXXXXX.')
+  if (location.length < 3) return wrong('Enter where to deliver.')
+  const charge = body.charge ?? null
+  if (charge !== null && (!Number.isInteger(charge) || charge < 0 || charge > 100_000)) return wrong('Enter the delivery charge as a whole number, or leave it empty.')
+
+  const catalogue = new Map((await getProducts()).map((product) => [product.slug, product]))
+  const items: OrderItem[] = []
+  for (const entry of Array.isArray(body.items) ? body.items.slice(0, 50) : []) {
+    const product = catalogue.get(String(entry?.slug ?? '')), quantity = Number(entry?.quantity)
+    if (!product || !canOrder(product) || product.price === null) return wrong(`${product?.name || 'One product'} is sold out or not on the website any more.`, 409)
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) return wrong('Choose an amount from 1 to 20 for each product.')
+    if (!items.some((item) => item.id === product.id)) items.push({ id: product.id, slug: product.slug, name: product.name, size: product.size, price: product.price, quantity })
+  }
+  if (!items.length) return wrong('Choose at least one product.')
+  const db = createAdminClient(), now = new Date(), same = (list: OrderItem[]) => list.map((item) => `${item.slug} x${item.quantity}`).sort().join('|')
+  const { data: open, error: readError } = await db.from('website_orders').select('*').eq('customer_phone', phone).gte('created_at', new Date(now.getTime() - 2 * 86_400_000).toISOString()).limit(50)
+  if (readError) return notSaved()
+  const there = ((open || []) as OrderRow[]).find((order) => !order.deleted_at && order.status !== 'cancelled' && same(order.items) === same(items))
+  if (there) return wrong(`This order is already in Orders: ${there.order_number}.`, 409)
+  const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0), at = now.toISOString(), by = admin.email || 'admin'
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const { data, error } = await db.from('website_orders').insert({
+      order_number: newOrderNumber(), customer_name: name, customer_phone: phone, location, landmark: '', note: text(body.note, 500), payment_method: 'whatsapp', items, subtotal, delivery_charge: charge, status: 'accepted',
+      status_history: [{ status: 'received', at, by }, { status: body.channel === 'website' ? 'website' : 'whatsapp', at, by }, { status: 'accepted', at, by }],
+      once_key: createHash('sha256').update(`team|${phone}|${new Date(now.getTime() + 345 * 60_000).toISOString().slice(0, 10)}|${same(items)}`).digest('hex'),
+    }).select('order_number').single()
+    if (!error) return Response.json({ number: data.order_number, total: subtotal }, { status: 201 })
+    if (error.code === '23505' && error.message.includes('website_orders_once_idx')) return wrong('This order was added a moment ago. Refresh the list.', 409)
+    if (error.code !== '23505') { console.error('Order could not be added', error.code); break }
+  }
+  return notSaved()
+}
 
 export async function PATCH(request: Request) {
   const admin = await getAdminUser()

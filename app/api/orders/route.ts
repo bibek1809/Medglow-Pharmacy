@@ -132,7 +132,8 @@ export async function POST(request: Request) {
         items,
         subtotal,
         ...(withCharge ? { delivery_charge: deliveryCharge } : {}),
-        status_history: [{ status: 'received', at: now }],
+        // Saved together with the order: a customer who goes to WhatsApp may never come back to this page.
+        status_history: [{ status: 'received', at: now }, ...(user && body.channel === 'whatsapp' ? [{ status: 'whatsapp', at: now, by: 'customer' }] : [])],
         user_id: user?.id ?? null,
         once_key,
       }).select('*').single()

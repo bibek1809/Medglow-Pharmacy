@@ -3,10 +3,10 @@
 import Link from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, IdCard, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
-export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; count?: number }
+export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
 
 // The portal has two sections. Website: orders and everything on the website. HRIS: staff, schedule, leave and attendance.
 const WEBSITE: MenuItem[] = [
@@ -22,6 +22,7 @@ const WEBSITE: MenuItem[] = [
   { href: '/admin/blog', label: 'Blog', icon: PenLine },
   { href: '/admin/brands', label: 'Brands', icon: Tag },
   { href: '/admin/reports', label: 'Reports', icon: ChartColumn },
+  { href: '/admin/numbers', label: 'Website numbers', icon: Gauge, adminOnly: true, superOnly: true },
   { href: '/admin/whatsapp', label: 'WhatsApp alerts', icon: Smartphone, adminOnly: true },
 ]
 const HRIS: MenuItem[] = [
@@ -41,12 +42,12 @@ export const useOnlyDetails = () => useContext(DetailsContext)
 /** False for employees in the website section: they look, admins change. The server checks it again. */
 export const useCanEdit = () => useContext(EditContext)
 
-export default function AdminShell({ email, admin, partTime = false, staff = false, children }: { email: string; admin: boolean; partTime?: boolean; staff?: boolean; children: ReactNode }) {
+export default function AdminShell({ email, admin, superAdmin = false, partTime = false, staff = false, children }: { email: string; admin: boolean; superAdmin?: boolean; partTime?: boolean; staff?: boolean; children: ReactNode }) {
   const pathname = usePathname() || ''
   const hris = HRIS.some((item) => isOpen(pathname, item.href))
-  const adminPage = hris || pathname.startsWith('/admin/whatsapp')
+  const adminPage = hris || pathname.startsWith('/admin/whatsapp') || pathname.startsWith('/admin/numbers')
   const details = partTime && isOpen(pathname, '/admin/products'), delivery = isOpen(pathname, '/admin/delivery'), canEdit = admin || details || delivery
-  const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => admin || !item.adminOnly)
+  const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => (admin || !item.adminOnly) && (superAdmin || !item.superOnly))
 
   return (
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>

@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { isStaffTable, isStaffWork, staffCleanOld, staffTable } from '@/lib/staff-db'
 import { fetchWithTimeout, supabaseAnonKey, supabaseUrl } from '@/lib/supabase/env'
 
 /**
@@ -54,9 +55,10 @@ export async function signOutHere() {
 /**
  * Admin client using service role key to bypass RLS policies.
  * Use ONLY for server-side admin operations.
+ * The staff tables are in another database (lib/staff-db.ts). Without STAFF_DATABASE_URL everything is in Supabase.
  */
 export function createAdminClient() {
-  return createSupabaseClient(
+  const client = createSupabaseClient(
     supabaseUrl!,
     supabaseServiceRoleKey!,
     {
@@ -67,4 +69,8 @@ export function createAdminClient() {
       },
     },
   )
+  const from = client.from.bind(client), rpc = client.rpc.bind(client)
+  client.from = ((table: string) => (isStaffTable(table) ? staffTable(table) : from(table))) as typeof client.from
+  client.rpc = ((name: string, values?: Record<string, unknown>, ...rest: []) => (isStaffWork(name) ? staffCleanOld(String(values?.p_before)) : rpc(name, values, ...rest))) as typeof client.rpc
+  return client
 }

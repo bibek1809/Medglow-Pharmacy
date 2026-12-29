@@ -20,6 +20,12 @@ export function sendShopMail({ subject, text, keep }: { subject: string; text: s
   return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text, keep })
 }
 
+/** An email to the team goes to the head, and to everybody else as a copy (CC). Without a head it goes to all of them. */
+export function toTeam(people: { email: string; level: string }[]) {
+  const heads = people.filter(({ level }) => level === 'head').map(({ email }) => email), others = people.filter(({ level }) => level !== 'head').map(({ email }) => email)
+  return heads.length ? { to: heads, cc: others } : { to: others }
+}
+
 /** For words that people typed: they can never become a link or code in an email. */
 export const safeHtml = (words: string) => words.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 

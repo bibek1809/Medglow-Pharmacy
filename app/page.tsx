@@ -1,11 +1,10 @@
 import Link from '@/components/AppLink'
-import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
+import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, ShoppingBag, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
 import { FestivalFall } from '@/components/FestivalDecor'
 import IngredientShelf from '@/components/IngredientShelf'
 import OurPromise from '@/components/OurPromise'
 import WaveEdge from '@/components/WaveEdge'
-import { WhatsAppIcon } from '@/components/BrandIcons'
 import { PackDrawing } from '@/components/ProductCardArt'
 import ProductRow from '@/components/ProductRow'
 import Rise from '@/components/Rise'
@@ -39,7 +38,7 @@ export const metadata = {
 
 /** The four things customers do most, right under the header. */
 const TASKS = [
-  { href: `${siteConfig.whatsapp}?text=${encodeURIComponent('Hello MedGlow, I would like to order.')}`, label: 'WhatsApp order', Icon: WhatsAppIcon },
+  { href: '/shop', label: 'Order now', Icon: ShoppingBag },
   { href: '/how-to-order', label: 'How to order', Icon: Package },
   { href: '/routine', label: 'Find my routine', Icon: Sparkles },
   { href: '/camps', label: 'Health camps', Icon: CalendarHeart },

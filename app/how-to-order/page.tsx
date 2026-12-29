@@ -29,7 +29,7 @@ export default function HowToOrderPage() {
         </ol>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href="/shop" className="btn btn-primary">Shop products</Link>
-          <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Order by chat</a>
+          <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Ask a question</a>
         </div>
         <section className="mt-10 rounded-2xl border border-border p-5" aria-labelledby="damaged-title"><h2 id="damaged-title" className="text-lg font-semibold">Something arrived damaged?</h2><p className="mt-1 leading-relaxed text-muted-foreground">We change a damaged product. Open <Link href="/account" className="text-link">My account</Link>, choose the order and send us its details on WhatsApp with a photo of the damage, or call {siteConfig.phoneLabel}. We do not take back products for other reasons.</p></section>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
