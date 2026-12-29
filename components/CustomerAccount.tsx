@@ -10,7 +10,7 @@ import { WhatsAppIcon } from '@/components/BrandIcons'
 import { formatNPR } from '@/lib/product-types'
 import { siteConfig } from '@/lib/site-config'
 
-type Order = { number: string; status: string; statusLabel: string; subtotal: number; date: string; mayCancel: boolean; items: { name: string; quantity: number }[]; again: CartLine[] }
+type Order = { number: string; status: string; statusLabel: string; subtotal: number; deliveryCharge: number | null; date: string; mayCancel: boolean; items: { name: string; quantity: number }[]; again: CartLine[] }
 type Booking = { id: string; booking_number: string; camp_title: string; when: string; full_name: string; status: string }
 
 /** Opens a chat with the shop, with the details of the order already typed. */
@@ -86,7 +86,7 @@ export default function CustomerAccount() {
                   <li key={order.number} className="panel">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h3 className="font-semibold">{order.number}{order.status === 'cancelled' && <span className="ml-2 rounded-full bg-red-50 px-2.5 py-0.5 text-sm font-medium text-red-800">Cancelled</span>}</h3><p className="text-sm text-muted-foreground">{new Date(order.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
                     <ul className="mt-4 space-y-1 text-sm">{order.items.map((item, index) => <li key={index}>{item.name} × {item.quantity}</li>)}</ul>
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p><strong>{formatNPR(order.subtotal)}</strong> <span className="text-sm text-muted-foreground">+ delivery</span></p>{order.again.length > 0 && <button type="button" onClick={() => orderAgain(order)} className="btn btn-outline"><RotateCcw className="size-4" aria-hidden="true" />Order again</button>}</div>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><p><strong>{formatNPR(order.subtotal + Number(order.deliveryCharge ?? 0))}</strong> <span className="text-sm text-muted-foreground">{order.deliveryCharge === null ? '+ delivery' : Number(order.deliveryCharge) ? `with ${formatNPR(Number(order.deliveryCharge))} delivery` : 'with free delivery'}</span></p>{order.again.length > 0 && <button type="button" onClick={() => orderAgain(order)} className="btn btn-outline"><RotateCcw className="size-4" aria-hidden="true" />Order again</button>}</div>
                     {note?.number === order.number && <p role={note.bad ? 'alert' : 'status'} className={`mt-4 ${note.bad ? 'note-error' : 'note-ok'}`}>{note.text}</p>}
                     {askNumber === order.number
                       ? <div role="alert" className="mt-4 rounded-xl border border-border bg-muted p-4 text-sm"><p className="font-medium">Cancel this order?</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => cancel(order.number)} className="btn btn-small bg-red-700 text-white hover:bg-red-800">{busy ? 'Cancelling…' : 'Yes, cancel it'}</button><button type="button" disabled={busy} onClick={() => setAskNumber('')} className="btn btn-outline btn-small">Keep it</button></div></div>

@@ -3,7 +3,7 @@
 import Link from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, IdCard, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Users, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, IdCard, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; count?: number }
@@ -12,6 +12,7 @@ export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnl
 const WEBSITE: MenuItem[] = [
   { href: '/admin', label: 'Today', icon: House },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
+  { href: '/admin/delivery', label: 'Delivery places', icon: Truck },
   { href: '/admin/carts', label: 'Carts', icon: ShoppingCart },
   { href: '/admin/messages', label: 'Messages', icon: MessageSquare },
   { href: '/admin/camps', label: 'Camps', icon: CalendarCheck },
@@ -44,14 +45,14 @@ export default function AdminShell({ email, admin, partTime = false, staff = fal
   const pathname = usePathname() || ''
   const hris = HRIS.some((item) => isOpen(pathname, item.href))
   const adminPage = hris || pathname.startsWith('/admin/whatsapp')
-  const details = partTime && isOpen(pathname, '/admin/products'), canEdit = admin || details
+  const details = partTime && isOpen(pathname, '/admin/products'), delivery = isOpen(pathname, '/admin/delivery'), canEdit = admin || details || delivery
   const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => admin || !item.adminOnly)
 
   return (
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>
       {!admin && adminPage
         ? <><AdminHeading title="Only for admins" text="You cannot open this page." /><a href="/staff" className="btn btn-primary">My staff page</a></>
-        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
+        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{delivery ? 'Everybody in the team can add places and delivery charges here. Customers see a change at once, and your name stays with it.' : details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
     </TeamFrame>
   )
 }

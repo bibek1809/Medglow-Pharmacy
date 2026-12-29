@@ -94,7 +94,7 @@ export default async function ProductPage({ params }: Props) {
             {facts.length > 0 && <dl className="mt-8 divide-y divide-border border-y border-border text-sm">{facts.map(([label, value]) => <div key={label} className="grid grid-cols-[8rem_1fr] gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl>}
             {product.howToUse && <section className="mt-7"><h2 className="font-semibold">How to use</h2><p className="mt-1.5 leading-relaxed text-muted-foreground">{product.howToUse}</p></section>}
             <ul className="mt-7 space-y-3 rounded-2xl bg-muted p-5 text-sm">
-              <li className="flex gap-3"><Truck className="size-5 shrink-0 text-primary" aria-hidden="true" />Delivery charge and time are confirmed by phone before you pay.</li>
+              <li className="flex gap-3"><Truck className="size-5 shrink-0 text-primary" aria-hidden="true" />You see the delivery charge at checkout, or we tell you by phone before you pay.</li>
               <li className="flex gap-3"><MapPin className="size-5 shrink-0 text-primary" aria-hidden="true" />Or pick it up at {siteConfig.address}.</li>
               <li className="flex gap-3"><ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />Read the pack first. Ask our pharmacist if you have an allergy, or are pregnant or breastfeeding.</li>
             </ul>

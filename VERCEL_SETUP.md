@@ -90,7 +90,7 @@ Every order is emailed to the shop and to the customer, so nobody needs WhatsApp
 
 Every Saturday the website moves its own sent emails older than 30 days to the Gmail Trash (`lib/mail-clean.ts`), with the same app password. It only touches emails with its invisible mark `X-MedGlow`. Star an email in Gmail to keep it.
 
-Run `20261229000000_part_time_and_wishes.sql` and `20261229100000_sales_record.sql` in Supabase before this version goes live. The delivery places in `public/delivery-places.json` are a saved copy of the public list on nepalcanmove.com/locations.
+Run `20261229000000_part_time_and_wishes.sql` and `20261229100000_sales_record.sql` in Supabase before this version goes live. The delivery places in `public/delivery-places.json` are a saved copy of the public list on nepalcanmove.com/locations. Everybody in the team can add places and set delivery charges in Admin, Delivery places. They are kept in `settings/delivery.json` in the private storage.
 
 ## 10. What is saved for signed-in customers
 - Cart: Supabase, table `customer_carts`.

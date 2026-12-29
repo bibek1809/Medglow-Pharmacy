@@ -8,6 +8,9 @@ create table if not exists public.sales_records (
   items jsonb not null default '[]'::jsonb,
   total numeric(12,2) not null
 );
+-- What the customer pays for the delivery. Empty: the team tells it on the phone.
+alter table public.sales_records add column if not exists delivery_charge numeric(12,2);
+alter table public.website_orders add column if not exists delivery_charge numeric(12,2);
 alter table public.sales_records enable row level security;
 revoke all on public.sales_records from anon, authenticated;
 grant select, insert, update, delete on public.sales_records to service_role;
@@ -18,7 +21,7 @@ language plpgsql security invoker set search_path = '' as $$
 begin
   if new.is_test then return null; end if;
   if new.status = 'delivered' then
-    insert into public.sales_records (order_number, ordered_at, items, total) values (new.order_number, new.created_at, new.items, new.subtotal)
+    insert into public.sales_records (order_number, ordered_at, items, total, delivery_charge) values (new.order_number, new.created_at, new.items, new.subtotal, new.delivery_charge)
     on conflict (order_number) do nothing;
   else
     delete from public.sales_records where order_number = new.order_number;

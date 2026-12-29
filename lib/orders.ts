@@ -29,6 +29,7 @@ export type OrderRow = {
   payment_method: string
   items: OrderItem[]
   subtotal: number
+  delivery_charge?: number | null
   status: OrderStatus
   status_history: { status: string; at: string; by?: string }[]
   alert_status: string
@@ -57,7 +58,14 @@ export function itemsSummary(items: OrderItem[]) {
   return items.map((item) => `${item.name} x${item.quantity}`).join(', ')
 }
 
-type WhatsAppOrder = Pick<OrderRow, 'items' | 'subtotal' | 'customer_name' | 'customer_phone' | 'location' | 'landmark' | 'note'> & { order_number: string | null }
+/** The total with the delivery, when the charge was known while ordering. */
+export const orderTotal = (order: Pick<OrderRow, 'subtotal' | 'delivery_charge'>) => Number(order.subtotal) + Number(order.delivery_charge ?? 0)
+const hasCharge = (order: Pick<OrderRow, 'delivery_charge'>) => order.delivery_charge !== null && order.delivery_charge !== undefined
+const totalLines = (order: Pick<OrderRow, 'subtotal' | 'delivery_charge'>) => (hasCharge(order)
+  ? [`Delivery: ${Number(order.delivery_charge) ? formatRs(Number(order.delivery_charge)) : 'free'}`, `Total: ${formatRs(orderTotal(order))}`]
+  : [`Total: ${formatRs(order.subtotal)} + delivery`])
+
+type WhatsAppOrder = Pick<OrderRow, 'items' | 'subtotal' | 'delivery_charge' | 'customer_name' | 'customer_phone' | 'location' | 'landmark' | 'note'> & { order_number: string | null }
 
 /** Opens a chat with the shop, with the whole order already typed. The customer only has to press Send. */
 export function customerWhatsAppLink(order: WhatsAppOrder) {
@@ -65,7 +73,7 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
     `Namaste MedGlow Pharmacy, I would like to place ${order.order_number ? `order ${order.order_number}` : 'an order'} from the website.`,
     '',
     ...order.items.map((item) => `• ${item.name} × ${item.quantity} — ${formatRs(item.price * item.quantity)}`),
-    `Total: ${formatRs(order.subtotal)} + delivery`,
+    ...totalLines(order),
     '',
     `Name: ${order.customer_name}`,
     `Phone: +${order.customer_phone}`,
@@ -73,7 +81,7 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
     ...(order.landmark ? [`Landmark: ${order.landmark}`] : []),
     ...(order.note ? [`Note: ${order.note}`] : []),
     '',
-    'Please confirm stock, delivery charge and payment.',
+    hasCharge(order) ? 'Please confirm stock and payment.' : 'Please confirm stock, delivery charge and payment.',
   ]
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
 }
@@ -81,15 +89,15 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
 /** Tells the shop about every order by email, so it does not depend on WhatsApp. Returns false when the email did not go out. */
 export async function mailNewOrder(order: WhatsAppOrder) {
   const sent = await sendShopMail({
-    subject: `New order ${order.order_number || 'without a number'}: ${formatRs(order.subtotal)}, ${order.customer_name}`,
+    subject: `New order ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
       `${order.customer_name} placed an order on the website.`, '',
       ...(order.order_number ? [`Order: ${order.order_number}`] : ['The database did not answer, so this order is NOT in Orders. Please keep this email.']),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
-      `Total: ${formatRs(order.subtotal)} + delivery`, '',
+      ...totalLines(order), '',
       `Phone: +${order.customer_phone}`, `Address: ${order.location}`,
       ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
-      'Please call the customer to confirm the stock, the delivery charge and the payment. They may not have WhatsApp.', '',
+      `Please call the customer to confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment. They may not have WhatsApp.`, '',
       `${siteConfig.url}/admin/orders`,
     ].join('\n'),
   }).catch(() => false)
@@ -105,8 +113,8 @@ export function mailCustomer(email: string, order: WhatsAppOrder) {
       `Namaste ${order.customer_name},`, '', 'Thank you. We have your order.', '',
       ...(order.order_number ? [`Order: ${order.order_number}`] : []),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
-      `Total: ${formatRs(order.subtotal)} + delivery`, `Deliver to: ${order.location}`, '',
-      `Our team calls you on +${order.customer_phone} to confirm the stock, the delivery charge and how to pay. You pay nothing before that.`, '',
+      ...totalLines(order), `Deliver to: ${order.location}`, '',
+      `Our team calls you on +${order.customer_phone} to confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and how to pay. You pay nothing before that.`, '',
       ...(order.order_number ? ['See the order, or cancel it until our team accepts it:', `${siteConfig.url}/account`, ''] : []),
       `If something arrives damaged, we change it. Send us a photo on WhatsApp or call ${siteConfig.phoneLabel}.`, '',
       'You did not order this? Please reply to this email.', '', 'MedGlow Pharmacy', siteConfig.address,
@@ -131,7 +139,7 @@ export async function dispatchOrderAlerts(orderId: string) {
     customerPhone: order.customer_phone,
     location: [order.location, order.landmark].filter(Boolean).join(', '),
     itemsText: itemsSummary(order.items),
-    total: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(order.subtotal),
+    total: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(orderTotal(order)),
   }
   const results: SendResult[] = []
   for (const person of staff) {
@@ -188,7 +196,7 @@ export async function claimOrder(orderNumber: string, phone: string) {
     '',
     ...order.items.map((item) => `• ${item.name}${item.size ? ` (${item.size})` : ''} × ${item.quantity} = ${formatRs(item.price * item.quantity)}`),
     '',
-    `Total: ${formatRs(order.subtotal)} + delivery`,
+    ...totalLines(order),
     order.note ? `Note: ${order.note}` : '',
     `Chat with customer: https://wa.me/${order.customer_phone}`,
   ].filter((line, index, all) => line !== '' || (all[index - 1] ?? '') !== '')

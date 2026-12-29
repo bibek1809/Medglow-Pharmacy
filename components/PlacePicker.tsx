@@ -1,19 +1,35 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MapPin } from 'lucide-react'
-import { findPlaces, OTHER_PLACE, placeName, PLACES_URL, type Place } from '@/lib/delivery-places'
+import { findPlaces, NO_DELIVERY, openPlaces, OTHER_PLACE, placeName, PLACES_URL, type Delivery, type Place } from '@/lib/delivery-places'
+
+/** The places to choose from and what the delivery costs. Only loaded when the customer gets to the address. */
+export function useDelivery(on: boolean) {
+  const [courier, setCourier] = useState<Place[] | null>(null)
+  const [delivery, setDelivery] = useState<Delivery | null>(null)
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(async () => {
+    const get = async (url: string) => { const response = await fetch(url); if (!response.ok) throw new Error(); return response.json() }
+    // Without the charges, the places still work: then the team tells the charge on the phone.
+    const [list, own] = await Promise.all([get(PLACES_URL).catch(() => null), get('/api/delivery').catch(() => NO_DELIVERY)])
+    setDelivery(own)
+    if (list) setCourier(list); else setFailed(true)
+  }, [])
+  useEffect(() => { if (on) load() }, [on, load])
+  const places = useMemo(() => (courier && delivery ? openPlaces(courier, delivery) : null), [courier, delivery])
+  /** The server knows a newer charge than this page. */
+  const setCharge = useCallback((code: string, charge: number | null) => setDelivery((value) => {
+    const charges = { ...value?.charges }
+    if (charge === null) delete charges[code]; else charges[code] = charge
+    return { ...(value || NO_DELIVERY), charges }
+  }), [])
+  return { places, delivery: delivery || NO_DELIVERY, failed, load, setCharge }
+}
 
 /** The customer types a tole, town or district and chooses the nearest place a courier goes to. */
-export default function PlacePicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
-  const [places, setPlaces] = useState<Place[] | null>(null)
-  const [failed, setFailed] = useState(false)
+export default function PlacePicker({ value, onChange, places, failed }: { value: string; onChange: (code: string) => void; places: Place[] | null; failed: boolean }) {
   const [typed, setTyped] = useState('')
-  useEffect(() => {
-    let stopped = false
-    fetch(PLACES_URL).then((response) => { if (!response.ok) throw new Error(); return response.json() }).then((list: Place[]) => { if (!stopped) setPlaces(list) }).catch(() => { if (!stopped) setFailed(true) })
-    return () => { stopped = true }
-  }, [])
   const found = useMemo(() => findPlaces(places || [], typed), [places, typed])
   const chosen = places?.find(([code]) => code === value)
   // A saved place that a courier no longer goes to has to be chosen again. Without the list, nobody is stopped from ordering.

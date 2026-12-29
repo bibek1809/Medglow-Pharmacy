@@ -6,12 +6,12 @@ import { getCustomer } from '@/lib/customer'
 import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
 import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
-import { OTHER_PLACE, placeName, type Place } from '@/lib/delivery-places'
+import { chargeFor, openPlaces, OTHER_PLACE, placeName, NO_DELIVERY } from '@/lib/delivery-places'
+import { COURIER_PLACES, getDelivery } from '@/lib/delivery-store'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { isWhatsAppConfigured } from '@/lib/whatsapp'
 import { formatNPR } from '@/lib/product-types'
-import places from '@/public/delivery-places.json'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,14 +48,15 @@ export async function POST(request: Request) {
   const area = text(body.location, 200)
   // A page that was opened before places existed sends none.
   const place = body.place === undefined ? '' : text(body.place, 12)
-  const known = (places as Place[]).find(([code]) => code === place)
+  const delivery = place ? await getDelivery() : null
+  const known = openPlaces(COURIER_PLACES, delivery ?? NO_DELIVERY).find(([code]) => code === place)
   const location = [area, known ? placeName(known) : place === OTHER_PLACE ? 'place not in the courier list' : ''].filter(Boolean).join(' · ')
   const landmark = text(body.landmark, 200)
   const note = text(body.note, 500)
   if (name.length < 2) return Response.json({ error: 'Please enter your name.' }, { status: 400 })
   if (!phone) return Response.json({ error: 'Please enter a valid Nepali mobile number (98XXXXXXXX or 97XXXXXXXX).' }, { status: 400 })
   if (area.length < 3) return Response.json({ error: 'Please enter your delivery location (area, tole, ward).' }, { status: 400 })
-  if (body.place !== undefined && !known && place !== OTHER_PLACE) return Response.json({ error: 'Please choose your nearest delivery place from the list.' }, { status: 400 })
+  if (body.place !== undefined && !known && place !== OTHER_PLACE) return Response.json({ error: 'Please choose your nearest delivery place from the list.', placeGone: true }, { status: 400 })
 
   const requested = Array.isArray(body.items) ? body.items.slice(0, 50) : []
   if (!requested.length) return Response.json({ error: 'Your cart is empty.' }, { status: 400 })
@@ -88,6 +89,15 @@ export async function POST(request: Request) {
     prices: items.map(({ slug }) => { const product = bySlug.get(slug)!; return { slug, price: product.price, oldPrice: product.oldPrice ?? null } }),
   }, { status: 409 })
 
+  // The charge counts only when the customer saw it. Otherwise the team tells it on the phone.
+  const charge = delivery && known ? chargeFor(delivery, place, subtotal) : null
+  const seen = typeof body.delivery === 'number' || body.delivery === null ? (body.delivery as number | null) : undefined
+  if (delivery && known && seen !== undefined && seen !== charge) return Response.json({
+    error: charge === null ? `The delivery charge to ${placeName(known)} is not fixed any more. We tell it by phone. If that is fine for you, press the button again.` : `The delivery to ${placeName(known)} costs ${charge ? formatNPR(charge) : 'nothing'} now. The new total is ${formatNPR(subtotal + charge)}. If that is fine for you, press the button again.`,
+    deliveryCharge: charge,
+  }, { status: 409 })
+  const deliveryCharge = seen === undefined ? null : charge
+
   // The team gets every order in the admin page and by email. A database problem must never lose one:
   // then the email alone brings it, and if that fails too, the customer is asked to send it on WhatsApp or to call.
   let saved: OrderRow | null = null
@@ -109,7 +119,8 @@ export async function POST(request: Request) {
     // The database refuses a second order with the same key, also when the button is pressed on two devices at once.
     const nepalDay = new Date(Date.now() + 345 * 60_000).toISOString().slice(0, 10)
     const once_key = createHash('sha256').update(`${user?.id || phone}|${nepalDay}|${wanted}`).digest('hex')
-    for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
+    let withCharge = true
+    for (let attempt = 0; attempt < 4 && !saved; attempt += 1) {
       const { data, error } = await db.from('website_orders').insert({
         order_number: newOrderNumber(),
         customer_name: name,
@@ -120,6 +131,7 @@ export async function POST(request: Request) {
         payment_method: 'whatsapp',
         items,
         subtotal,
+        ...(withCharge ? { delivery_charge: deliveryCharge } : {}),
         status_history: [{ status: 'received', at: now }],
         user_id: user?.id ?? null,
         once_key,
@@ -129,6 +141,8 @@ export async function POST(request: Request) {
         const first = await findSame()
         if (first) return alreadyOrdered(first, user?.id)
         break
+      } else if (withCharge && ['PGRST204', '42703'].includes(error.code)) {
+        withCharge = false // The database does not know charges yet. The order matters more; the emails still say it.
       } else if (error.code !== '23505') {
         console.error('Order insert failed', error.code, error.message)
         break
@@ -142,12 +156,12 @@ export async function POST(request: Request) {
   const orderId = saved?.id
   if (orderId && isWhatsAppConfigured()) after(() => dispatchOrderAlerts(orderId).catch((error) => console.error('Order alert failed', error)))
 
-  const order = { order_number: saved?.order_number ?? null, items, subtotal, customer_name: name, customer_phone: phone, location, landmark, note }
+  const order = { order_number: saved?.order_number ?? null, items, subtotal, delivery_charge: deliveryCharge, customer_name: name, customer_phone: phone, location, landmark, note }
   let received = true
   if (saved) after(() => mailNewOrder(order))
   else received = await mailNewOrder(order)
   // Never told "we have your order" when nothing reached the team.
   const email = user?.email
   if (received && email) after(() => mailCustomer(email, order))
-  return Response.json({ orderNumber: order.order_number, subtotal, received, whatsappLink: customerWhatsAppLink(order) }, { status: 201 })
+  return Response.json({ orderNumber: order.order_number, subtotal, deliveryCharge, received, whatsappLink: customerWhatsAppLink(order) }, { status: 201 })
 }

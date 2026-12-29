@@ -10,7 +10,7 @@ import { formatNPR } from '@/lib/product-types'
 type Item = { name: string; size: string; price: number; quantity: number }
 type Order = {
   id: string; order_number: string; customer_name: string; customer_phone: string; location: string; landmark: string; note: string
-  payment_method: string; items: Item[]; subtotal: number; status: string; alert_status: string
+  payment_method: string; items: Item[]; subtotal: number; delivery_charge?: number | null; status: string; alert_status: string
   alert_results: { to: string; ok: boolean; error?: string }[]; claimed_by_name: string | null; claimed_at: string | null; is_test: boolean; created_at: string
   status_history?: { status: string; at: string; by?: string }[]
   deleted_at?: string | null; deleted_by?: string | null
@@ -67,19 +67,19 @@ export default function AdminOrders() {
   }
 
   const exportCsv = () => downloadCsv(`medglow-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Order', 'Date', 'Customer', 'Phone', 'Location', 'Items', 'Total', 'Status', 'Accepted by'],
-    ...(orders || []).map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, order.location, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, LABELS[order.status], order.claimed_by_name || '']),
+    ['Order', 'Date', 'Customer', 'Phone', 'Location', 'Items', 'Products total', 'Delivery', 'Status', 'Accepted by'],
+    ...(orders || []).map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, order.location, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, order.delivery_charge ?? '', LABELS[order.status], order.claimed_by_name || '']),
   ].map((row) => row.map(csvCell).join(',')))
 
   /** All delivered orders, also the ones that were erased, without the customer. */
   async function downloadSales() {
     setBusyId('sales')
     try {
-      const { sales } = await adminFetch<{ sales: { order_number: string; ordered_at: string; delivered_at: string; items: Item[]; total: number }[] }>('/api/admin/orders?status=sales')
+      const { sales } = await adminFetch<{ sales: { order_number: string; ordered_at: string; delivered_at: string; items: Item[]; total: number; delivery_charge?: number | null }[] }>('/api/admin/orders?status=sales')
       if (!sales.length) setMessage('There are no delivered orders yet.')
       else downloadCsv(`medglow-sales-${new Date().toISOString().slice(0, 10)}.csv`, [
-        ['Order', 'Ordered', 'Delivered', 'Items', 'Total'],
-        ...sales.map((sale) => [sale.order_number, new Date(sale.ordered_at).toLocaleDateString('en-GB'), new Date(sale.delivered_at).toLocaleDateString('en-GB'), sale.items.map((item) => `${item.name} x${item.quantity} at ${item.price}`).join('; '), Number(sale.total)]),
+        ['Order', 'Ordered', 'Delivered', 'Items', 'Products total', 'Delivery'],
+        ...sales.map((sale) => [sale.order_number, new Date(sale.ordered_at).toLocaleDateString('en-GB'), new Date(sale.delivered_at).toLocaleDateString('en-GB'), sale.items.map((item) => `${item.name} x${item.quantity} at ${item.price}`).join('; '), Number(sale.total), sale.delivery_charge ?? '']),
       ].map((row) => row.map(csvCell).join(',')))
       setError('')
     } catch (problem) { setError(errorText(problem)) }
@@ -110,7 +110,7 @@ export default function AdminOrders() {
                 <span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{byCustomer(order) ? 'Cancelled by the customer' : LABELS[order.status] || order.status}</span>
               </div>
               <div className="mt-4 grid gap-5 text-sm sm:grid-cols-[1.3fr_1fr]">
-                <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal))}</span></li></ul>
+                <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4"><span>Delivery</span><span className="shrink-0 text-muted-foreground">{order.delivery_charge === null || order.delivery_charge === undefined ? 'Tell the customer' : Number(order.delivery_charge) ? formatNPR(Number(order.delivery_charge)) : 'Free'}</span></li><li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal) + Number(order.delivery_charge ?? 0))}</span></li></ul>
                 <div className="space-y-1.5"><p className="font-medium">{order.location}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}<p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
               </div>
               {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}. It will be deleted forever on {new Date(Date.parse(order.deleted_at) + 7 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</p>}

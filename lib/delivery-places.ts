@@ -1,15 +1,25 @@
 // Where a courier can deliver: the branches of Nepal Can Move with the areas they cover, from the public list on
-// nepalcanmove.com/locations (29 December 2026). It is a saved copy, so a new branch has to be added by hand.
+// nepalcanmove.com/locations (29 December 2026). It is a saved copy: the team adds new places and charges in Admin, Delivery places.
 export type Place = [code: string, name: string, municipality: string, district: string, areas: string]
 
 /** The customer's place is not in the list. The team finds out if a courier goes there. */
 export const OTHER_PLACE = 'OTHER'
 export const PLACES_URL = '/delivery-places.json'
 
+/** What the team added on the delivery page. Charges are in rupees, by the code of the place. */
+export type Delivery = { own: Place[]; charges: Record<string, number>; off: string[] }
+export const NO_DELIVERY: Delivery = { own: [], charges: {}, off: [] }
+export const FREE_DELIVERY_FROM = 20_000
+
+/** The places a customer can choose, the ones of the shop first. */
+export const openPlaces = (courier: Place[], { own, off }: Delivery) => [...own, ...courier].filter(([code]) => !off.includes(code))
+/** null: nobody has written the charge yet, so the team tells it on the phone. */
+export const chargeFor = ({ charges }: Delivery, code: string, subtotal: number) => (subtotal >= FREE_DELIVERY_FROM ? 0 : charges[code] ?? null)
+
 export const placeName = ([, name, , district]: Place) => (name.toLowerCase().includes(district.toLowerCase()) ? name : `${name}, ${district}`)
 
 /** Nepali place names have many spellings in English letters: Bhaktapur and Vaktapur, Baneshwor and Banesor. */
-const fold = (words: string) => words.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\bktm\b/g, 'kathmandu').replace(/bh|v|w/g, 'b').replace(/ph/g, 'f').replace(/([cdgjkst])h/g, '$1').replace(/z/g, 'j').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/sb/g, 's').replace(/([a-z])\1+/g, '$1')
+export const fold = (words: string) => words.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\bktm\b/g, 'kathmandu').replace(/bh|v|w/g, 'b').replace(/ph/g, 'f').replace(/([cdgjkst])h/g, '$1').replace(/z/g, 'j').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/sb/g, 's').replace(/([a-z])\1+/g, '$1')
 const NEAR_THE_SHOP = ['Bhaktapur', 'Kathmandu', 'Lalitpur', 'Kavre']
 
 /** How well a name fits: 0 the same, 1 the same word in it, 2 it starts so, 3 a word starts so. -1 not at all. */

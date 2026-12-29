@@ -16,7 +16,7 @@ const STEPS = [
   { title: 'Add products to your cart', text: 'Prices are in Nepali rupees.' },
   { title: 'Sign in and tell us where to deliver', text: 'Sign in with Google. Your cart and delivery details are saved for next time.' },
   { title: 'Place the order', text: 'Our team gets it at once. You do not need WhatsApp, but you can send it there too.' },
-  { title: 'We confirm and deliver', text: 'Our team checks stock and calls you with the delivery charge and how to pay. Until we accept the order, you can cancel it in My account.' },
+  { title: 'We confirm and deliver', text: 'Our team checks stock and calls you to confirm how to pay, and the delivery charge if it was not shown. Until we accept the order, you can cancel it in My account.' },
 ]
 
 export default function HowToOrderPage() {

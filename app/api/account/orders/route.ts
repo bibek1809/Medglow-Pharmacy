@@ -26,6 +26,7 @@ export async function GET() {
         status: order.status,
         statusLabel: STATUS_LABELS[order.status as OrderStatus] || order.status,
         subtotal: Number(order.subtotal),
+        deliveryCharge: order.delivery_charge ?? null,
         date: order.created_at,
         // Until somebody of the team takes the order, the customer can cancel it here.
         mayCancel: order.status === 'received' && !order.claimed_by_phone,

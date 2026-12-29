@@ -2,7 +2,7 @@ import Link from '@/components/AppLink'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
 import { FestivalFall } from '@/components/FestivalDecor'
-import IngredientToss from '@/components/IngredientToss'
+import IngredientShelf from '@/components/IngredientShelf'
 import OurPromise from '@/components/OurPromise'
 import WaveEdge from '@/components/WaveEdge'
 import { WhatsAppIcon } from '@/components/BrandIcons'
@@ -89,11 +89,13 @@ const STORY: (Omit<StoryStep, 'pack'> & { slugs: string[] })[] = [
   { name: 'Protect', title: 'Last, every day,', gold: 'sunscreen', text: 'Put it on before you go out, also on cloudy days. Add more every two hours in the sun.', href: '/shop/sunscreen', link: 'See sunscreens', slugs: [] },
 ]
 
-/** Ingredient capsules. Each one searches the shop for its word, the same way the shop search does. */
+/** Name, what people use it for, what to search. Only words about cosmetic use, never a cure. */
 const INGREDIENTS = [
-  ['Niacinamide', 'niacinamide'], ['Vitamin C', 'vitamin c'], ['Salicylic acid', 'salicylic'], ['Hyaluronic acid', 'hyaluronic'],
-  ['Centella', 'centella'], ['Ceramides', 'ceramide'], ['Rice water', 'rice'], ['Glycolic acid', 'glycolic'], ['Aloe vera', 'aloe'],
-  ['Kojic acid', 'kojic'], ['Retinol', 'retinol'], ['Rosemary', 'rosemary'], ['Snail mucin', 'snail'], ['Tea tree', 'tea tree'],
+  ['Niacinamide', 'Oily skin and dark marks', 'niacinamide'], ['Vitamin C', 'Dull, tired skin', 'vitamin c'], ['Salicylic acid', 'Oily skin and blackheads', 'salicylic'],
+  ['Hyaluronic acid', 'Dry, tight skin', 'hyaluronic'], ['Centella', 'Sensitive skin', 'centella'], ['Ceramides', 'Very dry skin', 'ceramide'],
+  ['Rice water', 'Soft, smooth skin', 'rice'], ['Glycolic acid', 'Rough, uneven skin', 'glycolic'], ['Aloe vera', 'Light, cooling care', 'aloe'],
+  ['Kojic acid', 'Dark spots', 'kojic'], ['Retinol', 'Fine lines', 'retinol'], ['Rosemary', 'Hair and scalp', 'rosemary'],
+  ['Snail mucin', 'Dry skin', 'snail'], ['Tea tree', 'Oily skin', 'tea tree'],
 ] as const
 
 /** The baby care stickers. Four of these that are in stock are shown. */
@@ -126,7 +128,6 @@ export default async function HomePage() {
     return { id: `row-${path.split('/').pop()}`, title, href: path, total: list.length, products: pickFor(list, 12).map(toCard) }
   })
   const searchIndex = buildSearchIndex(products.map(toCard))
-  const ingredients = INGREDIENTS.map(([name, query]) => ({ name, query, count: searchShop(searchIndex, query).found.length })).filter((item) => item.count >= 3)
   const brands = getBrandCollections(products)
   // Brands with a logo come first, then the biggest other brands by name.
   const brandOf = new Map(brands.map((brand) => [photoKey(brand.name), brand]))
@@ -141,6 +142,16 @@ export default async function HomePage() {
   ].slice(0, Math.max(18, Math.min(logos.length, 36)))
   const bays = getShelfBays(products)
   const packs = new Map(bays.flatMap((bay) => bay.rows.flat()).map((pack) => [pack.product.slug, pack]))
+  // Every ingredient shows a product that has it in its name, if possible a cut-out picture from the shelf. No product twice.
+  const shown = new Set<string>()
+  const ingredients = INGREDIENTS.map(([name, use, query]) => {
+    const found = searchShop(searchIndex, query).found.map(({ product }) => product)
+    const named = found.filter((product) => product.name.toLowerCase().includes(query) && !shown.has(product.slug))
+    const pack = named.find((product) => packs.has(product.slug)) || found.find((product) => packs.has(product.slug) && !shown.has(product.slug))
+    const pick = pack || named.find((product) => product.image)
+    if (pick) shown.add(pick.slug)
+    return { name, use, query, count: found.length, photo: pack ? packs.get(pack.slug)!.photo : pick?.image || '', cut: Boolean(pack), drawing: pick ? undefined : named[0] || found[0] }
+  }).filter((item) => item.count >= 3).slice(0, 12)
   const babyPacks = BABY.flatMap((slug) => packs.get(slug) || [])
   const story = STORY.map(({ slugs, ...step }) => ({ ...step, pack: slugs.flatMap((slug) => packs.get(slug) || [])[0] || null }))
   // Cut-out pictures from the shelf come first, then ordinary photos. No picture is used twice.
@@ -196,7 +207,7 @@ export default async function HomePage() {
         </ul>
       </section>
 
-      <IngredientToss items={ingredients} />
+      <IngredientShelf items={ingredients} />
 
       <div className="overflow-clip bg-muted py-12 sm:py-16">
         <div className="wrap grid gap-8 [&>*]:min-w-0 sm:gap-10">{rows.map((row) => <ProductRow key={row.id} {...row} />)}</div>
