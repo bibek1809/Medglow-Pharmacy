@@ -6,7 +6,7 @@ import { getCustomer } from '@/lib/customer'
 import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
 import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, mailOrderNow, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
-import { chargeFor, openPlaces, OTHER_PLACE, placeName, NO_DELIVERY } from '@/lib/delivery-places'
+import { chargeFor, joinLocation, NOT_IN_LIST, openPlaces, OTHER_PLACE, placeName, NO_DELIVERY } from '@/lib/delivery-places'
 import { COURIER_PLACES, getDelivery } from '@/lib/delivery-store'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const place = body.place === undefined ? '' : text(body.place, 12)
   const delivery = place ? await getDelivery() : null
   const known = openPlaces(COURIER_PLACES, delivery ?? NO_DELIVERY).find(([code]) => code === place)
-  const location = [area, known ? placeName(known) : place === OTHER_PLACE ? 'place not in the courier list' : ''].filter(Boolean).join(' · ')
+  const location = joinLocation(area, known ? placeName(known) : place === OTHER_PLACE ? NOT_IN_LIST : '')
   const landmark = text(body.landmark, 200)
   const note = text(body.note, 500)
   if (name.length < 2) return Response.json({ error: 'Please enter your name.' }, { status: 400 })

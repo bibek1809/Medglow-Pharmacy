@@ -20,7 +20,8 @@ export default function AdminDelivery() {
   const [typed, setTyped] = useState('')
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all')
   const [shown, setShown] = useState(PAGE)
-  const [many, setMany] = useState({ district: '', charge: '' })
+  const [district, setDistrictName] = useState('')
+  const [manyCharge, setManyCharge] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
@@ -43,10 +44,10 @@ export default function AdminDelivery() {
   const districts = useMemo(() => [...new Set(places.map((place) => place[3]))].sort(), [places])
   const list = useMemo(() => {
     const own = new Set(settings?.own.map(([code]) => code)), changes = settings?.changes || {}
-    const fits = ([code]: Place) => filter === 'all' || (filter === 'own' ? own.has(code) : filter === 'off' ? !!changes[code]?.off : changes[code]?.charge === undefined && !changes[code]?.off)
+    const fits = ([code, , , placeDistrict]: Place) => (!district || placeDistrict === district) && (filter === 'all' || (filter === 'own' ? own.has(code) : filter === 'off' ? !!changes[code]?.off : changes[code]?.charge === undefined && !changes[code]?.off))
     return (typed.trim().length >= 2 ? findPlaces(places, typed, 1000).map(({ place }) => place) : places).filter(fits)
-  }, [places, settings, typed, filter])
-  const inDistrict = places.filter((place) => place[3] === many.district)
+  }, [places, settings, typed, filter, district])
+  const inDistrict = places.filter((place) => place[3] === district)
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -54,11 +55,11 @@ export default function AdminDelivery() {
     const { code, charge, ...rest } = draft
     if (await run('POST', { ...rest, ...(code ? { code } : {}), charge: toCharge(charge) }, code ? 'Place saved.' : `${draft.name} was added. Customers can choose it now.`)) setDraft(null)
   }
-  async function setDistrict(event: FormEvent) {
+  async function chargeDistrict(event: FormEvent) {
     event.preventDefault()
-    const charge = toCharge(many.charge)
-    if (!window.confirm(`${charge === null ? 'Take away the charge' : `Set ${formatNPR(charge)}`} for all ${inDistrict.length} places in ${many.district}? This also changes places that have another charge now.`)) return
-    if (await run('PATCH', { codes: inDistrict.map(([code]) => code), charge }, `${inDistrict.length} places in ${many.district} were changed.`)) setMany({ district: '', charge: '' })
+    const charge = toCharge(manyCharge)
+    if (!window.confirm(`${charge === null ? 'Take away the charge' : `Set ${formatNPR(charge)}`} for all ${inDistrict.length} places in ${district}? This also changes places that have another charge now.`)) return
+    if (await run('PATCH', { codes: inDistrict.map(([code]) => code), charge }, `${inDistrict.length} places in ${district} were changed.`)) setManyCharge('')
   }
   const edit = ([code, name, municipality, district, areas]: Place, change?: Change) => { setDraft({ code, name, district, municipality: municipality === name ? '' : municipality, areas, charge: change?.charge === undefined ? '' : String(change.charge) }); top.current?.scrollIntoView({ block: 'start' }) }
   const search = (text: string) => { setTyped(text); setShown(PAGE) }
@@ -87,18 +88,16 @@ export default function AdminDelivery() {
       </form>}
 
       {!settings || !courier ? !error && <p className="text-muted-foreground">Loading…</p> : <>
-        <details className="panel mb-6">
-          <summary className="font-semibold">Set one charge for a whole district</summary>
-          <form onSubmit={setDistrict} className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="label">District<select required value={many.district} onChange={(event) => setMany({ ...many, district: event.target.value })} className="field"><option value="">Choose…</option>{districts.map((district) => <option key={district} value={district}>{district}</option>)}</select></label>
-            <label className="label">Charge in rupees<input inputMode="numeric" pattern="[0-9]*" maxLength={4} value={many.charge} onChange={(event) => setMany({ ...many, charge: event.target.value })} placeholder="Empty: no charge" className="field max-w-44" /></label>
-            <button type="submit" disabled={busy || !many.district} className="btn btn-primary">{many.district ? `Set for ${inDistrict.length} places` : 'Set charge'}</button>
-          </form>
-        </details>
-
-        <label className="label">Search<input type="search" value={typed} onChange={(event) => search(event.target.value)} placeholder="Tole, town or district" className="field max-w-md" /></label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="label">Search<input type="search" value={typed} onChange={(event) => search(event.target.value)} placeholder="Tole, town or district" className="field" /></label>
+          <label className="label">District<select value={district} onChange={(event) => { setDistrictName(event.target.value); setManyCharge(''); setShown(PAGE) }} className="field"><option value="">All districts</option>{districts.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+        </div>
+        {district && <form onSubmit={chargeDistrict} className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-card p-4">
+          <label className="label">One charge for all of {district}, in rupees<input inputMode="numeric" pattern="[0-9]*" maxLength={4} value={manyCharge} onChange={(event) => setManyCharge(event.target.value)} placeholder="Empty: no charge" className="field" /></label>
+          <button type="submit" disabled={busy} className="btn btn-outline">Set for {inDistrict.length} {inDistrict.length === 1 ? 'place' : 'places'}</button>
+        </form>}
         <div className="mb-3 mt-4 flex flex-wrap gap-2">{(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((key) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => { setFilter(key); setShown(PAGE) }} className="chip">{FILTERS[key]}</button>)}</div>
-        <p className="mb-4 text-sm text-muted-foreground">{places.length} places, {withCharge} with a charge. Without a charge, the customer reads that we tell it by phone.</p>
+        <p className="mb-4 text-sm text-muted-foreground">{list.length === places.length ? '' : `${list.length} shown. `}{places.length} places, {withCharge} with a charge. Without a charge, the customer reads that we tell it by phone.</p>
         {!list.length ? <AdminEmpty>{filter === 'own' && !typed ? 'You have not added a place yet.' : 'No place found.'}</AdminEmpty> : <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
           {list.slice(0, shown).map((place) => <Row key={place[0]} place={place} own={settings.own.includes(place)} change={settings.changes[place[0]]} busy={busy} run={run} edit={edit} />)}
         </ul>}
@@ -117,7 +116,7 @@ function Row({ place, own, change, busy, run, edit }: { place: Place; own: boole
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4">
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-semibold">{name}{own && <span className="ml-2 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">Added by us</span>}{change?.off && <span className="ml-2 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-800">Switched off</span>}</p>
-        <p className="line-clamp-1 text-sm text-muted-foreground">{areas || municipality}</p>
+        <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{areas ? `Covers ${areas}` : municipality}</p>
         {change && <p className="text-xs text-muted-foreground">Changed by {change.by}, {new Date(change.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">

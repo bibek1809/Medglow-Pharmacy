@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Globe, Phone, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { Download, Globe, MapPin, Phone, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import OrderForm from '@/components/AdminOrderForm'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
+import { NOT_IN_LIST, placeName, PLACES_URL, splitLocation, type Place } from '@/lib/delivery-places'
+import type { DeliverySettings } from '@/lib/delivery-store'
 import { orderChannel, type OrderChannel } from '@/lib/order-channel'
 import { formatNPR } from '@/lib/product-types'
 
@@ -39,7 +41,13 @@ export default function AdminOrders() {
   const [askId, setAskId] = useState('') // the order that is about to be deleted forever
   const [message, setMessage] = useState('')
   const [adding, setAdding] = useState(false)
+  const [places, setPlaces] = useState<Record<string, Place>>({})
   const latest = useRef(0)
+  // The areas of each delivery place, so that the team sees if the address belongs to it. Without them the orders still work.
+  useEffect(() => {
+    Promise.all([adminFetch<Place[]>(PLACES_URL), adminFetch<DeliverySettings>('/api/admin/delivery')])
+      .then(([list, { own }]) => setPlaces(Object.fromEntries([...list, ...own].map((place) => [placeName(place), place])))).catch(() => { /* only the areas are missing */ })
+  }, [])
 
   const load = useCallback(async () => {
     const turn = ++latest.current // a slow answer for another list must not replace the one on screen
@@ -71,8 +79,8 @@ export default function AdminOrders() {
   }
 
   const exportCsv = () => downloadCsv(`medglow-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Order', 'Date', 'Customer', 'Phone', 'Location', 'Items', 'Products total', 'Delivery', 'Status', 'Tag', 'Accepted by'],
-    ...shown.map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, order.location, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, order.delivery_charge ?? '', LABELS[order.status], orderChannel(order.status_history) === 'whatsapp' ? 'WhatsApp' : 'Website', order.claimed_by_name || '']),
+    ['Order', 'Date', 'Customer', 'Phone', 'Delivery place', 'Address', 'Items', 'Products total', 'Delivery', 'Status', 'Tag', 'Accepted by'],
+    ...shown.map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, splitLocation(order.location).place, splitLocation(order.location).address, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, order.delivery_charge ?? '', LABELS[order.status], orderChannel(order.status_history) === 'whatsapp' ? 'WhatsApp' : 'Website', order.claimed_by_name || '']),
   ].map((row) => row.map(csvCell).join(',')))
 
   /** All delivered orders, also the ones that were erased, without the customer. */
@@ -114,6 +122,7 @@ export default function AdminOrders() {
           const failed = order.alert_results?.filter((result) => !result.ok) || []
           const busy = busyId === order.id
           const tag = orderChannel(order.status_history)
+          const { address, place } = splitLocation(order.location), areas = places[place]?.[4]
           const open = !order.deleted_at && !['cancelled', 'delivered'].includes(order.status)
           return (
             <li key={order.id} className={`panel ${order.status === 'received' ? '!border-accent' : ''}`}>
@@ -123,7 +132,13 @@ export default function AdminOrders() {
               </div>
               <div className="mt-4 grid gap-5 text-sm sm:grid-cols-[1.3fr_1fr]">
                 <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4"><span>Delivery</span><span className="shrink-0 text-muted-foreground">{order.delivery_charge === null || order.delivery_charge === undefined ? 'Tell the customer' : Number(order.delivery_charge) ? formatNPR(Number(order.delivery_charge)) : 'Free'}</span></li><li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal) + Number(order.delivery_charge ?? 0))}</span></li></ul>
-                <div className="space-y-1.5"><p className="font-medium">{order.location}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}<p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
+                <div className="space-y-2">
+                  {place && <div className={`rounded-xl border px-3.5 py-3 ${place === NOT_IN_LIST ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-primary bg-secondary text-secondary-foreground'}`}>
+                    <p className="text-xs font-medium">Delivery place</p>
+                    <p className="mt-0.5 flex items-start gap-2 text-base font-semibold"><MapPin className="mt-0.5 size-5 shrink-0" aria-hidden="true" />{place === NOT_IN_LIST ? 'Not in the list. Ask the customer.' : place}</p>
+                    {areas && <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">Covers {areas}</p>}
+                  </div>}
+                  <div><p className="text-xs text-muted-foreground">Address from the customer</p><p className="font-medium">{address}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}</div><p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
               </div>
               {open && <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground print:hidden">{tag === 'whatsapp' ? 'Answer this customer on WhatsApp.' : 'Call this customer.'}<button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'channel', channel: tag === 'whatsapp' ? 'website' : 'whatsapp', from: order.status }, `Order ${order.order_number} has the tag ${tag === 'whatsapp' ? 'Website' : 'WhatsApp'} now.`)} className="min-h-11 text-primary underline underline-offset-4">{tag === 'whatsapp' ? 'No message came? Change to Website' : 'They wrote on WhatsApp? Change to WhatsApp'}</button></p>}
               {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}. It will be deleted forever on {new Date(Date.parse(order.deleted_at) + 7 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</p>}

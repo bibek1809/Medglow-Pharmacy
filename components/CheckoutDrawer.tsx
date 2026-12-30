@@ -7,7 +7,7 @@ import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/Acc
 import PlacePicker, { useDelivery } from '@/components/PlacePicker'
 import ProductPhoto from '@/components/ProductPhoto'
 import { useCart, type CartLine } from '@/components/CartProvider'
-import { chargeFor, DELIVERY_PARTNER, FREE_DELIVERY_FROM, HOLD_CHARGE, OFFICE_LESS, OTHER_PLACE } from '@/lib/delivery-places'
+import { chargeFor, DELIVERY_PARTNER, FREE_DELIVERY_FROM, HOLD_CHARGE, OTHER_PLACE } from '@/lib/delivery-places'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
 import { openWhatsApp } from '@/lib/open-whatsapp'
@@ -118,8 +118,12 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
     }
   }
 
+  const summary = (
+    <div className="border-t border-border bg-muted px-5 py-4">{charge !== null && <><p className="flex justify-between text-sm"><span>Products</span><span>{formatNPR(subtotal)}</span></p><p className="mb-1 flex justify-between text-sm"><span>Delivery</span><span>{charge ? formatNPR(charge) : 'Free'}</span></p></>}<p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal + (charge ?? 0))}</span></p>{saving > 0 && <p className="mt-0.5 flex justify-between text-sm font-medium text-[#a81f26]"><span>Festival offer, already taken off</span><span>{formatNPR(saving)}</span></p>}{charge === null && <p className="mt-0.5 text-sm text-muted-foreground">{details.place ? 'Delivery charge is extra. We tell you by phone before we send anything.' : `Delivery charge is extra. Free from ${formatNPR(FREE_DELIVERY_FROM)}.`}</p>}</div>
+  )
+
   return (
-    <dialog ref={dialog} aria-labelledby="checkout-title" onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close() }} className={`bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/40 ${result ? 'm-auto h-fit max-h-[92dvh] w-[calc(100%-2rem)] max-w-md rounded-3xl' : 'ml-auto mr-0 h-dvh max-h-none w-full max-w-md'}`}>
+    <dialog ref={dialog} aria-labelledby="checkout-title" onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close() }} className={`bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/40 ${result ? 'm-auto h-fit max-h-[92dvh] w-[calc(100%-2rem)] max-w-md rounded-3xl' : 'ml-auto mr-0 h-dvh max-h-none w-full max-w-xl'}`}>
       <div className={`flex flex-col ${result ? '' : 'min-h-full'}`}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-4">
           <h2 id="checkout-title" className="text-lg font-semibold">{!result ? 'Your order' : result.received ? 'Order created' : 'One last step'}</h2>
@@ -146,6 +150,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
           </div>
         ) : (
           <form onSubmit={submit} className="flex flex-1 flex-col">
+            <h3 className="px-5 pt-4 text-base font-semibold">Your products</h3>
             <ul className="divide-y divide-border px-5">
               {lines.map(({ product, quantity }) => (
                 <li key={product.id} className="flex items-center gap-3 py-3.5">
@@ -159,9 +164,9 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
                 </li>
               ))}
             </ul>
-            <div className="border-y border-border bg-muted px-5 py-3.5">{charge !== null && <><p className="flex justify-between text-sm"><span>Products</span><span>{formatNPR(subtotal)}</span></p><p className="mb-1 flex justify-between text-sm"><span>Delivery</span><span>{charge ? formatNPR(charge) : 'Free'}</span></p></>}<p className="flex justify-between font-semibold"><span>Total</span><span>{formatNPR(subtotal + (charge ?? 0))}</span></p>{saving > 0 && <p className="mt-0.5 flex justify-between text-sm font-medium text-[#a81f26]"><span>Festival offer, already taken off</span><span>{formatNPR(saving)}</span></p>}{charge === null && <p className="mt-0.5 text-sm text-muted-foreground">{details.place ? 'Delivery charge is extra. We tell you by phone before we send anything.' : `Delivery charge is extra. Free from ${formatNPR(FREE_DELIVERY_FROM)}.`}</p>}</div>
 
-            {askLogin ? (
+            {askLogin ? (<>
+              {summary}
               <div className="space-y-3 p-5">
                 <h3 className="text-base font-semibold">Sign in to order</h3>
                 {inApp ? <OpenInBrowser lines={lines} /> : <>
@@ -169,25 +174,27 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
                   <GoogleButton checkout className="w-full" />
                 </>}
               </div>
-            ) : <>
-            {user && <p className="px-5 pt-4 text-sm text-muted-foreground">Signed in as <strong className="break-all text-foreground">{user.email}</strong></p>}
-            <fieldset className="space-y-4 px-5 pb-5 pt-5">
-              <legend className="mb-4 text-base font-semibold">Where should we deliver?</legend>
+            </>) : <>
+            <div role="group" aria-labelledby="deliver-title" className="space-y-4 border-t border-border p-5">
+              <div><h3 id="deliver-title" className="text-base font-semibold">Where should we deliver?</h3>{user && <p className="mt-0.5 text-sm text-muted-foreground">Signed in as <span className="break-all">{user.email}</span></p>}</div>
               <label className="label">Full name<input required minLength={2} maxLength={80} autoComplete="name" value={details.name} onChange={(event) => setDetails({ ...details, name: event.target.value })} className="field" /></label>
               <label className="label">Mobile number<input ref={phoneInput} required inputMode="numeric" autoComplete="tel" placeholder="98XXXXXXXX" value={details.phone} onChange={(event) => setDetails({ ...details, phone: event.target.value })} className="field" /></label>
-              <PlacePicker places={places} failed={noPlaces} value={details.place} onChange={(place) => setDetails((value) => ({ ...value, place }))} />
-              {details.place && details.place !== OTHER_PLACE && <p className="text-sm leading-relaxed text-muted-foreground">Our delivery partner {DELIVERY_PARTNER} brings it to your door. {!!charge && <>To collect it at their office instead, write “office” in the note: the delivery is {formatNPR(OFFICE_LESS)} less. </>}If you ask them to keep the parcel, they charge {formatNPR(HOLD_CHARGE)} for every 7 days.</p>}
-              <label className="label">Area, tole and ward<input required minLength={3} maxLength={200} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
+              <PlacePicker chargeOf={(code) => chargeFor(delivery, code, subtotal)} places={places} failed={noPlaces} value={details.place} onChange={(place) => { setDetails((value) => ({ ...value, place })); if (place) setError('') }} />
+              {details.place && details.place !== OTHER_PLACE && <p className="text-sm leading-relaxed text-muted-foreground">Our delivery partner {DELIVERY_PARTNER} brings it to your door. If you ask them to keep the parcel, they charge {formatNPR(HOLD_CHARGE)} for every 7 days.</p>}
+              <label className="label">Your address: area, tole and ward<input required minLength={3} maxLength={200} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
               <label className="label">Landmark (optional)<input maxLength={200} value={details.landmark} onChange={(event) => setDetails({ ...details, landmark: event.target.value })} className="field" /></label>
               <label className="label">Note (optional)<textarea maxLength={500} rows={2} value={details.note} onChange={(event) => setDetails({ ...details, note: event.target.value })} className="field" /></label>
               <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(event) => setWebsite(event.target.value)} className="hidden" name="website" />
-            </fieldset>
+            </div>
+            <div className="border-t border-border p-5">
+              <h3 className="mb-3 text-base font-semibold">How should we answer you?</h3>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3.5 text-sm"><input type="checkbox" checked={byWhatsApp} onChange={(event) => setByWhatsApp(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="font-semibold">Send my order on WhatsApp</span><span className="mt-0.5 block text-muted-foreground">{byWhatsApp ? 'We save your order first. Then WhatsApp opens with it already typed. Just press Send.' : 'Our team calls you on your mobile number instead.'}</span></span></label>
+            </div>
 
-            <div className="sticky bottom-0 mt-auto border-t border-border bg-card p-5">
+            <div className="sticky bottom-0 mt-auto border-t border-border bg-card px-5 py-4">
               {/* Next to the button, so that it is always on the screen. */}
               {error && <div role="alert" className="note-error mb-4 max-h-48 overflow-y-auto"><p>{error}</p>{firstOrder.link && <a href={firstOrder.link} onClick={() => tagOrder(firstOrder.number, 'whatsapp')} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small mt-3"><WhatsAppIcon className="size-4" />Open my order on WhatsApp</a>}</div>}
-              {charge !== null && <p aria-live="polite" className="mb-3 flex justify-between gap-3 text-sm"><span className="text-muted-foreground">{charge ? `With ${formatNPR(charge)} delivery` : 'Delivery is free'}</span><strong>{formatNPR(subtotal + charge)}</strong></p>}
-              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl bg-muted p-3 text-sm"><input type="checkbox" checked={byWhatsApp} onChange={(event) => setByWhatsApp(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="font-semibold">Send my order on WhatsApp</span><span className="mt-0.5 block text-muted-foreground">{byWhatsApp ? 'We save your order first. Then WhatsApp opens with it already typed. Just press Send.' : 'Our team calls you on your mobile number instead.'}</span></span></label>
+              <p aria-live="polite" className="mb-3 flex items-start justify-between gap-3"><span className="text-sm text-muted-foreground"><span className="block font-semibold text-foreground">{charge === null ? 'Total without delivery' : 'Total'}</span>{charge ? `Products ${formatNPR(subtotal)} + delivery ${formatNPR(charge)}` : charge === 0 ? 'Delivery is free' : details.place ? 'We tell you the delivery charge by phone.' : 'Choose your delivery place to see its charge.'}{saving > 0 && <span className="block font-medium text-[#a81f26]">Festival offer, already taken off: {formatNPR(saving)}</span>}</span><strong className="shrink-0 text-lg">{formatNPR(subtotal + (charge ?? 0))}</strong></p>
               <button type="submit" disabled={busy || !available.length} className="btn btn-primary w-full"><ShoppingBag className="size-4" aria-hidden="true" />{busy ? 'Placing your order…' : byWhatsApp ? 'Place order on WhatsApp' : 'Place order'}</button>
               <p className="mt-2 text-center text-xs text-muted-foreground">You pay nothing now. We first confirm the stock with you.</p>
             </div>

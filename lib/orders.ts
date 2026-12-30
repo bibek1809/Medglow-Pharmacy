@@ -3,6 +3,7 @@ import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendTe
 import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, mailSteps, mailText } from '@/lib/mail-design'
 import { noteOrderMail } from '@/lib/notices'
+import { splitLocation } from '@/lib/delivery-places'
 import { orderChannel } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
 
@@ -79,9 +80,10 @@ const productTable = (order: WhatsAppOrder, unknown = 'We tell you by phone') =>
     { name: hasCharge(order) ? 'Total' : 'Total without delivery', value: formatRs(orderTotal(order)) },
   ],
 )
+const placeLines = (location: string) => { const { address, place } = splitLocation(location); return [...(place ? [`Delivery place: ${place}`] : []), `Address: ${address}`] }
 const personRows = (order: WhatsAppOrder) => [
   { name: 'Name', value: order.customer_name }, { name: 'Phone', value: `+${order.customer_phone}`, href: `tel:+${order.customer_phone}` },
-  { name: 'Address', value: order.location }, { name: 'Landmark', value: order.landmark }, { name: 'Note', value: order.note },
+  { name: 'Delivery place', value: splitLocation(order.location).place }, { name: 'Address', value: splitLocation(order.location).address }, { name: 'Landmark', value: order.landmark }, { name: 'Note', value: order.note },
 ]
 const orderRows = (order: WhatsAppOrder) => [{ name: 'Order number', value: order.order_number || '' }, { name: 'Ordered on', value: orderDate(order) }]
 
@@ -95,7 +97,7 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
     '',
     `Name: ${order.customer_name}`,
     `Phone: +${order.customer_phone}`,
-    `Location: ${order.location}`,
+    ...placeLines(order.location),
     ...(order.landmark ? [`Landmark: ${order.landmark}`] : []),
     ...(order.note ? [`Note: ${order.note}`] : []),
     '',
@@ -154,7 +156,7 @@ export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
       ...(order.order_number ? [`Order: ${order.order_number}`] : ['The database did not answer, so this order is NOT in Orders. Please keep this email.']),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
       ...totalLines(order), '',
-      `Phone: +${order.customer_phone}`, `Address: ${order.location}`,
+      `Phone: +${order.customer_phone}`, ...placeLines(order.location),
       ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
       `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment with the customer.`,
       waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', ...(order.order_number ? ['Before you call, accept the order on the shop computer, so that nobody calls twice.'] : []), '',

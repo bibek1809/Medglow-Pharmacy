@@ -8,6 +8,7 @@ import type { SavedCart } from '@/components/AdminCarts'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText, whatsAppLink } from '@/lib/admin-client'
 import { orderChannel } from '@/lib/order-channel'
+import { splitLocation } from '@/lib/delivery-places'
 import { formatNPR, type AdminProduct } from '@/lib/product-types'
 
 type Order = { id: string; order_number: string; customer_name: string; customer_phone: string; location: string; subtotal: number; status: string; is_test: boolean; created_at: string; status_history?: { status: string; at: string }[] }
@@ -72,7 +73,7 @@ export default function AdminHome() {
       <section className="mt-9" aria-labelledby="waiting-title">
         <div className="mb-3 flex items-center justify-between gap-4"><h2 id="waiting-title" className="text-lg font-semibold">Orders waiting</h2><Link href="/admin/orders" className="text-link text-sm">All orders</Link></div>
         {orders && !waiting.length && <AdminEmpty>No orders are waiting. New ones will show up here.</AdminEmpty>}
-        <ul className="space-y-3">{waiting.slice(0, 5).map((order) => <li key={order.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{order.customer_name} · {formatNPR(Number(order.subtotal))}</p><p className="text-sm text-muted-foreground">{orderChannel(order.status_history) === 'whatsapp' ? 'WhatsApp: answer there' : 'Website: call the customer'} · {order.order_number} · {order.location}</p></div><div className="flex gap-2"><a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/orders" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
+        <ul className="space-y-3">{waiting.slice(0, 5).map((order) => <li key={order.id} className="panel flex flex-wrap items-center justify-between gap-4 !p-4"><div className="min-w-0"><p className="font-semibold">{order.customer_name} · {formatNPR(Number(order.subtotal))}</p><p className="text-sm text-muted-foreground">{orderChannel(order.status_history) === 'whatsapp' ? 'WhatsApp: answer there' : 'Website: call the customer'} · {order.order_number}</p><p className="mt-0.5 text-sm"><strong>{splitLocation(order.location).place || 'Address'}</strong>: {splitLocation(order.location).address}</p></div><div className="flex gap-2"><a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a><Link href="/admin/orders" className="btn btn-primary btn-small">Open</Link></div></li>)}</ul>
       </section>
       {newBookings.length > 0 && <section className="mt-9" aria-labelledby="bookings-title">
         <div className="mb-3 flex items-center justify-between gap-4"><h2 id="bookings-title" className="text-lg font-semibold">Camp bookings waiting</h2><Link href="/admin/camps" className="text-link text-sm">All bookings</Link></div>

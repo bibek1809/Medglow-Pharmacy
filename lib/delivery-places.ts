@@ -13,8 +13,6 @@ export const FREE_DELIVERY_FROM = 20_000
 
 /** The charges are Nepal Can Move's door delivery from Naya Thimi and Rs. 15 for the pickup at the shop (list of 30 December 2026). */
 export const DELIVERY_PARTNER = 'Nepal Can Move'
-/** At the office of the partner instead of the door, in rupees. The same for every place in their list. */
-export const OFFICE_LESS = 50
 /** What the partner takes for keeping a parcel, in rupees for every 7 days. */
 export const HOLD_CHARGE = 50
 
@@ -24,6 +22,14 @@ export const openPlaces = (courier: Place[], { own, off }: Delivery) => [...own,
 export const chargeFor = ({ charges }: Delivery, code: string, subtotal: number) => (subtotal >= FREE_DELIVERY_FROM ? 0 : charges[code] ?? null)
 
 export const placeName = ([, name, , district]: Place) => (name.toLowerCase().includes(district.toLowerCase()) ? name : `${name}, ${district}`)
+
+/** An order keeps the address and the delivery place in one line. The team sees them apart, to check that they fit together. */
+export const joinLocation = (address: string, place: string) => [address, place].filter(Boolean).join(' · ')
+export const NOT_IN_LIST = 'place not in the courier list'
+export function splitLocation(location: string) {
+  const at = location.lastIndexOf(' · ')
+  return at < 0 ? { address: location, place: '' } : { address: location.slice(0, at), place: location.slice(at + 3) }
+}
 
 /** Nepali place names have many spellings in English letters: Bhaktapur and Vaktapur, Baneshwor and Banesor. */
 export const fold = (words: string) => words.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\bktm\b/g, 'kathmandu').replace(/bh|v|w/g, 'b').replace(/ph/g, 'f').replace(/([cdgjkst])h/g, '$1').replace(/z/g, 'j').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/sb/g, 's').replace(/([a-z])\1+/g, '$1')
