@@ -2,7 +2,7 @@ import { after } from 'next/server'
 import { getCustomer } from '@/lib/customer'
 import { orderChannel } from '@/lib/order-channel'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
-import { formatRs, mailOrderTeam, STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
+import { mailCancelled, mailOrderNow, STATUS_LABELS, type OrderItem, type OrderRow, type OrderStatus } from '@/lib/orders'
 import { getCachedProducts } from '@/lib/product-search'
 import { canOrder, toCard } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -65,7 +65,11 @@ export async function PATCH(request: Request) {
       .update({ status_history: [...(order.status_history || []), { status: channel, at: now, by: 'customer' }], updated_at: now })
       .eq('id', order.id).eq('updated_at', order.updated_at).select('id')
     if (saveError) break
-    if (done?.length) return Response.json({ success: true }, PRIVATE)
+    if (done?.length) {
+      // "Please call me": the team hears about it at once.
+      if (channel === 'website') after(() => mailOrderNow(order.id).catch(() => undefined))
+      return Response.json({ success: true }, PRIVATE)
+    }
   }
   return Response.json({ error: 'This could not be saved.' }, { status: 503, ...PRIVATE })
 }
@@ -91,6 +95,6 @@ export async function DELETE(request: Request) {
   if (!done?.length) return Response.json({ error: 'Our team is already working on this order. Please call or message us to change it.' }, { status: 409, ...PRIVATE })
   // The team only has to hear about it when it already heard about the order.
   const known = orderChannel(order.status_history) === 'whatsapp' || (order.status_history || []).some((entry: { status: string }) => entry.status === 'mailed')
-  if (known) after(() => mailOrderTeam({ subject: `Order ${order.order_number} was cancelled by the customer`, text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.` }).catch(() => false))
+  if (known) after(() => mailCancelled(order as OrderRow).catch(() => false))
   return Response.json({ success: true }, PRIVATE)
 }

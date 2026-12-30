@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
 import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
+import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, mailSteps, mailText } from '@/lib/mail-design'
 import { noteOrderMail } from '@/lib/notices'
 import { orderChannel } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
@@ -66,7 +67,23 @@ const totalLines = (order: Pick<OrderRow, 'subtotal' | 'delivery_charge'>) => (h
   ? [`Delivery: ${Number(order.delivery_charge) ? formatRs(Number(order.delivery_charge)) : 'free'}`, `Total: ${formatRs(orderTotal(order))}`]
   : [`Total: ${formatRs(order.subtotal)} + delivery`])
 
-type WhatsAppOrder = Pick<OrderRow, 'items' | 'subtotal' | 'delivery_charge' | 'customer_name' | 'customer_phone' | 'location' | 'landmark' | 'note'> & { order_number: string | null }
+type WhatsAppOrder = Pick<OrderRow, 'items' | 'subtotal' | 'delivery_charge' | 'customer_name' | 'customer_phone' | 'location' | 'landmark' | 'note'> & { order_number: string | null; created_at?: string }
+
+// ---- the parts that the order emails share
+const orderDate = (order: WhatsAppOrder) => new Date(order.created_at || Date.now()).toLocaleString('en-GB', { timeZone: 'Asia/Kathmandu', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
+const productTable = (order: WhatsAppOrder, unknown = 'We tell you by phone') => mailProducts(
+  order.items.map((item) => ({ name: item.name, quantity: item.quantity, price: formatRs(item.price), amount: formatRs(item.price * item.quantity) })),
+  [
+    { name: 'Products', value: formatRs(Number(order.subtotal)) },
+    { name: 'Delivery', value: !hasCharge(order) ? unknown : Number(order.delivery_charge) ? formatRs(Number(order.delivery_charge)) : 'Free' },
+    { name: hasCharge(order) ? 'Total' : 'Total without delivery', value: formatRs(orderTotal(order)) },
+  ],
+)
+const personRows = (order: WhatsAppOrder) => [
+  { name: 'Name', value: order.customer_name }, { name: 'Phone', value: `+${order.customer_phone}`, href: `tel:+${order.customer_phone}` },
+  { name: 'Address', value: order.location }, { name: 'Landmark', value: order.landmark }, { name: 'Note', value: order.note },
+]
+const orderRows = (order: WhatsAppOrder) => [{ name: 'Order number', value: order.order_number || '' }, { name: 'Ordered on', value: orderDate(order) }]
 
 /** Opens a chat with the shop, with the whole order already typed. The customer only has to press Send. */
 export function customerWhatsAppLink(order: WhatsAppOrder) {
@@ -91,7 +108,7 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
  * Emails about orders go to all active employees, because they answer the customers: to the head, the others in CC. The admin email gets none.
  * Only when there is no employee, or the database does not answer, the shop's own email gets it: an order is never lost.
  */
-export async function mailOrderTeam(mail: { subject: string; text: string }) {
+export async function mailOrderTeam(mail: { subject: string; text: string; html?: string }) {
   let team: { email: string; level: string }[] = []
   try {
     const { data } = await createAdminClient().from('employees').select('email,level').eq('is_active', true).order('email').limit(100)
@@ -100,9 +117,37 @@ export async function mailOrderTeam(mail: { subject: string; text: string }) {
   return team.length ? sendMail({ ...toTeam(team), ...mail }) : sendShopMail(mail)
 }
 
+function newOrderHtml(order: WhatsAppOrder, waited: boolean) {
+  const steps = [
+    ...(order.order_number && !waited ? ['Accept the order in Orders first, so that nobody calls twice.'] : []),
+    waited ? 'Look in WhatsApp. If the message is there, answer it. If not, call the customer.' : 'Call the customer. They may not have WhatsApp.',
+    `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment.`,
+    ...(order.order_number && waited ? ['Accept the order in Orders.'] : []),
+  ]
+  return mailPage({
+    team: true, title: waited ? 'WhatsApp order not accepted yet' : 'New order from the website', preview: `${order.customer_name}, ${formatRs(orderTotal(order))}, +${order.customer_phone}`,
+    body: mailNote(!order.order_number ? 'The database did not answer, so this order is NOT in Orders. Please keep this email.' : waited ? 'The customer opened this order in WhatsApp, but nobody has accepted it for one hour.' : 'This order did NOT come through WhatsApp. Please call the customer.')
+      + mailFacts([...orderRows(order), ...personRows(order)]) + mailHeading('Products') + productTable(order, 'Not fixed yet')
+      + mailHeading('What to do') + mailSteps(steps) + (order.order_number ? mailButton('Open Orders', `${siteConfig.url}/admin/orders`) : ''),
+  })
+}
+
+/** The customer cancelled an order that the team already knew about. */
+export function mailCancelled(order: WhatsAppOrder) {
+  return mailOrderTeam({
+    subject: `Order ${order.order_number} was cancelled by the customer`,
+    text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.`,
+    html: mailPage({
+      team: true, title: 'Order cancelled by the customer', preview: `${order.order_number}, ${order.customer_name}`,
+      body: mailNote('Please do not send this order.') + mailFacts([...orderRows(order), ...personRows(order)]) + mailHeading('Products') + productTable(order, 'Not fixed yet'),
+    }),
+  })
+}
+
 /** Tells the team about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
 export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
   const sent = await mailOrderTeam({
+    html: newOrderHtml(order, waited),
     subject: `${waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
       waited ? `${order.customer_name} opened this order in WhatsApp, but nobody has accepted it in Orders yet.` : `${order.customer_name} placed an order on the website${order.order_number ? ' and did not open it in WhatsApp' : ''}.`, '',
@@ -120,33 +165,51 @@ export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
   return sent
 }
 
-const MAIL_AFTER_MS = 5 * 60_000 // time for the customer to open the order in WhatsApp
+type MailedOrder = OrderRow & { updated_at: string }
+
+/** Sends one email about this order, never two. Returns false only when the email did not go out. */
+async function mailOnce(order: MailedOrder, waited: boolean, now = Date.now()) {
+  const db = createAdminClient()
+  // Noted before sending, and only if nobody changed the order: so two runs at once never send two emails.
+  const at = new Date(now).toISOString()
+  const { data: mine } = await db.from('website_orders').update({ status_history: [...(order.status_history || []), { status: 'mailed', at, by: 'website' }], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
+  if (!mine?.length || await mailNewOrder(order, waited)) return true
+  // The email failed: take the note away again, so that the next run tries once more.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data: fresh } = await db.from('website_orders').select('status_history,updated_at').eq('id', order.id).maybeSingle()
+    if (!fresh) break
+    const { data: undone } = await db.from('website_orders').update({ status_history: (fresh.status_history as OrderRow['status_history']).filter((entry) => entry.status !== 'mailed'), updated_at: new Date().toISOString() }).eq('id', order.id).eq('updated_at', fresh.updated_at).select('id')
+    if (undone?.length) break
+  }
+  return false
+}
+
+/** An order that does not go to WhatsApp: the team gets the email at once. If it fails, mailWaitingOrders tries again. */
+export async function mailOrderNow(id: string) {
+  const { data } = await createAdminClient().from('website_orders').select('*').eq('id', id).maybeSingle()
+  const order = data as MailedOrder | null
+  if (!order || order.status !== 'received' || order.deleted_at || order.is_test) return
+  if (orderChannel(order.status_history) === 'whatsapp' || (order.status_history || []).some((entry) => entry.status === 'mailed')) return
+  await mailOnce(order, false)
+}
+
+const MAIL_AFTER_MS = 5 * 60_000 // the email goes out at once (mailOrderNow); this is the second try when that failed
 const WHATSAPP_MAIL_AFTER_MS = 60 * 60_000 // they may have opened WhatsApp without pressing Send
 const MAIL_UNTIL_MS = 2 * 86_400_000
 
 /**
- * The shop gets no email about an order that the team answers on WhatsApp. So every order waits a few minutes first.
+ * The shop gets no email about an order that the team answers on WhatsApp.
  * An order that somebody accepted, cancelled or deleted meanwhile needs no email. The history remembers that the email went out.
  */
 export async function mailWaitingOrders(now = Date.now()) {
   const db = createAdminClient()
   const { data, error } = await db.from('website_orders').select('*').eq('status', 'received').gte('created_at', new Date(now - MAIL_UNTIL_MS).toISOString()).order('created_at', { ascending: true }).limit(200)
   if (error) throw new Error(error.code || 'database')
-  for (const order of (data || []) as (OrderRow & { updated_at: string })[]) {
+  for (const order of (data || []) as MailedOrder[]) {
     const history = order.status_history || [], onWhatsApp = orderChannel(history) === 'whatsapp'
     if (order.deleted_at || order.is_test || history.some((entry) => entry.status === 'mailed')) continue
     if (now - Date.parse(order.created_at) < (onWhatsApp ? WHATSAPP_MAIL_AFTER_MS : MAIL_AFTER_MS)) continue
-    // Noted before sending, and only if nobody changed the order: so two runs at once never send two emails.
-    const at = new Date(now).toISOString()
-    const { data: mine } = await db.from('website_orders').update({ status_history: [...history, { status: 'mailed', at, by: 'website' }], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
-    if (!mine?.length || await mailNewOrder(order, onWhatsApp)) continue
-    // The email failed: take the note away again, so that the next run tries once more.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { data: fresh } = await db.from('website_orders').select('status_history,updated_at').eq('id', order.id).maybeSingle()
-      if (!fresh) break
-      const { data: undone } = await db.from('website_orders').update({ status_history: (fresh.status_history as OrderRow['status_history']).filter((entry) => entry.status !== 'mailed'), updated_at: new Date().toISOString() }).eq('id', order.id).eq('updated_at', fresh.updated_at).select('id')
-      if (undone?.length) break
-    }
+    if (await mailOnce(order, onWhatsApp, now)) continue
     break // Gmail does not answer, so the others wait for the next run too.
   }
 }
@@ -154,6 +217,19 @@ export async function mailWaitingOrders(now = Date.now()) {
 /** The customer gets the order by email too, at the address they signed in with. */
 export function mailCustomer(email: string, order: WhatsAppOrder) {
   return sendMail({
+    html: mailPage({
+      title: 'We have your order', preview: `${order.order_number ? `Order ${order.order_number}, ` : ''}${formatRs(orderTotal(order))}. Our team confirms it with you.`,
+      body: mailText(`Namaste ${order.customer_name},`) + mailText('Thank you for ordering from MedGlow Pharmacy. This is your order:')
+        + mailFacts(orderRows(order)) + mailHeading('Your products') + productTable(order)
+        + mailHeading('Delivery details') + mailFacts(personRows(order).map(({ name, value }) => ({ name, value })))
+        + mailHeading('What happens next') + mailSteps([
+          `Our team calls you on +${order.customer_phone}, or answers you on WhatsApp if you sent the order there.`,
+          `We confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and how to pay. You pay nothing before that.`,
+          'Then we pack your order and send it to you.',
+        ])
+        + (order.order_number ? mailButton('See or cancel my order', `${siteConfig.url}/account`) + `<p style="margin:6px 0 0;font-size:13px;color:#5b6773">You can cancel until our team accepts the order.</p>` : '')
+        + mailHeading('Good to know') + mailText('If something arrives damaged, we change it. Send us a photo on WhatsApp or call us.') + mailText('You did not order this? Please reply to this email.'),
+    }),
     to: [email], subject: `We have your order${order.order_number ? ` ${order.order_number}` : ''} - MedGlow Pharmacy`,
     text: [
       `Namaste ${order.customer_name},`, '', 'Thank you. We have your order.', '',

@@ -5,7 +5,7 @@ import { getProducts } from '@/lib/products'
 import { getCustomer } from '@/lib/customer'
 import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
-import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
+import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, mailOrderNow, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
 import { chargeFor, openPlaces, OTHER_PLACE, placeName, NO_DELIVERY } from '@/lib/delivery-places'
 import { COURIER_PLACES, getDelivery } from '@/lib/delivery-store'
 import { normalizePhone, text } from '@/lib/form-input'
@@ -157,10 +157,11 @@ export async function POST(request: Request) {
   const orderId = saved?.id
   if (orderId && isWhatsAppConfigured()) after(() => dispatchOrderAlerts(orderId).catch((error) => console.error('Order alert failed', error)))
 
-  const order = { order_number: saved?.order_number ?? null, items, subtotal, delivery_charge: deliveryCharge, customer_name: name, customer_phone: phone, location, landmark, note }
+  const order = { order_number: saved?.order_number ?? null, items, subtotal, delivery_charge: deliveryCharge, customer_name: name, customer_phone: phone, location, landmark, note, created_at: saved?.created_at }
   let received = true
-  // A saved order is in Orders. The shop gets an email a few minutes later, only if the customer did not open it in WhatsApp (mailWaitingOrders).
+  // A saved order is in Orders. The team gets an email at once when it does not go to WhatsApp. If that fails, mailWaitingOrders tries again.
   if (!saved) received = await mailNewOrder(order)
+  else after(() => mailOrderNow(saved.id).catch((error) => console.error('Order email failed', error instanceof Error ? error.message : 'unknown error')))
   // Never told "we have your order" when nothing reached the team.
   const email = user?.email
   if (received && email) after(() => mailCustomer(email, order))

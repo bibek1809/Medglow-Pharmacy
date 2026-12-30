@@ -16,8 +16,8 @@ export const MAIL_MARK = 'X-MedGlow'
 const testUrl = () => (process.env.NODE_ENV === 'development' && process.env.MAIL_TEST_URL) || ''
 
 /** `keep`: this email stays in Gmail, also after 30 days. */
-export function sendShopMail({ subject, text, keep }: { subject: string; text: string; keep?: boolean }) {
-  return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text, keep })
+export function sendShopMail({ subject, text, html, keep }: { subject: string; text: string; html?: string; keep?: boolean }) {
+  return sendMail({ to: (process.env.MAIL_TO || siteConfig.email).split(','), subject, text, html, keep })
 }
 
 /** An email to the team goes to the head, and to everybody else as a copy (CC). Without a head it goes to all of them. */
@@ -29,7 +29,7 @@ export function toTeam(people: { email: string; level: string }[]) {
 /** For words that people typed: they can never become a link or code in an email. */
 export const safeHtml = (words: string) => words.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
-/** Plain text. Only the work schedule also has `html`, for its table. Everything typed by people goes through safeHtml there. */
+/** Always plain text. The work schedule and the order emails (lib/mail-design.ts) also have `html`. Everything typed by people goes through safeHtml there. */
 export async function sendMail({ to: people, cc: copies = [], subject: title, text, html, keep }: { to: string[]; cc?: string[]; subject: string; text: string; html?: string; keep?: boolean }) {
   const to = people.map((email) => email.trim()).filter(Boolean)
   if (!to.length) return false
