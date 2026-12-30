@@ -11,6 +11,13 @@ export type Delivery = { own: Place[]; charges: Record<string, number>; off: str
 export const NO_DELIVERY: Delivery = { own: [], charges: {}, off: [] }
 export const FREE_DELIVERY_FROM = 20_000
 
+/** The charges are Nepal Can Move's door delivery from Naya Thimi and Rs. 15 for the pickup at the shop (list of 30 December 2026). */
+export const DELIVERY_PARTNER = 'Nepal Can Move'
+/** At the office of the partner instead of the door, in rupees. The same for every place in their list. */
+export const OFFICE_LESS = 50
+/** What the partner takes for keeping a parcel, in rupees for every 7 days. */
+export const HOLD_CHARGE = 50
+
 /** The places a customer can choose, the ones of the shop first. */
 export const openPlaces = (courier: Place[], { own, off }: Delivery) => [...own, ...courier].filter(([code]) => !off.includes(code))
 /** null: nobody has written the charge yet, so the team tells it on the phone. */

@@ -7,7 +7,7 @@ import { GoogleButton, isInsideSocialApp, OpenInBrowser } from '@/components/Acc
 import PlacePicker, { useDelivery } from '@/components/PlacePicker'
 import ProductPhoto from '@/components/ProductPhoto'
 import { useCart, type CartLine } from '@/components/CartProvider'
-import { chargeFor, FREE_DELIVERY_FROM } from '@/lib/delivery-places'
+import { chargeFor, DELIVERY_PARTNER, FREE_DELIVERY_FROM, HOLD_CHARGE, OFFICE_LESS, OTHER_PLACE } from '@/lib/delivery-places'
 import { normalizePhone } from '@/lib/form-input'
 import { canOrder, formatNPR } from '@/lib/product-types'
 import { openWhatsApp } from '@/lib/open-whatsapp'
@@ -176,6 +176,7 @@ export default function CheckoutDrawer({ lines, onQuantity, onClose, onOrdered }
               <label className="label">Full name<input required minLength={2} maxLength={80} autoComplete="name" value={details.name} onChange={(event) => setDetails({ ...details, name: event.target.value })} className="field" /></label>
               <label className="label">Mobile number<input ref={phoneInput} required inputMode="numeric" autoComplete="tel" placeholder="98XXXXXXXX" value={details.phone} onChange={(event) => setDetails({ ...details, phone: event.target.value })} className="field" /></label>
               <PlacePicker places={places} failed={noPlaces} value={details.place} onChange={(place) => setDetails((value) => ({ ...value, place }))} />
+              {details.place && details.place !== OTHER_PLACE && <p className="text-sm leading-relaxed text-muted-foreground">Our delivery partner {DELIVERY_PARTNER} brings it to your door. {!!charge && <>To collect it at their office instead, write “office” in the note: the delivery is {formatNPR(OFFICE_LESS)} less. </>}If you ask them to keep the parcel, they charge {formatNPR(HOLD_CHARGE)} for every 7 days.</p>}
               <label className="label">Area, tole and ward<input required minLength={3} maxLength={200} autoComplete="street-address" value={details.location} onChange={(event) => setDetails({ ...details, location: event.target.value })} className="field" /></label>
               <label className="label">Landmark (optional)<input maxLength={200} value={details.landmark} onChange={(event) => setDetails({ ...details, landmark: event.target.value })} className="field" /></label>
               <label className="label">Note (optional)<textarea maxLength={500} rows={2} value={details.note} onChange={(event) => setDetails({ ...details, note: event.target.value })} className="field" /></label>

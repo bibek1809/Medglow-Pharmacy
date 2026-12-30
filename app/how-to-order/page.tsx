@@ -3,6 +3,8 @@ import { WhatsAppIcon } from '@/components/BrandIcons'
 import SiteShell, { PageHead } from '@/components/SiteShell'
 import { pageMetadata } from '@/lib/seo'
 import { siteConfig } from '@/lib/site-config'
+import { DELIVERY_PARTNER, FREE_DELIVERY_FROM, HOLD_CHARGE, OFFICE_LESS } from '@/lib/delivery-places'
+import { formatNPR } from '@/lib/product-types'
 
 export const revalidate = 604800 // a week, see lib/page-life.ts
 
@@ -31,7 +33,8 @@ export default function HowToOrderPage() {
           <Link href="/shop" className="btn btn-primary">Shop products</Link>
           <a href={siteConfig.whatsapp} target="_blank" rel="noopener noreferrer" className="btn btn-outline"><WhatsAppIcon className="size-4" />Ask a question</a>
         </div>
-        <section className="mt-10 rounded-2xl border border-border p-5" aria-labelledby="damaged-title"><h2 id="damaged-title" className="text-lg font-semibold">Something arrived damaged?</h2><p className="mt-1 leading-relaxed text-muted-foreground">We change a damaged product. Open <Link href="/account" className="text-link">My account</Link>, choose the order and send us its details on WhatsApp with a photo of the damage, or call {siteConfig.phoneLabel}. We do not take back products for other reasons.</p></section>
+        <section className="mt-10 rounded-2xl border border-border p-5" aria-labelledby="delivery-title"><h2 id="delivery-title" className="text-lg font-semibold">Delivery with {DELIVERY_PARTNER}</h2><ul className="mt-2 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground"><li>Our delivery partner {DELIVERY_PARTNER} brings your order to your door. You see the charge in the cart when you choose your place.</li><li>From {formatNPR(FREE_DELIVERY_FROM)} the delivery is free.</li><li>You can also collect it at the {DELIVERY_PARTNER} office near you. A paid delivery is then {formatNPR(OFFICE_LESS)} less. Write “office” in the note of your order, or tell our team.</li><li>If you ask them to keep the parcel for later, they charge {formatNPR(HOLD_CHARGE)} for every 7 days. This is not in the delivery charge.</li></ul></section>
+        <section className="mt-5 rounded-2xl border border-border p-5" aria-labelledby="damaged-title"><h2 id="damaged-title" className="text-lg font-semibold">Something arrived damaged?</h2><p className="mt-1 leading-relaxed text-muted-foreground">We change a damaged product. Open <Link href="/account" className="text-link">My account</Link>, choose the order and send us its details on WhatsApp with a photo of the damage, or call {siteConfig.phoneLabel}. We do not take back products for other reasons.</p></section>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-muted-foreground">Only skin care, hair care and baby care are sold online. Prescription medicines need a valid prescription and a visit to our counter.</p>
       </div>
     </SiteShell>
