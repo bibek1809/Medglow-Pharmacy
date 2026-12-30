@@ -2,7 +2,7 @@
 // It forgives spelling mistakes, knows other names for the same thing, and shows the closest products before it shows nothing.
 
 type Searchable = { name: string; brand: string; category: string; search: string }
-export type SearchEntry<T> = { product: T; title: string; all: string; child: boolean }
+export type SearchEntry<T> = { product: T; title: string; name: string; all: string; child: boolean }
 export type SearchIndex<T> = { entries: SearchEntry<T>[]; vocabulary: string[] }
 /** `close` means that nothing fits every word. `corrected` is the search with its spelling mistakes put right. */
 export type SearchResult<T> = { found: { product: T; score: number }[]; close: boolean; corrected: string }
@@ -16,6 +16,9 @@ export function plain(value: string) {
     .replace(/\bnapp(y|ies)\b/g, 'diaper').replace(/\bdark (spot|mark|patch)(e?s)?\b/g, 'darkspot').replace(/\banti ?age?ing\b/g, 'antiaging')
     .replace(/\s+/g, ' ').trim()
 }
+
+/** Without spaces, so that a name fits while it is being typed: "face w" is the start of "facewash". */
+const joined = (value: string) => plain(value).replace(/ /g, '')
 
 // Words that say nothing about the product.
 const IGNORED = new Set('a an and any best buy cheap cost for from good i in is ka ko lai me my need nepal of on or please price product products shop some the to want which with'.split(' '))
@@ -55,7 +58,7 @@ export function buildSearchIndex<T extends Searchable>(products: T[]): SearchInd
   const entries = products.map((product) => {
     const title = plain(`${product.brand} ${product.name}`)
     // The space in front makes it possible to look for the start of a word.
-    return { product, title: ` ${title}`, all: ` ${title} ${plain(`${product.category} ${product.search}`)}`, child: FOR_CHILDREN.test(`${product.category} ${product.name}`) }
+    return { product, title: ` ${title}`, name: joined(product.name), all: ` ${title} ${plain(`${product.category} ${product.search}`)}`, child: FOR_CHILDREN.test(`${product.category} ${product.name}`) }
   })
   const vocabulary = [...new Set([...entries.flatMap((entry) => entry.all.split(' ')), ...ALSO.keys()])].filter((word) => word.length > 3 && !/\d/.test(word))
   return { entries, vocabulary }
@@ -101,11 +104,13 @@ export function searchShop<T>({ entries, vocabulary }: SearchIndex<T>, query: st
     return closest.flatMap((word) => [word, ...(ALSO.get(word) || [])]).map((word) => ` ${word}`)
   })
 
-  const scored = entries.map(({ product, title, all, child }) => {
-    const hits = tests.filter((ways) => ways.some((word) => all.includes(word))).length
+  const start = joined(query)
+  const scored = entries.map(({ product, title, name, all, child }) => {
+    const begins = name.startsWith(start)
+    const hits = begins ? tests.length : tests.filter((ways) => ways.some((word) => all.includes(word))).length
     const inTitle = tests.filter((ways) => ways.some((word) => title.includes(word))).length
     const exact = tests.filter((ways) => title.includes(ways[0])).length
-    return { product, hits, score: hits * 100 + inTitle * 10 + exact + (title.includes(` ${wanted}`) ? 50 : 0) - (child && !forChild ? 60 : 0) }
+    return { product, hits, score: hits * 100 + inTitle * 10 + exact + (begins || title.includes(` ${wanted}`) ? 50 : 0) + (begins ? 5 : 0) - (child && !forChild ? 60 : 0) }
   })
   const most = scored.reduce((best, { hits }) => Math.max(best, hits), 0)
   return { found: most ? scored.filter(({ hits }) => hits === most) : [], close: most > 0 && most < terms.length, corrected }

@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import ProductCard from '@/components/ProductCard'
+import SearchBox from '@/components/SearchBox'
 import type { CardProduct, ProductDepartment } from '@/lib/product-types'
-import { buildSearchIndex, plain, searchShop } from '@/lib/shop-search'
+import { buildSearchIndex } from '@/lib/shop-search'
+import { bestFirst, useShopSearch } from '@/lib/use-shop-search'
 
 const PAGE_SIZE = 24
 const DEPARTMENTS: { value: ProductDepartment | 'all'; label: string }[] = [
@@ -24,6 +26,7 @@ const options = (values: string[]) => [...new Set(values.filter(Boolean))].sort(
 
 /** Search, filters and the product grid. The page around it supplies the heading. */
 export default function ShopCatalogue({ products }: { products: CardProduct[] }) {
+  const wholeShop = usePathname() === '/shop'
   const [department, setDepartment] = useState<ProductDepartment | 'all'>('all')
   const [category, setCategory] = useState('')
   const [brand, setBrand] = useState('')
@@ -62,33 +65,16 @@ export default function ShopCatalogue({ products }: { products: CardProduct[] })
   /** Another choice starts at the top of its own list. */
   const change = (apply: () => void) => { apply(); setVisible(PAGE_SIZE) }
 
-  // Nepali words are looked up only when somebody uses them, so other visitors do not load the word list.
-  const [translated, setTranslated] = useState({ from: '', to: '' })
   const index = useMemo(() => buildSearchIndex(products), [products])
   const hasBoth = useMemo(() => new Set(products.map((product) => product.department)).size > 1, [products])
   const categories = useMemo(() => options(products.filter((product) => department === 'all' || product.department === department).map((product) => product.category)), [products, department])
   const brands = useMemo(() => options(products.map((product) => product.brand)), [products])
 
-  const direct = useMemo(() => searchShop(index, query), [index, query])
-  const inNepali = translated.from === query && translated.to ? translated.to : ''
-  const result = useMemo(() => (inNepali ? searchShop(index, inNepali) : direct), [index, inNepali, direct])
-  const unsure = direct.close || !direct.found.length || Boolean(direct.corrected)
-  const asked = useRef('')
-  useEffect(() => {
-    asked.current = query
-    if (!unsure || !query.trim()) return
-    const timer = window.setTimeout(() => {
-      import('@/lib/nepali-words').then(({ inEnglish }) => {
-        const english = inEnglish(query)
-        if (asked.current === query && plain(english) !== plain(query)) setTranslated({ from: query, to: english })
-      }).catch(() => { /* the search still works in English */ })
-    }, 200)
-    return () => window.clearTimeout(timer)
-  }, [query, unsure])
+  const result = useShopSearch(index, query)
 
   const filtered = useMemo(() => result.found
     .filter(({ product }) => (department === 'all' || product.department === department) && (!category || product.category === category) && (!brand || product.brand === brand))
-    .sort((a, b) => SORTS[sort].compare(a.product, b.product) || b.score - a.score || Number(b.product.inStock) - Number(a.product.inStock) || Number(Boolean(b.product.image)) - Number(Boolean(a.product.image)))
+    .sort((a, b) => SORTS[sort].compare(a.product, b.product) || bestFirst(a, b))
     .map(({ product }) => product), [result, department, category, brand, sort])
   const hint = !filtered.length || !query.trim() ? '' : result.close ? `No product fits all of “${query.trim()}”. These come closest.` : result.corrected ? `Showing products for “${result.corrected}”.` : ''
 
@@ -99,11 +85,7 @@ export default function ShopCatalogue({ products }: { products: CardProduct[] })
   return (
     <div>
       <div className="flex flex-col gap-3">
-        <div className="relative">
-          <label htmlFor="product-search" className="sr-only">Search these products</label>
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <input id="product-search" type="search" value={query} maxLength={80} onChange={(event) => change(() => setQuery(event.target.value))} placeholder="Search by product, brand or ingredient" className="field mt-0 rounded-full py-3 pl-11" />
-        </div>
+        <SearchBox id="product-search" label="Search these products" placeholder="Search by product, brand or ingredient" products={products} value={query} onType={(text) => change(() => setQuery(text))} />
         <div className="flex flex-wrap items-center gap-2">
           {hasBoth && <div role="group" aria-label="Department" className="flex w-full gap-2 sm:w-auto">{DEPARTMENTS.map((item) => <button key={item.value} type="button" aria-pressed={department === item.value} onClick={() => change(() => { setDepartment(item.value); setCategory('') })} className="chip">{item.label}</button>)}</div>}
           {categories.length > 1 && <select aria-label="Product type" value={category} onChange={(event) => change(() => setCategory(event.target.value))} className={select}><option value="">All types</option>{categories.map((name) => <option key={name}>{name}</option>)}</select>}
@@ -119,7 +101,7 @@ export default function ShopCatalogue({ products }: { products: CardProduct[] })
           {visible < filtered.length && <div className="mt-10 text-center"><button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-outline px-8">Show more products</button></div>}
         </>
       ) : (
-        <div className="mt-4 rounded-2xl border border-dashed border-input px-6 py-16 text-center"><h2 className="text-xl font-semibold">No products found</h2><p className="mt-2 text-muted-foreground">Try a shorter word, or ask us on WhatsApp. We may have it in the store.</p><button type="button" onClick={reset} className="btn btn-primary mt-5">Show all products</button></div>
+        <div className="mt-4 rounded-2xl border border-dashed border-input px-6 py-16 text-center"><h2 className="text-xl font-semibold">No products found</h2><p className="mt-2 text-muted-foreground">Try a shorter word, or ask us on WhatsApp. We may have it in the store.</p><div className="mt-5 flex flex-wrap justify-center gap-3">{!wholeShop && query.trim() && <a href={`/shop?q=${encodeURIComponent(query.trim())}`} className="btn btn-primary">Search the whole shop</a>}<button type="button" onClick={reset} className={`btn ${!wholeShop && query.trim() ? 'btn-outline' : 'btn-primary'}`}>Show all products</button></div></div>
       )}
     </div>
   )

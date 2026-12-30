@@ -52,7 +52,7 @@ export default function SiteMenu() {
             <Logo dark />
             <button type="button" onClick={close} className="btn bg-white text-foreground hover:bg-secondary"><X className="size-5" aria-hidden="true" />Close</button>
           </div>
-          <SearchForm id="menu-search" className="mt-4 max-w-xl" />
+          <SearchForm id="menu-search" className="mt-4 max-w-xl" onChoose={close} />
           {loginOn && (user ? <Link href="/account" onClick={close} className="btn mt-4 self-start bg-white text-foreground hover:bg-secondary">My orders and bookings</Link> : <GoogleButton className="mt-4 self-start" />)}
           <nav aria-label="All pages" className="my-auto py-8">
             <ul className="lg:columns-2 lg:gap-16">
