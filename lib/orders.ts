@@ -167,7 +167,7 @@ function newOrderMail(order: WhatsAppOrder, waited: boolean) {
 
 /**
  * Tells the team about an order, on WhatsApp or by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it.
- * `onlyMail`: everybody gets the email. Returns false when nobody was told.
+ * `onlyMail`: everybody gets the email, except people with everything switched off. Returns false when nobody was told.
  */
 export async function mailNewOrder(order: WhatsAppOrder, waited = false, onlyMail = false) {
   const title = waited ? 'WhatsApp order not accepted yet' : 'New order from the website'

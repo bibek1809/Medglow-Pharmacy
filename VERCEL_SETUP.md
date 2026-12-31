@@ -101,7 +101,7 @@ Run `20261229000000_part_time_and_wishes.sql`, `20261229100000_sales_record.sql`
 **Blob limit:** the Vercel Hobby plan allows 2,000 saves and 1 GB a month, shared with photo uploads. Over the limit, Vercel blocks the store, **product photos included**, until 30 days have passed. So a chat is saved only when the customer leaves the page or signs out, and only if it changed. Look at Vercel -> Storage now and then. To stop saving chats and details, set `CUSTOMER_CACHE` to `off` and redeploy.
 
 ## Order alerts on the team's WhatsApp
-New orders, cancelled orders and notifications go to the team from a separate WhatsApp number of the shop. Whoever does not get WhatsApp gets the email, and an order that nobody accepts within one hour is emailed to everybody.
+New orders, cancelled orders and notifications go to the team from a separate WhatsApp number of the shop. A head or an admin switches email and WhatsApp on or off for each person in HRIS -> Notifications. A person with only WhatsApp gets the email when WhatsApp does not reach them, and an order that nobody accepts within one hour is emailed to everybody who has one of the two switched on. When nobody can be told, the shop's email gets it.
 1. In Vercel: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (Meta's id of the alert number), `WHATSAPP_ALERT_NUMBER` (the alert number itself, with 977), `WHATSAPP_BUSINESS_ACCOUNT_ID`, `META_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. Then redeploy.
 2. In the Meta app, WhatsApp -> Configuration: the webhook is `https://medglowpharmacy.com.np/api/whatsapp/webhook`. Subscribe to **messages**.
 3. The super admin writes the mobile number of each employee under Staff. In HRIS -> Notifications the alerts are switched on.

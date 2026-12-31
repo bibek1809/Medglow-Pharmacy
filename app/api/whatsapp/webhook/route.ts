@@ -2,7 +2,7 @@ import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { claimBooking } from '@/lib/camp-bookings'
 import { claimOrder, mailAlertAgain } from '@/lib/orders'
-import { changeAlerts, mailNoticeAgain, openWindow, personOf, readTeam, START_WORDS, type TeamPerson } from '@/lib/team-alerts'
+import { mailNoticeAgain, onlyWhatsApp, openWindow, personOf, readAlerts, readTeam, START_WORDS, type TeamPerson } from '@/lib/team-alerts'
 import { sendText, verifySignature, waConfig } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -65,15 +65,15 @@ export async function POST(request: Request) {
       const { error } = await db.from('whatsapp_events').insert({ message_id: `failed:${status.id}`, payload: { kind, number } })
       if (error) continue
       const person = (await readTeam().catch(() => [])).find((one) => one.id === id)
-      if (person) await (kind === 'n' ? mailNoticeAgain(number, person) : ['o', 'c'].includes(kind) ? mailAlertAgain(kind, number, person) : Promise.resolve()).catch(() => console.error('The email after a failed alert did not go out'))
+      if (person && await onlyWhatsApp(person).catch(() => true)) await (kind === 'n' ? mailNoticeAgain(number, person) : ['o', 'c'].includes(kind) ? mailAlertAgain(kind, number, person) : Promise.resolve()).catch(() => console.error('The email after a failed alert did not go out'))
     }
     for (const message of messages) {
       const person = staff.get(message.from)
       if (person && isStart(message)) {
         const { error } = await db.from('whatsapp_events').insert({ message_id: message.id, payload: message })
         if (error) continue
-        const saved = await changeAlerts((settings) => { if (!settings.on.includes(person.id)) settings.on.push(person.id) }).catch(() => null)
-        await sendText(message.from, saved ? `Namaste ${person.full_name.split(' ')[0]}, your alerts are on for 24 hours. Send "${START_WORDS}" again tomorrow. Each time you press Accept, the 24 hours start again.` : 'This did not work. Please send it again in a minute.')
+        const settings = await readAlerts().catch(() => null) // a head or an admin switches people on, this message does not
+        await sendText(message.from, !settings ? 'This did not work. Please send it again in a minute.' : settings.on.includes(person.id) ? `Namaste ${person.full_name.split(' ')[0]}, your alerts are on for 24 hours. Send "${START_WORDS}" again tomorrow. Each time you press Accept, the 24 hours start again.` : `Namaste ${person.full_name.split(' ')[0]}, WhatsApp is switched off for you. Your head or an admin can switch them on.`)
         continue
       }
       const payload = payloadOf(message)
