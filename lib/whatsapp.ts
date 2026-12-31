@@ -3,10 +3,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 // Official WhatsApp Cloud API helpers. All values come from Vercel environment variables.
 export const waConfig = {
   token: process.env.WHATSAPP_TOKEN || '',
-  // The team gets its alerts from the number that customers write to.
-  phoneNumberId: process.env.WHATSAPP_CHAT_PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
   wabaId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '',
   version: process.env.WHATSAPP_API_VERSION || 'v23.0',
+  templateAlert: process.env.WHATSAPP_TEMPLATE_ALERT || 'order_alert_accept',
+  templateTaken: process.env.WHATSAPP_TEMPLATE_TAKEN || 'order_taken_notice',
   templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
   verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '',
   appSecret: process.env.META_APP_SECRET || '',
@@ -14,6 +15,19 @@ export const waConfig = {
 
 export function isWhatsAppConfigured() {
   return Boolean(waConfig.token && waConfig.phoneNumberId)
+}
+
+export type Staff = { phone: string; name: string }
+
+export function getStaff(): Staff[] {
+  const phones = (process.env.STAFF_WHATSAPP_NUMBERS || '').split(',').map((value) => value.replace(/\D/g, '')).filter(Boolean)
+  const names = (process.env.STAFF_NAMES || '').split(',').map((value) => value.trim())
+  return phones.map((phone, index) => ({ phone, name: names[index] || `Staff ${index + 1}` }))
+}
+
+export function staffName(phone: string) {
+  const digits = phone.replace(/\D/g, '')
+  return getStaff().find((staff) => staff.phone === digits)?.name || `+${digits}`
 }
 
 const ERROR_HINTS: Record<number, string> = {
@@ -31,11 +45,11 @@ const ERROR_HINTS: Record<number, string> = {
 export type SendResult = { to: string; ok: boolean; id?: string; error?: string; code?: number }
 
 async function callGraph(path: string, body?: unknown, method = 'POST') {
-  const response = await fetch(`${(process.env.NODE_ENV === 'development' && process.env.META_GRAPH_URL) || 'https://graph.facebook.com'}/${waConfig.version}/${path}`, {
+  const response = await fetch(`https://graph.facebook.com/${waConfig.version}/${path}`, {
     method,
     headers: { Authorization: `Bearer ${waConfig.token}`, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
-    cache: 'no-store', signal: AbortSignal.timeout(12_000),
+    cache: 'no-store',
   })
   const data = await response.json().catch(() => ({}))
   return { ok: response.ok, data }
@@ -58,31 +72,34 @@ function clean(value: string, max = 500) {
   return value.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max) || '-'
 }
 
-/** Only inside the 24 hours after this person wrote to us. `accept`: the number of the order that the button accepts. */
-export function sendCard(to: string, body: string, accept: string | undefined, ref: string) {
-  return sendMessage(to, {
-    biz_opaque_callback_data: ref,
-    ...(accept
-      ? { type: 'interactive', interactive: { type: 'button', body: { text: body }, action: { buttons: [{ type: 'reply', reply: { id: `ACCEPT:${accept}`, title: 'Accept' } }] } } }
-      : { type: 'text', text: { preview_url: false, body } }),
-  })
-}
+export type AlertOrder = { orderNumber: string; customerName: string; customerPhone: string; location: string; itemsText: string; total: string }
 
-/** Also outside the 24 hours. Meta has to approve the template first, and charges each message. The texts are in VERCEL_SETUP.md. */
-export function sendTemplate(to: string, name: 'team_order_alert' | 'team_notice', words: string[], accept: string | undefined, ref: string) {
+export function sendOrderAlert(to: string, order: AlertOrder) {
   return sendMessage(to, {
-    biz_opaque_callback_data: ref, type: 'template',
+    type: 'template',
     template: {
-      name, language: { code: waConfig.templateLang },
+      name: waConfig.templateAlert,
+      language: { code: waConfig.templateLang },
       components: [
-        { type: 'body', parameters: words.map((text) => ({ type: 'text', text: clean(text, 400) })) },
-        ...(accept ? [{ type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `ACCEPT:${accept}` }] }] : []),
+        { type: 'body', parameters: [order.orderNumber, order.customerName, order.customerPhone, order.location, order.itemsText, order.total].map((text) => ({ type: 'text', text: clean(text, 900) })) },
+        { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `ACCEPT:${order.orderNumber}` }] },
       ],
     },
   })
 }
 
-// Free-form text: only delivered inside the 24-hour window, which every message or button tap opens again.
+export function sendTakenNotice(to: string, orderNumber: string, takenBy: string) {
+  return sendMessage(to, {
+    type: 'template',
+    template: {
+      name: waConfig.templateTaken,
+      language: { code: waConfig.templateLang },
+      components: [{ type: 'body', parameters: [orderNumber, takenBy].map((text) => ({ type: 'text', text: clean(text, 100) })) }],
+    },
+  })
+}
+
+// Free-form text: only delivered inside the 24-hour window, which a button tap opens.
 export function sendText(to: string, body: string) {
   return sendMessage(to, { type: 'text', text: { preview_url: false, body: body.slice(0, 4000) } })
 }

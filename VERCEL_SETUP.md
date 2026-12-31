@@ -70,7 +70,7 @@ Customers can always choose "Continue without signing in" for an order. Signed-i
 1. Run the SQL file from step 1 and switch on Google sign-in (step 6).
 2. Admin -> Camps: set the date, time and place of each camp. Without a date the page says "Date coming soon". A camp closes by itself the day after its date, or when you untick **People can book**.
 3. Each booking is saved, then WhatsApp opens with the details typed, the same as an order. The customer presses Send. The booking is in Admin -> Camps even if they do not.
-4. When WhatsApp is connected, everybody with alerts switched on (HRIS -> Notifications) also gets the booking with the Accept button.
+4. With `WHATSAPP_TOKEN` set, all staff also get an automatic alert with the Accept button.
 
 ## 8. Team members in Admin
 Anyone on the list can handle orders and camp bookings. For each person: Supabase -> Authentication -> Users -> Add user (email and password), then add the email to `ADMIN_EMAILS` in Vercel (separate emails with commas) and redeploy. They log in at `/admin` and can also see products and reports.
@@ -100,15 +100,12 @@ Run `20261229000000_part_time_and_wishes.sql`, `20261229100000_sales_record.sql`
 
 **Blob limit:** the Vercel Hobby plan allows 2,000 saves and 1 GB a month, shared with photo uploads. Over the limit, Vercel blocks the store, **product photos included**, until 30 days have passed. So a chat is saved only when the customer leaves the page or signs out, and only if it changed. Look at Vercel -> Storage now and then. To stop saving chats and details, set `CUSTOMER_CACHE` to `off` and redeploy.
 
-## Order alerts on the team's WhatsApp
-New orders, cancelled orders and notifications go to the team from the shop's WhatsApp number. Whoever does not get WhatsApp gets the email, and an order that nobody accepts within one hour is emailed to everybody.
-1. In Vercel: `WHATSAPP_TOKEN`, `WHATSAPP_CHAT_PHONE_NUMBER_ID` (the shop's number), `WHATSAPP_BUSINESS_ACCOUNT_ID`, `META_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. Then redeploy.
-2. In the Meta app, WhatsApp -> Configuration: the webhook is `https://medglowpharmacy.com.np/api/whatsapp/webhook`. Subscribe to **messages** and **smb_message_echoes**.
-3. The super admin writes the mobile number of each employee under Staff. In HRIS -> Notifications the alerts are switched on.
-4. Each employee sends "Start alerts" to the shop's WhatsApp once a day. For 24 hours after that Meta lets the website write to them, and no payment method is needed. Meta counts 1,000 free messages a month, together with the answers to customers. Pressing Accept starts the 24 hours again.
-5. Only with a payment method in Meta: two templates (category Utility, English) also reach people outside the 24 hours. Without them these people get the email.
-   - `team_order_alert`, with a quick reply button "Accept": `MedGlow: {{1}}. Order: {{2}}. Name: {{3}}. Phone: {{4}}. Deliver to: {{5}}. Products: {{6}}. Total: {{7}}. Accept it first, then call the customer.`
-   - `team_notice`: `Namaste {{1}}, a message for the MedGlow team: {{2}} Please ask your head if something is not clear.`
+## Later: automatic staff alerts with the "Accept order" button
+When there is a payment method in Meta:
+1. Add it under Business settings -> WhatsApp accounts -> Medglow's Business.
+2. Add `WHATSAPP_TOKEN` (System users -> Employee -> Generate token) and `META_APP_SECRET` (App settings -> Basic) in Vercel, then redeploy.
+3. In the Meta app, go to WhatsApp -> Configuration. Set the webhook to `https://medglowpharmacy.com.np/api/whatsapp/webhook`, use the `WHATSAPP_WEBHOOK_VERIFY_TOKEN` value as the verify token, and subscribe to **messages**.
+4. Open `/admin/whatsapp` and press Check, Connect, then Send test.
 
 ## What changed in the code
 - **Look:** the real logo (`public/logo-mark.webp`, `icon-*.png`), navy and gold from the logo, and slate grey from the shop shelves. The shelf on the home page (`components/ShelfWalk.tsx`) shows real product photos with live prices. It moves by itself and can be dragged. Tapping a product opens it in a pop-up; holding it (or dragging it with the mouse) lets people carry it into a MedGlow bag, which adds it to the cart. Choose its products in `lib/shelf.ts`; a product that is out of stock leaves the shelf by itself. The scrolling routine with gold particles is `components/RoutineStory.tsx` and `lib/particles.ts`; its words and products are in `STORY` in `app/page.tsx`. The baby care stickers are `components/BabyPlay.tsx`; choose them in `BABY` in `app/page.tsx`. The 3D store animation is an original render in `public/scenes/` (`components/SceneVideo.tsx`), on the home and contact pages. TikTok videos on `/videos` are listed in `lib/videos.ts` and open on TikTok.
@@ -145,7 +142,7 @@ Earlier changes:
   - Prices are recomputed on the server.
   - Each order gets a number like `MG-261216-AB12`; the customer is then sent to WhatsApp with the whole order typed, and presses Send.
 - **WhatsApp alerts:**
-  - `lib/whatsapp.ts` and `lib/orders.ts` together with `lib/team-alerts.ts` send new orders to the team. This stays off until WhatsApp is connected.
+  - `lib/whatsapp.ts` and `lib/orders.ts` send `order_alert_accept` to all staff. This stays off until `WHATSAPP_TOKEN` is set.
   - The first person to tap **Accept order** wins, atomically, and gets the customer details; the others get `order_taken_notice`.
 - **Admin:**
   - `/admin/orders`: list, status updates, resend alert, assign or release, CSV export, auto-refresh every 30 s.

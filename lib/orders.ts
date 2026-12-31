@@ -1,7 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server'
-import { sendText, type SendResult } from '@/lib/whatsapp'
-import { alertsInUse, openUntil, personOf, readAlerts, readTeam, tellTeam, type Alert, type TeamPerson } from '@/lib/team-alerts'
-import { sendMail } from '@/lib/mail'
+import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
+import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, mailSteps, mailText } from '@/lib/mail-design'
 import { noteOrderMail } from '@/lib/notices'
 import { splitLocation } from '@/lib/delivery-places'
@@ -113,13 +112,17 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
 }
 
-/** What the team reads on WhatsApp. Each employee gets this or the email, never both (lib/team-alerts.ts). */
-function orderAlert(order: WhatsAppOrder, kind: 'o' | 'c', title: string, note: string): Alert {
-  return {
-    title, note, ref: `${kind}:${order.order_number || ''}`, ...(kind === 'o' && order.order_number ? { accept: order.order_number } : {}),
-    facts: [['Order', order.order_number || 'not saved'], ['Name', order.customer_name], ['Phone', `+${order.customer_phone}`], ['Deliver to', [order.location, order.landmark && `near ${order.landmark}`].filter(Boolean).join(', ')], ['Total', formatRs(orderTotal(order)) + (hasCharge(order) ? '' : ' without delivery')], ['Note', order.note || '']],
-    items: order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
-  }
+/**
+ * Emails about orders go to all active employees, because they answer the customers: to the head, the others in CC. The admin email gets none.
+ * Only when there is no employee, or the database does not answer, the shop's own email gets it: an order is never lost.
+ */
+export async function mailOrderTeam(mail: { subject: string; text: string; html?: string }) {
+  let team: { email: string; level: string }[] = []
+  try {
+    const { data } = await createAdminClient().from('employees').select('email,level').eq('is_active', true).order('email').limit(100)
+    team = (data || []).filter((person) => person.email)
+  } catch { /* the shop's email gets it */ }
+  return team.length ? sendMail({ ...toTeam(team), ...mail }) : sendShopMail(mail)
 }
 
 /** An order that the team made from a chat: nobody "opened it in WhatsApp". */
@@ -141,20 +144,22 @@ function newOrderHtml(order: WhatsAppOrder, waited: boolean) {
   })
 }
 
-const cancelledMail = (order: WhatsAppOrder) => ({
-  subject: `Order ${order.order_number} was cancelled by the customer`,
-  text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.`,
-  html: mailPage({
-    team: true, title: 'Order cancelled by the customer', preview: `${order.order_number}, ${order.customer_name}`,
-    body: mailNote('Please do not send this order.') + mailFacts([...orderRows(order), ...personRows(order)]) + mailHeading('Products') + productTable(order, 'Not fixed yet'),
-  }),
-})
 /** The customer cancelled an order that the team already knew about. */
-export const mailCancelled = (order: WhatsAppOrder) => tellTeam(cancelledMail(order), orderAlert(order, 'c', 'Order cancelled by the customer', 'Please do not send this order.'))
+export function mailCancelled(order: WhatsAppOrder) {
+  return mailOrderTeam({
+    subject: `Order ${order.order_number} was cancelled by the customer`,
+    text: `${order.customer_name} (+${order.customer_phone}) cancelled order ${order.order_number}, ${formatRs(Number(order.subtotal))}. Please do not send it.`,
+    html: mailPage({
+      team: true, title: 'Order cancelled by the customer', preview: `${order.order_number}, ${order.customer_name}`,
+      body: mailNote('Please do not send this order.') + mailFacts([...orderRows(order), ...personRows(order)]) + mailHeading('Products') + productTable(order, 'Not fixed yet'),
+    }),
+  })
+}
 
-function newOrderMail(order: WhatsAppOrder, waited: boolean) {
+/** Tells the team about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
+export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
   const chat = chatOf(order)
-  return {
+  const sent = await mailOrderTeam({
     html: newOrderHtml(order, waited),
     subject: `${chat ? `Order from a ${chat} chat not accepted yet` : waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
@@ -168,28 +173,9 @@ function newOrderMail(order: WhatsAppOrder, waited: boolean) {
       chat ? 'Please look at the chat in Social media and accept the order in Orders.' : waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', ...(order.order_number ? ['Before you call, accept the order on the shop computer, so that nobody calls twice.'] : []), '',
       `${siteConfig.url}/admin/orders`,
     ].join('\n'),
-  }
-}
-
-/**
- * Tells the team about an order, on WhatsApp or by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it.
- * `onlyMail`: everybody gets the email. Returns false when nobody was told.
- */
-export async function mailNewOrder(order: WhatsAppOrder, waited = false, onlyMail = false) {
-  const chat = chatOf(order)
-  const title = chat ? `Order from a ${chat} chat not accepted yet` : waited ? 'WhatsApp order not accepted yet' : 'New order from the website'
-  const todo = !order.order_number ? 'This order is NOT in Orders. Please call the customer and keep this message.' : `${chat ? 'Look at the chat in Social media.' : waited ? 'Answer the customer on WhatsApp, or call them.' : 'Accept it first, then call the customer.'}\n${siteConfig.url}/admin/orders`
-  const sent = await tellTeam(newOrderMail(order, waited), onlyMail ? undefined : orderAlert(order, 'o', title, todo)).catch(() => false)
+  }).catch(() => false)
   await noteOrderMail(sent)
   return sent
-}
-
-/** Meta said later that an alert did not arrive on WhatsApp: this person gets the email. */
-export async function mailAlertAgain(kind: string, orderNumber: string, person: TeamPerson) {
-  const { data } = await createAdminClient().from('website_orders').select('*').eq('order_number', orderNumber).maybeSingle()
-  const order = data as OrderRow | null
-  if (!order || order.is_test || (kind === 'o' && (order.status !== 'received' || order.deleted_at))) return
-  await sendMail({ to: [person.email], ...(kind === 'c' ? cancelledMail(order) : newOrderMail(order, orderChannel(order.status_history) === 'whatsapp')) })
 }
 
 type MailedOrder = OrderRow & { updated_at: string }
@@ -199,8 +185,7 @@ async function mailOnce(order: MailedOrder, waited: boolean, now = Date.now()) {
   const db = createAdminClient()
   // Noted before sending, and only if nobody changed the order: so two runs at once never send two emails.
   const at = new Date(now).toISOString()
-  const entry = { status: 'mailed', at, by: await alertsInUse() ? 'whatsapp' : 'website' }
-  const { data: mine } = await db.from('website_orders').update({ status_history: [...(order.status_history || []), entry], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
+  const { data: mine } = await db.from('website_orders').update({ status_history: [...(order.status_history || []), { status: 'mailed', at, by: 'website' }], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
   if (!mine?.length || await mailNewOrder(order, waited)) return true
   // The email failed: take the note away again, so that the next run tries once more.
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -235,16 +220,7 @@ export async function mailWaitingOrders(now = Date.now()) {
   if (error) throw new Error(error.code || 'database')
   for (const order of (data || []) as MailedOrder[]) {
     const history = order.status_history || [], onWhatsApp = orderChannel(history) === 'whatsapp'
-    if (order.deleted_at || order.is_test) continue
-    const told = history.find((entry) => entry.status === 'mailed')
-    if (told) {
-      // An alert on WhatsApp is easy to miss. After one hour everybody gets the email, one time.
-      if (told.by !== 'whatsapp' || now - Date.parse(told.at) < WHATSAPP_MAIL_AFTER_MS || history.some((entry) => entry.status === 'reminded')) continue
-      const at = new Date(now).toISOString()
-      const { data: mine } = await db.from('website_orders').update({ status_history: [...history, { status: 'reminded', at, by: 'website' }], updated_at: at }).eq('id', order.id).eq('updated_at', order.updated_at).select('id')
-      if (mine?.length) await mailNewOrder(order, onWhatsApp, true)
-      continue
-    }
+    if (order.deleted_at || order.is_test || history.some((entry) => entry.status === 'mailed')) continue
     if (now - Date.parse(order.created_at) < (onWhatsApp ? WHATSAPP_MAIL_AFTER_MS : MAIL_AFTER_MS)) continue
     if (await mailOnce(order, onWhatsApp, now)) continue
     break // Gmail does not answer, so the others wait for the next run too.
@@ -281,20 +257,47 @@ export function mailCustomer(email: string, order: WhatsAppOrder) {
   }).catch(() => false)
 }
 
-/** "Send staff alert again" on the Orders page. */
-export async function alertAgain(orderId: string) {
-  const { data } = await createAdminClient().from('website_orders').select('*').eq('id', orderId).maybeSingle()
+/** Sends the "Accept order" template to every staff number and records the result on the order. */
+export async function dispatchOrderAlerts(orderId: string) {
+  const db = createAdminClient()
+  const { data } = await db.from('website_orders').select('*').eq('id', orderId).single()
   const order = data as OrderRow | null
-  if (order && order.status === 'received' && !order.deleted_at) await mailNewOrder(order, orderChannel(order.status_history) === 'whatsapp')
+  if (!order || order.claimed_by_phone || order.deleted_at) return
+  const staff = getStaff()
+  if (!isWhatsAppConfigured() || staff.length === 0) {
+    await db.from('website_orders').update({ alert_status: 'not_configured', alert_attempts: order.alert_attempts + 1, updated_at: new Date().toISOString() }).eq('id', orderId)
+    return
+  }
+  const alert = {
+    orderNumber: order.order_number,
+    customerName: order.customer_name,
+    customerPhone: order.customer_phone,
+    location: [order.location, order.landmark].filter(Boolean).join(', '),
+    itemsText: itemsSummary(order.items),
+    total: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(orderTotal(order)),
+  }
+  const results: SendResult[] = []
+  for (const person of staff) {
+    let result = await sendOrderAlert(person.phone, alert)
+    if (!result.ok && !result.code) result = await sendOrderAlert(person.phone, alert) // one retry on network errors
+    results.push(result)
+  }
+  const sent = results.filter((result) => result.ok).length
+  await db.from('website_orders').update({
+    alert_status: sent === results.length ? 'sent' : sent > 0 ? 'partial' : 'failed',
+    alert_results: results,
+    alert_attempts: order.alert_attempts + 1,
+    updated_at: new Date().toISOString(),
+  }).eq('id', orderId)
 }
 
 /** First staff member to tap "Accept order" wins. Atomic: only one update can succeed. */
 export async function claimOrder(orderNumber: string, phone: string) {
   const db = createAdminClient()
   const digits = phone.replace(/\D/g, '')
-  const person = await personOf(digits)
-  if (!person) return
-  const name = person.full_name
+  const isStaff = getStaff().some((staff) => staff.phone === digits)
+  if (!isStaff) return
+  const name = staffName(digits)
   const now = new Date().toISOString()
   const { data: current } = await db.from('website_orders').select('*').eq('order_number', orderNumber).maybeSingle()
   if (!current || current.deleted_at) {
@@ -306,9 +309,8 @@ export async function claimOrder(orderNumber: string, phone: string) {
     .from('website_orders')
     .update({ claimed_by_phone: digits, claimed_by_name: name, claimed_at: now, status: 'accepted', status_history: history, updated_at: now })
     .eq('order_number', orderNumber)
-    .is('claimed_by_phone', null).is('deleted_at', null)
-    .eq('status', 'received') // somebody may have accepted it on the website
-    .eq('updated_at', current.updated_at)
+    .is('claimed_by_phone', null)
+    .neq('status', 'cancelled')
     .select('*')
     .maybeSingle()
 
@@ -334,12 +336,5 @@ export async function claimOrder(orderNumber: string, phone: string) {
     `Chat with customer: https://wa.me/${order.customer_phone}`,
   ].filter((line, index, all) => line !== '' || (all[index - 1] ?? '') !== '')
   await sendText(digits, details.join('\n'))
-  await tellTaken(`Order ${order.order_number}`, name, digits)
-}
-
-/** The colleagues read that somebody has it, so that nobody calls twice. Only where it is free: it is not worth a paid message or an email. */
-export async function tellTaken(what: string, name: string, phone: string) {
-  const [team, { on }] = await Promise.all([readTeam(), readAlerts()])
-  const others = team.filter((person) => person.phone && person.phone !== phone && on.includes(person.id)), open = await openUntil(others.map((person) => person.phone))
-  await Promise.all(others.filter((person) => open[person.phone]).map((person) => sendText(person.phone, `${what} was accepted by ${name}.`)))
+  await Promise.all(getStaff().filter((staff) => staff.phone !== digits).map((staff) => sendTakenNotice(staff.phone, order.order_number, name)))
 }

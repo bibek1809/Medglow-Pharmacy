@@ -6,8 +6,7 @@ import { BOOKING_STATUSES } from '@/lib/camps'
 import { isPictureUrl, text } from '@/lib/form-input'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { createAdminClient } from '@/lib/supabase/server'
-import { readTeam } from '@/lib/team-alerts'
-import { tellTaken } from '@/lib/orders'
+import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 const bad = (error: string, status = 400) => Response.json({ error }, { status })
@@ -20,11 +19,10 @@ function down(error: { code?: string; message: string }) {
 
 export async function GET() {
   if (!(await getViewer())) return denied()
-  const admin = await getAdminUser()
   const { data, error } = await createAdminClient().from('camp_bookings').select('*').order('created_at', { ascending: false }).limit(1000)
   if (error) return down(error)
   const bookings = (data as CampBooking[]).map((item) => ({ ...item, when: campDates(item.camp_date, item.camp_end) || 'No date yet' }))
-  return Response.json({ camps: await getCamps(), bookings, staff: admin ? (await readTeam().catch(() => [])).filter((one) => one.phone).map((one) => ({ phone: one.phone, name: one.full_name })) : [] })
+  return Response.json({ camps: await getCamps(), bookings, staff: getStaff() })
 }
 
 const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
@@ -98,10 +96,10 @@ export async function PATCH(request: Request) {
     if (!BOOKING_STATUSES.some(([status]) => status === body.status)) return bad('Invalid status.')
     change = { status: body.status }
   } else if (body.action === 'assign') {
-    const person = (await readTeam().catch(() => [])).find((one) => one.phone && one.phone === String(body.phone || '').replace(/\D/g, ''))
+    const person = getStaff().find((staff) => staff.phone === String(body.phone || '').replace(/\D/g, ''))
     if (!person) return bad('Unknown staff number.')
-    change = { handled_by_phone: person.phone, handled_by_name: person.full_name, status: booking.status === 'new' ? 'confirmed' : booking.status }
-    after(() => tellTaken(`Booking ${booking.booking_number}`, person.full_name, person.phone).catch(() => undefined))
+    change = { handled_by_phone: person.phone, handled_by_name: person.name, status: booking.status === 'new' ? 'confirmed' : booking.status }
+    after(() => Promise.all(getStaff().filter((staff) => staff.phone !== person.phone).map((staff) => sendTakenNotice(staff.phone, booking.booking_number, person.name))).catch(() => undefined))
   } else if (body.action === 'release') {
     change = { handled_by_phone: null, handled_by_name: null, status: 'new' }
   } else if (body.action === 'resend') {
