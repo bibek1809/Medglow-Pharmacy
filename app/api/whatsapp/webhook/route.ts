@@ -1,7 +1,6 @@
 import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { claimBooking } from '@/lib/camp-bookings'
-import { readMetaBody, saveChatEvents } from '@/lib/chats'
 import { claimOrder } from '@/lib/orders'
 import { verifySignature, waConfig } from '@/lib/whatsapp'
 
@@ -31,12 +30,6 @@ export async function POST(request: Request) {
   try { body = JSON.parse(raw) } catch { return new Response('Bad request', { status: 400 }) }
 
   const messages = (body.entry || []).flatMap((entry) => (entry.changes || []).flatMap((change) => change.value?.messages || []))
-
-  // Messages of customers to the shop's number go to Admin -> Social media. Saved before the answer: without "OK", Meta sends them again.
-  try { await saveChatEvents(readMetaBody(body)) } catch (error) {
-    console.error('Chat message not saved', error instanceof Error ? error.message : '')
-    return new Response('Try again', { status: 503 })
-  }
 
   // Reply 200 straight away; Meta retries slow webhooks. Work continues in the background.
   after(async () => {

@@ -4,8 +4,7 @@ import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, mailSteps, mailText } from '@/lib/mail-design'
 import { noteOrderMail } from '@/lib/notices'
 import { splitLocation } from '@/lib/delivery-places'
-import { CHANNEL_NAMES } from '@/lib/chat-types'
-import { orderChannel, orderChat, type OrderChat } from '@/lib/order-channel'
+import { orderChannel } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
 
 export const ORDER_STATUSES = ['received', 'accepted', 'medipro', 'courier', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
@@ -38,7 +37,7 @@ export type OrderRow = {
   subtotal: number
   delivery_charge?: number | null
   status: OrderStatus
-  status_history: { status: string; at: string; by?: string; name?: string; chat?: OrderChat }[]
+  status_history: { status: string; at: string; by?: string; name?: string }[]
   courier_id?: string | null
   courier_status?: string
   alert_status: string
@@ -125,20 +124,16 @@ export async function mailOrderTeam(mail: { subject: string; text: string; html?
   return team.length ? sendMail({ ...toTeam(team), ...mail }) : sendShopMail(mail)
 }
 
-/** An order that the team made from a chat: nobody "opened it in WhatsApp". */
-const chatOf = (order: WhatsAppOrder) => { const chat = orderChat((order as Partial<OrderRow>).status_history); return chat && CHANNEL_NAMES[chat.channel] }
-
 function newOrderHtml(order: WhatsAppOrder, waited: boolean) {
-  const chat = chatOf(order)
   const steps = [
     ...(order.order_number && !waited ? ['Accept the order in Orders first, so that nobody calls twice.'] : []),
-    chat ? 'Look at the chat in Social media. The customer has to confirm the order there.' : waited ? 'Look in WhatsApp. If the message is there, answer it. If not, call the customer.' : 'Call the customer. They may not have WhatsApp.',
+    waited ? 'Look in WhatsApp. If the message is there, answer it. If not, call the customer.' : 'Call the customer. They may not have WhatsApp.',
     `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment.`,
     ...(order.order_number && waited ? ['Accept the order in Orders.'] : []),
   ]
   return mailPage({
-    team: true, title: chat ? `Order from a ${chat} chat not accepted yet` : waited ? 'WhatsApp order not accepted yet' : 'New order from the website', preview: `${order.customer_name}, ${formatRs(orderTotal(order))}, +${order.customer_phone}`,
-    body: mailNote(!order.order_number ? 'The database did not answer, so this order is NOT in Orders. Please keep this email.' : chat ? `The team made this order from a ${chat} chat, but nobody has accepted it for one hour.` : waited ? 'The customer opened this order in WhatsApp, but nobody has accepted it for one hour.' : 'This order did NOT come through WhatsApp. Please call the customer.')
+    team: true, title: waited ? 'WhatsApp order not accepted yet' : 'New order from the website', preview: `${order.customer_name}, ${formatRs(orderTotal(order))}, +${order.customer_phone}`,
+    body: mailNote(!order.order_number ? 'The database did not answer, so this order is NOT in Orders. Please keep this email.' : waited ? 'The customer opened this order in WhatsApp, but nobody has accepted it for one hour.' : 'This order did NOT come through WhatsApp. Please call the customer.')
       + mailFacts([...orderRows(order), ...personRows(order)]) + mailHeading('Products') + productTable(order, 'Not fixed yet')
       + mailHeading('What to do') + mailSteps(steps) + (order.order_number ? mailButton('Open Orders', `${siteConfig.url}/admin/orders`) : ''),
   })
@@ -158,19 +153,18 @@ export function mailCancelled(order: WhatsAppOrder) {
 
 /** Tells the team about an order by email. `waited`: the customer opened it in WhatsApp, but nobody accepted it. Returns false when the email did not go out. */
 export async function mailNewOrder(order: WhatsAppOrder, waited = false) {
-  const chat = chatOf(order)
   const sent = await mailOrderTeam({
     html: newOrderHtml(order, waited),
-    subject: `${chat ? `Order from a ${chat} chat not accepted yet` : waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
+    subject: `${waited ? 'WhatsApp order not accepted yet' : 'New order'} ${order.order_number || 'without a number'}: ${formatRs(orderTotal(order))}, ${order.customer_name}`,
     text: [
-      chat ? `The team made this order from a ${chat} chat with ${order.customer_name}, but nobody has accepted it in Orders yet.` : waited ? `${order.customer_name} opened this order in WhatsApp, but nobody has accepted it in Orders yet.` : `${order.customer_name} placed an order on the website${order.order_number ? ' and did not open it in WhatsApp' : ''}.`, '',
+      waited ? `${order.customer_name} opened this order in WhatsApp, but nobody has accepted it in Orders yet.` : `${order.customer_name} placed an order on the website${order.order_number ? ' and did not open it in WhatsApp' : ''}.`, '',
       ...(order.order_number ? [`Order: ${order.order_number}`] : ['The database did not answer, so this order is NOT in Orders. Please keep this email.']),
       ...order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
       ...totalLines(order), '',
       `Phone: +${order.customer_phone}`, ...placeLines(order.location),
       ...(order.landmark ? [`Landmark: ${order.landmark}`] : []), ...(order.note ? [`Note: ${order.note}`] : []), '',
       `Confirm the stock${hasCharge(order) ? '' : ', the delivery charge'} and the payment with the customer.`,
-      chat ? 'Please look at the chat in Social media and accept the order in Orders.' : waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', ...(order.order_number ? ['Before you call, accept the order on the shop computer, so that nobody calls twice.'] : []), '',
+      waited ? 'Did the message come in WhatsApp? Then answer there and accept the order in Orders. If no message came, please call the customer.' : 'Please call the customer. They may not have WhatsApp.', ...(order.order_number ? ['Before you call, accept the order on the shop computer, so that nobody calls twice.'] : []), '',
       `${siteConfig.url}/admin/orders`,
     ].join('\n'),
   }).catch(() => false)
@@ -310,7 +304,7 @@ export async function claimOrder(orderNumber: string, phone: string) {
     .update({ claimed_by_phone: digits, claimed_by_name: name, claimed_at: now, status: 'accepted', status_history: history, updated_at: now })
     .eq('order_number', orderNumber)
     .is('claimed_by_phone', null)
-    .neq('status', 'cancelled')
+    .eq('status', 'received')
     .select('*')
     .maybeSingle()
 

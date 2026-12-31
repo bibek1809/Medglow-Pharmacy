@@ -4,7 +4,7 @@ import Link from '@/components/AppLink'
 import { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, MessagesSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
@@ -12,11 +12,10 @@ export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnl
 // The portal has two sections. Website: orders and everything on the website. HRIS: staff, schedule, leave and attendance.
 const WEBSITE: MenuItem[] = [
   { href: '/admin', label: 'Today', icon: House },
-  { href: '/admin/social', label: 'Social media', icon: MessagesSquare },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
   { href: '/admin/delivery', label: 'Delivery places', icon: Truck },
   { href: '/admin/carts', label: 'Carts', icon: ShoppingCart },
-  { href: '/admin/messages', label: 'Website messages', icon: MessageSquare },
+  { href: '/admin/messages', label: 'Messages', icon: MessageSquare },
   { href: '/admin/camps', label: 'Camps', icon: CalendarCheck },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/notices', label: 'Notices', icon: Megaphone },
@@ -55,7 +54,7 @@ export default function AdminShell({ email, admin, superAdmin = false, partTime 
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>
       {!admin && adminPage
         ? <><AdminHeading title="Only for admins" text="You cannot open this page." /><a href="/staff" className="btn btn-primary">My staff page</a></>
-        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && !isOpen(pathname, '/admin/social') && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{delivery ? 'Everybody in the team can add places and delivery charges here. Customers see a change at once, and your name stays with it.' : details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : isOpen(pathname, '/admin/products') ? 'You can add the maker, distributor, expiry date and other details of every product: press “Pack details”. Everything else only an admin can change.' : isOpen(pathname, '/admin/orders') ? 'Accept an order and move it step by step. Your name stays with every step. Only an admin can cancel or delete an order.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
+        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{delivery ? 'Everybody in the team can add places and delivery charges here. Customers see a change at once, and your name stays with it.' : details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : isOpen(pathname, '/admin/products') ? 'You can add the maker, distributor, expiry date and other details of every product: press “Pack details”. Everything else only an admin can change.' : isOpen(pathname, '/admin/orders') ? 'Accept an order and move it step by step. Your name stays with every step. Only an admin can cancel or delete an order.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
     </TeamFrame>
   )
 }
@@ -117,7 +116,7 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
           <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small w-full"><LogOut className="size-4" aria-hidden="true" />Log out</button>
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className={`mx-auto ${isOpen(pathname, '/admin/social') ? 'max-w-7xl' : 'max-w-5xl'}`}>{children}</div></main>
+      <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className="mx-auto max-w-5xl">{children}</div></main>
     </div>
   )
 }
