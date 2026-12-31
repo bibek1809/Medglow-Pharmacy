@@ -44,7 +44,7 @@ export default function AdminInquiries() {
 
   return (
     <>
-      <AdminHeading title="Messages" text="Questions sent with the form on the website." />
+      <AdminHeading title="Website messages" text="Questions sent with the form on the website." />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <div className="mb-5 space-y-3">
         <div className="flex flex-wrap gap-2"><button type="button" aria-pressed={!filter} onClick={() => setFilter('')} className="chip">All {all.length}</button>{STATUSES.map(([saved, label]) => <button key={saved} type="button" aria-pressed={filter === saved} onClick={() => setFilter(saved)} className="chip">{label} {all.filter((item) => normalize(item.status) === saved).length}</button>)}</div>

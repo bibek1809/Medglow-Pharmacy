@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { after } from 'next/server'
-import { getAdminUser, getViewer } from '@/lib/admin-auth'
+import { getAdminUser, getTeamMember, getViewer } from '@/lib/admin-auth'
 import { normalizePhone, text } from '@/lib/form-input'
 import { dispatchOrderAlerts, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
-import { orderChannel } from '@/lib/order-channel'
+import { isUuid, SOCIAL_CHANNELS, type SocialChannel } from '@/lib/chat-types'
+import { orderChannel, type OrderChat } from '@/lib/order-channel'
 import { canOrder } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
@@ -67,14 +68,25 @@ export async function GET(request: Request) {
 const notSaved = () => Response.json({ error: 'The change was not saved. Please try again.' }, { status: 503 })
 const changedMeanwhile = (order?: OrderRow) => Response.json({ error: order?.status === 'cancelled' && order.status_history?.findLast((entry) => entry.status === 'cancelled')?.by === 'customer' ? `The customer cancelled order ${order.order_number}. Please do not send it.` : 'This order was changed a moment ago. Please look at it again.' }, { status: 409 })
 
-/** An admin adds an order that came as a normal WhatsApp message or a call, so that every order is in one list. */
+/**
+ * The team writes down an order from a chat in Social media, from TikTok or from a call, so that every order is in one list.
+ * An order of an admin is accepted at once. An order of an employee waits until an admin accepts it.
+ */
 export async function POST(request: Request) {
-  const admin = await getAdminUser()
-  if (!admin) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  const member = await getTeamMember()
+  if (!member) return Response.json({ error: 'Team access required' }, { status: 403 })
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const body = await request.json().catch(() => null)
   const wrong = (error: string, status = 400) => Response.json({ error }, { status })
   const name = text(body?.name, 80), phone = normalizePhone(body?.phone), location = text(body?.location, 300)
+  let chat: OrderChat | null = SOCIAL_CHANNELS.includes(body?.channel) ? { channel: body.channel as SocialChannel } : null
+  if (body?.chatId) {
+    const { data, error } = isUuid(body.chatId) ? await createAdminClient().from('chats').select('id,channel,assigned_to,assigned_name').eq('id', body.chatId).maybeSingle() : { data: null, error: null }
+    if (error) return notSaved()
+    if (!data) return wrong('This chat was erased.', 404)
+    if (data.assigned_to && data.assigned_to !== member.user.id && !member.admin) return wrong(`${data.assigned_name} answers this chat. Take it over first.`, 409)
+    chat = { id: data.id, channel: data.channel }
+  }
   if (name.length < 2) return wrong('Enter the name of the customer.')
   if (!phone) return wrong('Enter a valid mobile number, for example 98XXXXXXXX.')
   if (location.length < 3) return wrong('Enter where to deliver.')
@@ -95,14 +107,21 @@ export async function POST(request: Request) {
   if (readError) return notSaved()
   const there = ((open || []) as OrderRow[]).find((order) => !order.deleted_at && order.status !== 'cancelled' && same(order.items) === same(items))
   if (there) return wrong(`This order is already in Orders: ${there.order_number}.`, 409)
-  const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0), at = now.toISOString(), by = admin.email || 'admin'
+  const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0), at = now.toISOString(), by = member.user.email || 'admin'
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const { data, error } = await db.from('website_orders').insert({
-      order_number: newOrderNumber(), customer_name: name, customer_phone: phone, location, landmark: '', note: text(body.note, 500), payment_method: 'whatsapp', items, subtotal, delivery_charge: charge, status: 'accepted',
-      status_history: [{ status: 'received', at, by }, { status: body.channel === 'website' ? 'website' : 'whatsapp', at, by }, { status: 'accepted', at, by }],
+      order_number: newOrderNumber(), customer_name: name, customer_phone: phone, location, landmark: '', note: text(body.note, 500), payment_method: 'whatsapp', items, subtotal, delivery_charge: charge, status: member.admin ? 'accepted' : 'received',
+      // "whatsapp" stands for every chat here: the team answers by writing, not by a call.
+      status_history: [{ status: 'received', at, by }, { status: !chat && body.channel === 'website' ? 'website' : 'whatsapp', at, by }, ...(chat ? [{ status: 'chat', at, by, chat }] : []), ...(member.admin ? [{ status: 'accepted', at, by }] : [])],
       once_key: createHash('sha256').update(`team|${phone}|${new Date(now.getTime() + 345 * 60_000).toISOString().slice(0, 10)}|${same(items)}`).digest('hex'),
     }).select('order_number').single()
-    if (!error) return Response.json({ number: data.order_number, total: subtotal }, { status: 201 })
+    if (!error) {
+      if (chat?.id) {
+        await db.from('chat_messages').insert({ chat_id: chat.id, sender: 'note', kind: 'order', body: data.order_number })
+        await db.from('chats').update({ order_number: data.order_number }).eq('id', chat.id)
+      }
+      return Response.json({ number: data.order_number, total: subtotal, accepted: member.admin }, { status: 201 })
+    }
     if (error.code === '23505' && error.message.includes('website_orders_once_idx')) return wrong('This order was added a moment ago. Refresh the list.', 409)
     if (error.code !== '23505') { console.error('Order could not be added', error.code); break }
   }

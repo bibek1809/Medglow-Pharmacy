@@ -1,14 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Globe, MapPin, Phone, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { Download, Globe, MapPin, MessagesSquare, Phone, Plus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import OrderForm from '@/components/AdminOrderForm'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
 import { NOT_IN_LIST, placeName, PLACES_URL, splitLocation, type Place } from '@/lib/delivery-places'
 import type { DeliverySettings } from '@/lib/delivery-store'
-import { orderChannel, type OrderChannel } from '@/lib/order-channel'
+import Link from '@/components/AppLink'
+import ChannelTag from '@/components/ChannelIcon'
+import { CHANNEL_NAMES } from '@/lib/chat-types'
+import { orderChannel, orderChat, orderSocial, type OrderChat } from '@/lib/order-channel'
 import { formatNPR } from '@/lib/product-types'
 
 type Item = { name: string; size: string; price: number; quantity: number }
@@ -16,7 +19,7 @@ type Order = {
   id: string; order_number: string; customer_name: string; customer_phone: string; location: string; landmark: string; note: string
   payment_method: string; items: Item[]; subtotal: number; delivery_charge?: number | null; status: string; alert_status: string
   alert_results: { to: string; ok: boolean; error?: string }[]; claimed_by_name: string | null; claimed_at: string | null; is_test: boolean; created_at: string
-  status_history?: { status: string; at: string; by?: string }[]
+  status_history?: { status: string; at: string; by?: string; chat?: OrderChat }[]
   deleted_at?: string | null; deleted_by?: string | null
 }
 
@@ -35,7 +38,7 @@ export default function AdminOrders() {
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [staff, setStaff] = useState<{ phone: string; name: string }[]>([])
   const [filter, setFilter] = useState('')
-  const [channel, setChannel] = useState<OrderChannel | ''>('')
+  const [channel, setChannel] = useState<'social' | 'website' | ''>('')
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [askId, setAskId] = useState('') // the order that is about to be deleted forever
@@ -79,8 +82,8 @@ export default function AdminOrders() {
   }
 
   const exportCsv = () => downloadCsv(`medglow-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ['Order', 'Date', 'Customer', 'Phone', 'Delivery place', 'Address', 'Items', 'Products total', 'Delivery', 'Status', 'Tag', 'Accepted by'],
-    ...shown.map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, splitLocation(order.location).place, splitLocation(order.location).address, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, order.delivery_charge ?? '', LABELS[order.status], orderChannel(order.status_history) === 'whatsapp' ? 'WhatsApp' : 'Website', order.claimed_by_name || '']),
+    ['Order', 'Date', 'Customer', 'Phone', 'Delivery place', 'Address', 'Items', 'Products total', 'Delivery', 'Status', 'From', 'Platform', 'Accepted by'],
+    ...shown.map((order) => [order.order_number, new Date(order.created_at).toLocaleString('en-GB'), order.customer_name, `+${order.customer_phone}`, splitLocation(order.location).place, splitLocation(order.location).address, order.items.map((item) => `${item.name} x${item.quantity}`).join('; '), order.subtotal, order.delivery_charge ?? '', LABELS[order.status], orderSocial(order.status_history) ? 'Social media' : 'Website', orderSocial(order.status_history) ? CHANNEL_NAMES[orderSocial(order.status_history)!] : '', order.claimed_by_name || '']),
   ].map((row) => row.map(csvCell).join(',')))
 
   /** All delivered orders, also the ones that were erased, without the customer. */
@@ -98,8 +101,9 @@ export default function AdminOrders() {
     setBusyId('')
   }
   const byCustomer = (order: Order) => order.status === 'cancelled' && order.status_history?.findLast((entry) => entry.status === 'cancelled')?.by === 'customer'
-  const shown = (orders || []).filter((order) => !channel || orderChannel(order.status_history) === channel)
-  const count = (tag: OrderChannel) => (orders ? ` (${orders.filter((order) => orderChannel(order.status_history) === tag).length})` : '')
+  const kindOf = (order: Order) => (orderSocial(order.status_history) ? 'social' : 'website')
+  const shown = (orders || []).filter((order) => !channel || kindOf(order) === channel)
+  const count = (tag: string) => (orders ? ` (${orders.filter((order) => kindOf(order) === tag).length})` : '')
 
   return (
     <>
@@ -112,23 +116,23 @@ export default function AdminOrders() {
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
       {adding && <OrderForm onClose={() => setAdding(false)} onSaved={(done) => { setAdding(false); show(''); setMessage(done); load() }} />}
-      <div role="group" aria-label="Where to answer" className="mb-3 flex flex-wrap gap-2 print:hidden">{([['', 'WhatsApp and website'], ['whatsapp', 'WhatsApp'], ['website', 'Website']] as const).map(([tag, label]) => <button key={label} type="button" aria-pressed={channel === tag} onClick={() => { setChannel(tag); setAskId('') }} className="chip">{tag === 'whatsapp' ? <WhatsAppIcon className="size-4" /> : tag === 'website' ? <Globe className="size-4" aria-hidden="true" /> : null}{label}{tag && count(tag)}</button>)}</div>
+      <div role="group" aria-label="Where the order comes from" className="mb-3 flex flex-wrap gap-2 print:hidden">{([['', 'All orders'], ['social', 'Social media'], ['website', 'Website']] as const).map(([tag, label]) => <button key={label} type="button" aria-pressed={channel === tag} onClick={() => { setChannel(tag); setAskId('') }} className="chip">{tag === 'social' ? <MessagesSquare className="size-4" aria-hidden="true" /> : tag === 'website' ? <Globe className="size-4" aria-hidden="true" /> : null}{label}{tag && count(tag)}</button>)}</div>
       <div className="mb-5 flex flex-wrap gap-2 print:hidden"><button type="button" aria-pressed={!filter} onClick={() => show('')} className="chip">All</button>{STATUSES.map((status) => <button key={status} type="button" aria-pressed={filter === status} onClick={() => show(status)} className="chip">{LABELS[status]}</button>)}<button type="button" aria-pressed={filter === 'deleted'} onClick={() => show('deleted')} className="chip"><Trash2 className="size-4" aria-hidden="true" />Deleted</button></div>
       {!orders ? <p className="text-muted-foreground">Loading…</p> : !orders.length && !error ? <AdminEmpty>{filter === 'deleted' ? 'No deleted orders.' : filter ? 'No orders with this status.' : 'No orders yet. They show up here as soon as a customer places one.'}</AdminEmpty> : null}
-      {!!orders?.length && !shown.length && <AdminEmpty>{channel === 'whatsapp' ? 'No WhatsApp orders in this list.' : 'No website orders in this list.'}</AdminEmpty>}
+      {!!orders?.length && !shown.length && <AdminEmpty>{channel === 'social' ? 'No social media orders in this list.' : 'No website orders in this list.'}</AdminEmpty>}
       <ul className="space-y-4">
         {shown.map((order) => {
           const next = NEXT[order.status]
           const failed = order.alert_results?.filter((result) => !result.ok) || []
           const busy = busyId === order.id
-          const tag = orderChannel(order.status_history)
+          const tag = orderChannel(order.status_history), chat = orderChat(order.status_history), social = orderSocial(order.status_history), createdBy = order.status_history?.[0]?.by
           const { address, place } = splitLocation(order.location), areas = places[place]?.[4]
           const open = !order.deleted_at && !['cancelled', 'delivered'].includes(order.status)
           return (
             <li key={order.id} className={`panel ${order.status === 'received' ? '!border-accent' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="text-lg font-semibold">{order.customer_name}</h2><p className="text-sm text-muted-foreground">{order.order_number} · {new Date(order.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{order.is_test ? ' · Test' : ''}</p></div>
-                <div className="flex flex-wrap gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${tag === 'whatsapp' ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-sky-900'}`}>{tag === 'whatsapp' ? <WhatsAppIcon className="size-4" /> : <Globe className="size-4" aria-hidden="true" />}{tag === 'whatsapp' ? 'WhatsApp' : 'Website'}</span><span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{byCustomer(order) ? 'Cancelled by the customer' : LABELS[order.status] || order.status}</span></div>
+                <div className="flex flex-wrap items-center gap-2">{social ? <><span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-sm font-medium text-violet-900"><MessagesSquare className="size-4" aria-hidden="true" />Social media</span><ChannelTag channel={social} /></> : <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-sm font-medium text-sky-900"><Globe className="size-4" aria-hidden="true" />Website</span>}<span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{byCustomer(order) ? 'Cancelled by the customer' : LABELS[order.status] || order.status}</span></div>
               </div>
               <div className="mt-4 grid gap-5 text-sm sm:grid-cols-[1.3fr_1fr]">
                 <ul className="space-y-1.5">{order.items.map((item, index) => <li key={index} className="flex justify-between gap-4"><span>{item.quantity} × {item.name}</span><span className="shrink-0 text-muted-foreground">{formatNPR(item.price * item.quantity)}</span></li>)}<li className="flex justify-between gap-4"><span>Delivery</span><span className="shrink-0 text-muted-foreground">{order.delivery_charge === null || order.delivery_charge === undefined ? 'Tell the customer' : Number(order.delivery_charge) ? formatNPR(Number(order.delivery_charge)) : 'Free'}</span></li><li className="flex justify-between gap-4 border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatNPR(Number(order.subtotal) + Number(order.delivery_charge ?? 0))}</span></li></ul>
@@ -140,7 +144,8 @@ export default function AdminOrders() {
                   </div>}
                   <div><p className="text-xs text-muted-foreground">Address from the customer</p><p className="font-medium">{address}</p>{order.landmark && <p className="text-muted-foreground">Near {order.landmark}</p>}</div><p className="text-muted-foreground">+{order.customer_phone}</p>{order.note && <p className="rounded-lg bg-muted p-2.5">{order.note}</p>}{order.claimed_by_name && <p className="text-muted-foreground">Accepted by {order.claimed_by_name}</p>}</div>
               </div>
-              {open && <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground print:hidden">{tag === 'whatsapp' ? 'Answer this customer on WhatsApp.' : 'Call this customer.'}<button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'channel', channel: tag === 'whatsapp' ? 'website' : 'whatsapp', from: order.status }, `Order ${order.order_number} has the tag ${tag === 'whatsapp' ? 'Website' : 'WhatsApp'} now.`)} className="min-h-11 text-primary underline underline-offset-4">{tag === 'whatsapp' ? 'No message came? Change to Website' : 'They wrote on WhatsApp? Change to WhatsApp'}</button></p>}
+              {chat && <p className="mt-4 text-sm text-muted-foreground">Taken from {CHANNEL_NAMES[chat.channel]}{createdBy ? ` by ${createdBy}` : ''}. {chat.id ? <Link href={`/admin/social?chat=${chat.id}`} className="text-primary underline underline-offset-4 print:hidden">Open the chat</Link> : `Answer the customer on ${CHANNEL_NAMES[chat.channel]}.`}</p>}
+              {open && !chat && <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground print:hidden">{tag === 'whatsapp' ? 'Answer this customer on WhatsApp.' : 'Call this customer.'}<button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'channel', channel: tag === 'whatsapp' ? 'website' : 'whatsapp', from: order.status }, `Order ${order.order_number} has the tag ${tag === 'whatsapp' ? 'Website' : 'WhatsApp'} now.`)} className="min-h-11 text-primary underline underline-offset-4">{tag === 'whatsapp' ? 'No message came? Change to Website' : 'They wrote on WhatsApp? Change to WhatsApp'}</button></p>}
               {order.deleted_at && <p className="mt-4 text-sm text-muted-foreground">Moved to Deleted on {new Date(order.deleted_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{order.deleted_by === 'automatic' ? ', 2 days after delivery' : order.deleted_by ? ` by ${order.deleted_by}` : ''}. It will be deleted forever on {new Date(Date.parse(order.deleted_at) + 7 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</p>}
               {askId === order.id && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
                 <p className="font-medium">Delete order {order.order_number} of {order.customer_name} forever? You cannot get it back.</p>
@@ -148,7 +153,7 @@ export default function AdminOrders() {
               </div>}
               <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
                 {next && !order.deleted_at && <button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'status', status: next.status, from: order.status })} className="btn btn-primary btn-small">{next.label}</button>}
-                <a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>
+                {(!chat || (!chat.id && chat.channel === 'whatsapp')) && <a href={whatsAppLink(order.customer_phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>}
                 <a href={`tel:+${order.customer_phone}`} className="btn btn-outline btn-small"><Phone className="size-4" aria-hidden="true" />Call</a>
                 {order.deleted_at
                   ? <><button data-edit type="button" disabled={busy} onClick={() => act(order.id, { action: 'restore' }, `Order ${order.order_number} is back in Orders.`)} className="btn btn-outline btn-small"><Undo2 className="size-4" aria-hidden="true" />Bring back</button>{askId !== order.id && <button data-edit type="button" disabled={busy} onClick={() => setAskId(order.id)} className="btn btn-outline btn-small text-red-800"><Trash2 className="size-4" aria-hidden="true" />Delete forever</button>}</>

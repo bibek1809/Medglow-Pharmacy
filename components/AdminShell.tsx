@@ -1,9 +1,10 @@
 'use client'
 
 import Link from '@/components/AppLink'
+import { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, MessagesSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
@@ -11,10 +12,11 @@ export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnl
 // The portal has two sections. Website: orders and everything on the website. HRIS: staff, schedule, leave and attendance.
 const WEBSITE: MenuItem[] = [
   { href: '/admin', label: 'Today', icon: House },
+  { href: '/admin/social', label: 'Social media', icon: MessagesSquare },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
   { href: '/admin/delivery', label: 'Delivery places', icon: Truck },
   { href: '/admin/carts', label: 'Carts', icon: ShoppingCart },
-  { href: '/admin/messages', label: 'Messages', icon: MessageSquare },
+  { href: '/admin/messages', label: 'Website messages', icon: MessageSquare },
   { href: '/admin/camps', label: 'Camps', icon: CalendarCheck },
   { href: '/admin/products', label: 'Products', icon: Package },
   { href: '/admin/notices', label: 'Notices', icon: Megaphone },
@@ -53,9 +55,15 @@ export default function AdminShell({ email, admin, superAdmin = false, partTime 
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>
       {!admin && adminPage
         ? <><AdminHeading title="Only for admins" text="You cannot open this page." /><a href="/staff" className="btn btn-primary">My staff page</a></>
-        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{delivery ? 'Everybody in the team can add places and delivery charges here. Customers see a change at once, and your name stays with it.' : details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : isOpen(pathname, '/admin/products') ? 'You can add the maker, distributor, expiry date and other details of every product: press “Pack details”. Everything else only an admin can change.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
+        : <DetailsContext.Provider value={details}><EditContext.Provider value={canEdit}><div data-view-only={canEdit ? undefined : ''}>{!admin && !isOpen(pathname, '/admin/social') && <p className="mb-5 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground print:hidden">{delivery ? 'Everybody in the team can add places and delivery charges here. Customers see a change at once, and your name stays with it.' : details ? 'You can add photos and change product details here. Please use only photos that you took yourself or that the shop may use. Prices, new products and deleting are for an admin.' : isOpen(pathname, '/admin/products') ? 'You can add the maker, distributor, expiry date and other details of every product: press “Pack details”. Everything else only an admin can change.' : 'You can look at everything here. Only an admin can change it.'}</p>}{children}</div></EditContext.Provider></DetailsContext.Provider>}
     </TeamFrame>
   )
+}
+
+/** Turns into a turning ring at once after a tap, until the page is there. */
+function MenuIcon({ icon: Icon }: { icon: LucideIcon }) {
+  const { pending } = useLinkStatus()
+  return pending ? <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> : <Icon className="size-5" aria-hidden="true" />
 }
 
 /** The frame of both sections: the switch between them, the menu of the open one, and the way out. */
@@ -100,7 +108,7 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
         <nav ref={menu} aria-label={section === 'hris' ? 'HRIS' : 'Website'} className="relative flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto">
           {items.map(({ href, label, icon: Icon, count }) => {
             const active = isOpen(pathname, href)
-            return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}><Icon className="size-5" aria-hidden="true" />{label}{!!count && <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">{count}</span>}</Link>
+            return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}><MenuIcon icon={Icon} />{label}{!!count && <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground">{count}</span>}</Link>
           })}
         </nav>
         <div className="mt-auto hidden space-y-3 border-t border-border p-5 text-sm lg:block">
@@ -109,7 +117,7 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
           <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small w-full"><LogOut className="size-4" aria-hidden="true" />Log out</button>
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className="mx-auto max-w-5xl">{children}</div></main>
+      <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className={`mx-auto ${isOpen(pathname, '/admin/social') ? 'max-w-7xl' : 'max-w-5xl'}`}>{children}</div></main>
     </div>
   )
 }
