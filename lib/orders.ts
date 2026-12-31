@@ -8,12 +8,15 @@ import { CHANNEL_NAMES } from '@/lib/chat-types'
 import { orderChannel, orderChat, type OrderChat } from '@/lib/order-channel'
 import { siteConfig } from '@/lib/site-config'
 
-export const ORDER_STATUSES = ['received', 'accepted', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
+export const ORDER_STATUSES = ['received', 'accepted', 'medipro', 'courier', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
+/** What the customer reads. The steps inside the shop are "Being prepared" for them. */
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   received: 'Received',
   accepted: 'Accepted',
+  medipro: 'Being prepared',
+  courier: 'Being prepared',
   packed: 'Packed',
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
@@ -35,7 +38,9 @@ export type OrderRow = {
   subtotal: number
   delivery_charge?: number | null
   status: OrderStatus
-  status_history: { status: string; at: string; by?: string; chat?: OrderChat }[]
+  status_history: { status: string; at: string; by?: string; name?: string; chat?: OrderChat }[]
+  courier_id?: string | null
+  courier_status?: string
   alert_status: string
   alert_results: SendResult[]
   alert_attempts: number
@@ -299,7 +304,7 @@ export async function claimOrder(orderNumber: string, phone: string) {
     await sendText(digits, `Order ${orderNumber} was not found. It may have been deleted.`)
     return
   }
-  const history = [...((current.status_history as OrderRow['status_history']) || []), { status: 'accepted', at: now, by: name }]
+  const history = [...((current.status_history as OrderRow['status_history']) || []), { status: 'accepted', at: now, by: name, name }]
   const { data: won } = await db
     .from('website_orders')
     .update({ claimed_by_phone: digits, claimed_by_name: name, claimed_at: now, status: 'accepted', status_history: history, updated_at: now })

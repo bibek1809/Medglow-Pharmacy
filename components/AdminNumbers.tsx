@@ -1,5 +1,6 @@
 'use client'
 
+import { STEP_NAMES } from '@/lib/order-steps'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from '@/components/AppLink'
 import { AdminHeading } from '@/components/AdminShell'
@@ -13,7 +14,7 @@ type Row = { kind: string; name: string; count: number; product?: string }
 type Data = { from: string; days: Day[]; lists: Row[]; orders: Order[]; erased: Order[]; now: { carts: number | null; messages: number | null; bookings: number | null; products: number | null; soldOut: number | null } }
 
 const RANGES = [[1, 'Today'], [7, '7 days'], [30, '30 days'], [90, '90 days']] as const
-const STATUS: Record<string, string> = { received: 'New', accepted: 'Accepted', packed: 'Packed', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled' }
+const STATUS = STEP_NAMES
 const PAGES: Record<string, string> = { '/': 'Home page', '/shop': 'Shop, all products', '/brands': 'Brands', '/blog': 'Blog', '/camps': 'Health camps', '/routine': 'Find my routine', '/how-to-order': 'How to order', '/contact': 'Contact', '/services': 'Services', '/videos': 'Videos', '/career': 'Career', '/account': 'My account', '/terms': 'Terms', '/privacy-policy': 'Privacy policy', '/other': 'Other pages' }
 const pageName = (path: string) => PAGES[path] || (([, group, name]) => `${{ shop: 'Shop', brands: 'Brand', blog: 'Blog', camps: 'Camp' }[group] || group}: ${(name || '').replaceAll('-', ' ')}`)(path.split('/'))
 const number = (value: number) => value.toLocaleString('en-IN')

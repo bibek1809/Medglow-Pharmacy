@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { adminFetch, errorText } from '@/lib/admin-client'
+import { WHO_KEY } from '@/lib/order-steps'
 import PlacePicker, { useDelivery } from '@/components/PlacePicker'
 import { chargeFor, joinLocation, NOT_IN_LIST, OTHER_PLACE, placeName } from '@/lib/delivery-places'
 import { CHANNEL_NAMES, chatName, SOCIAL_CHANNELS, type Chat, type SocialChannel } from '@/lib/chat-types'
@@ -36,9 +37,9 @@ export default function OrderForm({ chat, from = 'whatsapp', accepted = true, on
     const location = joinLocation(form.location.trim(), place ? placeName(place) : form.place === OTHER_PLACE && !noPlaces ? NOT_IN_LIST : '')
     setBusy(true); setError('')
     try {
-      const { number, total: saved } = await adminFetch<{ number: string; total: number }>('/api/admin/orders', { method: 'POST', body: { name: form.name, phone: form.phone, note: form.note, location, charge: charge.trim() === '' ? null : Number(charge), channel, chatId: chat?.id, items: lines.map(({ product, quantity }) => ({ slug: product.slug, quantity })) } })
+      const { number, total: saved } = await adminFetch<{ number: string; total: number }>('/api/admin/orders', { method: 'POST', body: { who: sessionStorage.getItem(WHO_KEY) || '', name: form.name, phone: form.phone, note: form.note, location, charge: charge.trim() === '' ? null : Number(charge), channel, chatId: chat?.id, items: lines.map(({ product, quantity }) => ({ slug: product.slug, quantity })) } })
       const delivery = charge.trim() === '' ? null : Number(charge)
-      onSaved(`Order ${number} is saved, products ${formatNPR(saved)}.${accepted ? '' : ' An admin accepts it in Orders.'}`, [
+      onSaved(`Order ${number} is saved, products ${formatNPR(saved)}.${accepted ? '' : ' It waits in Orders until somebody accepts it.'}`, [
         `Namaste ${form.name.trim()}, this is your order ${number}:`, '',
         ...lines.map(({ product, quantity }) => `• ${product.name} × ${quantity}: ${formatNPR((product.price || 0) * quantity)}`),
         ...(delivery === null ? [`Products: ${formatNPR(saved)}. We tell you the delivery charge.`] : [`Delivery: ${delivery ? formatNPR(delivery) : 'free'}`, `Total: ${formatNPR(saved + delivery)}`]), '',
@@ -50,7 +51,7 @@ export default function OrderForm({ chat, from = 'whatsapp', accepted = true, on
   return (
     <form onSubmit={(event) => { event.preventDefault(); save() }} className="panel mb-5">
       <h2 className="text-lg font-semibold">{chat ? `Order for ${chatName(chat)}` : 'Add an order'}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{chat ? `Ask the customer for everything that is missing here. ${accepted ? 'It is saved as accepted.' : 'An admin accepts it in Orders.'}` : `For a customer who wrote on TikTok, WhatsApp or another app, or called, without ordering on the website.${accepted ? ' It is saved as accepted.' : ' An admin accepts it in Orders.'}`}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{chat ? `Ask the customer for everything that is missing here. ${accepted ? 'It is saved as accepted.' : 'It waits in Orders until somebody accepts it.'}` : `For a customer who wrote on TikTok, WhatsApp or another app, or called, without ordering on the website.${accepted ? ' It is saved as accepted.' : ' It waits in Orders until somebody accepts it.'}`}</p>
       <div className={`mt-4 grid gap-4 ${chat ? '[&>*]:!col-span-1 min-w-0' : 'sm:grid-cols-2'}`}>
         <label className="label">Customer name<input required minLength={2} maxLength={80} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="field" /></label>
         <label className="label">Mobile number<input required inputMode="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="98XXXXXXXX" className="field" /></label>

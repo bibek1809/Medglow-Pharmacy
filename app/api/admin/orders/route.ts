@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
 import { after } from 'next/server'
-import { getAdminUser, getTeamMember, getViewer } from '@/lib/admin-auth'
+import { getAdminUser, getColleagues, getTeamMember, isSuperAdmin, workerName } from '@/lib/admin-auth'
 import { normalizePhone, text } from '@/lib/form-input'
 import { dispatchOrderAlerts, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
 import { isUuid, SOCIAL_CHANNELS, type SocialChannel } from '@/lib/chat-types'
 import { orderChannel, type OrderChat } from '@/lib/order-channel'
 import { canOrder } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
+import { branchOf, courierReady, followParcels, sendParcel } from '@/lib/courier'
+import { splitLocation } from '@/lib/delivery-places'
+import { STEP_NAMES } from '@/lib/order-steps'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
@@ -22,9 +25,12 @@ const SALES_SETUP = 'The sales record is not set up yet. Please run the script 2
 const isOrderId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)
 
 export async function GET(request: Request) {
-  if (!(await getViewer())) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  const member = await getTeamMember()
+  if (!member) return Response.json({ error: 'Admin access required' }, { status: 403 })
   const status = new URL(request.url).searchParams.get('status')
   const db = createAdminClient()
+  // On the shop computer everybody uses one login, so the team chooses a name there.
+  const team = async () => ({ staff: getStaff(), courier: courierReady(), ...(member.admin && status !== 'deleted' ? { people: await getColleagues(), needsName: !isSuperAdmin(member.user) } : {}) })
   if (status === 'sales') {
     // Every delivered order, also the erased ones, without anything about the customer.
     if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
@@ -45,7 +51,7 @@ export async function GET(request: Request) {
   if (status === 'deleted') {
     const { data, error } = await list().not('deleted_at', 'is', null).order('deleted_at', { ascending: false })
     if (error) return Response.json({ error: isMissingColumn(error) ? SETUP_NEEDED : 'Unable to load the deleted orders. Please try again.' }, { status: 503 })
-    return Response.json({ orders: data, staff: getStaff() })
+    return Response.json({ orders: data, ...(await team()) })
   }
 
   const { error: moveError } = await db.from('website_orders')
@@ -61,8 +67,8 @@ export async function GET(request: Request) {
   if (isMissingColumn(error)) ({ data, error } = await newest())
   if (error) return Response.json({ error: 'Unable to load orders. Has the orders migration been run in Supabase?' }, { status: 503 })
   // Also without the event in Supabase, the email goes out when somebody of the team opens the website.
-  after(() => mailWaitingOrders().catch(() => console.error('Waiting orders could not be checked')))
-  return Response.json({ orders: data, staff: getStaff() })
+  after(() => Promise.all([mailWaitingOrders().catch(() => console.error('Waiting orders could not be checked')), followParcels().catch(() => console.error('Nepal Can Move could not be asked'))]))
+  return Response.json({ orders: data, ...(await team()) })
 }
 
 const notSaved = () => Response.json({ error: 'The change was not saved. Please try again.' }, { status: 503 })
@@ -70,7 +76,7 @@ const changedMeanwhile = (order?: OrderRow) => Response.json({ error: order?.sta
 
 /**
  * The team writes down an order from a chat in Social media, from TikTok or from a call, so that every order is in one list.
- * An order of an admin is accepted at once. An order of an employee waits until an admin accepts it.
+ * An order of an admin is accepted at once. An order of an employee waits in Orders until somebody accepts it.
  */
 export async function POST(request: Request) {
   const member = await getTeamMember()
@@ -107,12 +113,12 @@ export async function POST(request: Request) {
   if (readError) return notSaved()
   const there = ((open || []) as OrderRow[]).find((order) => !order.deleted_at && order.status !== 'cancelled' && same(order.items) === same(items))
   if (there) return wrong(`This order is already in Orders: ${there.order_number}.`, 409)
-  const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0), at = now.toISOString(), by = member.user.email || 'admin'
+  const subtotal = items.reduce((total, item) => total + item.price * item.quantity, 0), at = now.toISOString(), by = member.user.email || 'admin', worker = (await workerName(member, body.who)) || 'Shop computer'
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const { data, error } = await db.from('website_orders').insert({
-      order_number: newOrderNumber(), customer_name: name, customer_phone: phone, location, landmark: '', note: text(body.note, 500), payment_method: 'whatsapp', items, subtotal, delivery_charge: charge, status: member.admin ? 'accepted' : 'received',
+      order_number: newOrderNumber(), customer_name: name, customer_phone: phone, location, landmark: '', note: text(body.note, 500), payment_method: 'whatsapp', items, subtotal, delivery_charge: charge, status: member.admin ? 'accepted' : 'received', ...(member.admin ? { claimed_by_name: worker, claimed_at: at } : {}),
       // "whatsapp" stands for every chat here: the team answers by writing, not by a call.
-      status_history: [{ status: 'received', at, by }, { status: !chat && body.channel === 'website' ? 'website' : 'whatsapp', at, by }, ...(chat ? [{ status: 'chat', at, by, chat }] : []), ...(member.admin ? [{ status: 'accepted', at, by }] : [])],
+      status_history: [{ status: 'received', at, by, name: worker }, { status: !chat && body.channel === 'website' ? 'website' : 'whatsapp', at, by }, ...(chat ? [{ status: 'chat', at, by, chat }] : []), ...(member.admin ? [{ status: 'accepted', at, by, name: worker }] : [])],
       once_key: createHash('sha256').update(`team|${phone}|${new Date(now.getTime() + 345 * 60_000).toISOString().slice(0, 10)}|${same(items)}`).digest('hex'),
     }).select('order_number').single()
     if (!error) {
@@ -128,12 +134,16 @@ export async function POST(request: Request) {
   return notSaved()
 }
 
+// Everybody in the team moves an order forward. Cancelling, deleting and giving an order to somebody else is for admins.
+const FOR_EVERYBODY = ['status', 'channel', 'courier', 'courier-number', 'courier-again']
+
 export async function PATCH(request: Request) {
-  const admin = await getAdminUser()
-  if (!admin) return Response.json({ error: 'Admin access required' }, { status: 403 })
+  const member = await getTeamMember()
+  if (!member) return Response.json({ error: 'Team access required' }, { status: 403 })
   if (!isTrustedMutationOrigin(request)) return Response.json({ error: 'Untrusted request origin' }, { status: 403 })
   const body = await request.json().catch(() => null)
   if (!isOrderId(body?.id)) return Response.json({ error: 'Invalid order id.' }, { status: 400 })
+  if (!member.admin && !FOR_EVERYBODY.includes(body.action)) return Response.json({ error: 'Only an admin can do this.' }, { status: 403 })
 
   const db = createAdminClient()
   const { data, error: readError } = await db.from('website_orders').select('*').eq('id', body.id).maybeSingle()
@@ -141,7 +151,9 @@ export async function PATCH(request: Request) {
   const order = data as OrderRow | null
   if (!order) return Response.json({ error: 'Order not found.' }, { status: 404 })
   const now = new Date().toISOString()
-  const by = admin.email || 'admin'
+  const by = member.user.email || 'admin'
+  const wrong = (error: string, status = 400) => Response.json({ error }, { status })
+  const NO_NAME = 'Choose your name at the top first, so that everybody sees who did this step.'
   if (order.deleted_at && body.action !== 'restore') return Response.json({ error: 'This order is in Deleted. Bring it back first.' }, { status: 409 })
 
   // The list on the screen can be old: the customer may have cancelled, or somebody else changed the order.
@@ -157,7 +169,55 @@ export async function PATCH(request: Request) {
   switch (body.action) {
     case 'status': {
       if (!(ORDER_STATUSES as readonly string[]).includes(body.status)) return Response.json({ error: 'Invalid status.' }, { status: 400 })
-      problem = await save({ status: body.status, status_history: [...order.status_history, { status: body.status, at: now, by }] })
+      if (!member.admin && (body.status === 'cancelled' || ['cancelled', 'delivered'].includes(order.status))) return wrong('Only an admin can cancel an order or change a finished one.', 403)
+      if (body.status === order.status) return wrong(`This order is already "${STEP_NAMES[order.status]}".`, 409)
+      const name = await workerName(member, body.who)
+      if (!name) return wrong(NO_NAME)
+      problem = await save({
+        status: body.status, status_history: [...order.status_history, { status: body.status, at: now, by, name }],
+        // The first person who works on the order has accepted it.
+        ...(body.status === 'received' ? { claimed_by_phone: null, claimed_by_name: null, claimed_at: null } : body.status !== 'cancelled' && !order.claimed_by_name ? { claimed_by_name: name, claimed_at: now } : {}),
+      })
+      break
+    }
+    case 'courier': {
+      if (!courierReady()) return wrong('The key of Nepal Can Move is not in Vercel yet. Enter the order in their portal and write the number here.', 503)
+      if (!['accepted', 'medipro', 'packed'].includes(order.status)) return wrong('Accept the order first.', 409)
+      if (order.courier_id) return wrong('This order was already sent to Nepal Can Move.', 409)
+      const name = await workerName(member, body.who), branch = branchOf(String(body.branch || '')), { address } = splitLocation(order.location)
+      const total = Number(order.subtotal) + Number(order.delivery_charge ?? 0)
+      if (!name) return wrong(NO_NAME)
+      if (!branch) return wrong('Choose a branch of Nepal Can Move from the list.')
+      if (!Number.isInteger(body.cod) || body.cod < 0 || body.cod > total + 5000) return wrong('Check the money that Nepal Can Move collects from the customer.')
+      // Only one person can send it, also when two press the button at the same moment.
+      const { data: mine, error } = await db.from('website_orders').update({ courier_id: 'sending' }).eq('id', order.id).eq('status', order.status).is('courier_id', null).select('id')
+      if (error) return notSaved()
+      if (!mine?.length) return changedMeanwhile()
+      const sent = await sendParcel({ name: order.customer_name, phone: order.customer_phone, cod: body.cod, address: [address, order.landmark && `near ${order.landmark}`].filter(Boolean).join(', ').slice(0, 250), branch, number: order.order_number, instruction: text(body.instruction, 200) })
+      if ('error' in sent) {
+        await db.from('website_orders').update({ courier_id: sent.unsure ? 'check' : null }).eq('id', order.id)
+        return wrong(sent.error, 502)
+      }
+      // The number is the most important part: it is saved also when the order was changed meanwhile.
+      const { error: lost } = await db.from('website_orders').update({ courier_id: sent.id, courier_status: '' }).eq('id', order.id)
+      if (lost) return wrong(`The order is at Nepal Can Move with the number ${sent.id}, but it was not saved here. Please write it into this order.`, 503)
+      problem = await save({ ...(order.status === 'packed' ? {} : { status: 'courier' }), status_history: [...order.status_history, { status: 'courier', at: now, by, name }] })
+      break
+    }
+    case 'courier-number': {
+      const number = String(body.number || '').trim(), name = await workerName(member, body.who)
+      if (!/^\d{1,12}$/.test(number)) return wrong('Write the order number of Nepal Can Move, only digits.')
+      if (!name) return wrong(NO_NAME)
+      if (['received', 'cancelled', 'delivered'].includes(order.status)) return wrong('Accept the order first.', 409)
+      const { data: same } = await db.from('website_orders').select('order_number').eq('courier_id', number).neq('id', order.id).limit(1)
+      if (same?.length) return wrong(`This number belongs to order ${same[0].order_number}.`, 409)
+      problem = await save({ courier_id: number, courier_status: '', ...(['accepted', 'medipro'].includes(order.status) ? { status: 'courier' } : {}), status_history: [...order.status_history, { status: 'courier', at: now, by, name }] })
+      break
+    }
+    case 'courier-again': {
+      // Somebody has looked in the portal and the order is not there.
+      if (!['check', 'sending'].includes(order.courier_id || '')) return changedMeanwhile(order)
+      problem = await save({ courier_id: null })
       break
     }
     case 'channel': {

@@ -63,11 +63,11 @@ export async function getAdminUser() {
 /** An admin or somebody on the staff list, and whether they work part-time. */
 export async function getTeamMember() {
   const user = await signedIn()
-  if (user && isAdminUser(user)) return { user, admin: true, partTime: false }
+  if (user && isAdminUser(user)) return { user, admin: true, partTime: false, name: '' }
   if (!user || !isStaffUser(user)) return null
   // The table decides, not the login: a person who left loses access at once.
   const { data } = await createAdminClient().from('employees').select('*').eq('user_id', user.id).eq('is_active', true).maybeSingle()
-  return data ? { user, admin: false, partTime: data.part_time === true } : null
+  return data ? { user, admin: false, partTime: data.part_time === true, name: String(data.full_name || '') } : null
 }
 
 /** Who may look at orders, products and the rest of the website section: admins, and everybody on the staff list. */
@@ -79,6 +79,22 @@ export async function getViewer() {
 export async function getProductEditor() {
   const member = await getTeamMember()
   return member && (member.admin || member.partTime) ? member : null
+}
+
+/** Everybody who works in the shop now, for choosing a name on the shop computer. */
+export async function getColleagues() {
+  const { data } = await createAdminClient().from('employees').select('id,full_name').eq('is_active', true).order('full_name')
+  return (data || []).map((person) => ({ id: String(person.id), name: String(person.full_name) }))
+}
+
+/**
+ * The person who does this step. An employee is known by the login. The shop computer has one login for everybody,
+ * so there somebody chooses a name. null: no name was chosen.
+ */
+export async function workerName(member: NonNullable<Awaited<ReturnType<typeof getTeamMember>>>, who: unknown) {
+  if (!member.admin) return member.name
+  const chosen = typeof who === 'string' && who ? (await getColleagues()).find((person) => person.id === who)?.name : ''
+  return chosen || (isSuperAdmin(member.user) ? 'Admin' : null)
 }
 
 export async function getSuperAdmin() {
