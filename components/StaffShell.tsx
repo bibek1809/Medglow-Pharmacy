@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarDays, CalendarHeart, CalendarRange, Clock, House, IdCard } from 'lucide-react'
+import { BadgeCheck, BellRing, CalendarDays, CalendarHeart, CalendarRange, Clock, House, IdCard } from 'lucide-react'
 import { TeamFrame, type MenuItem } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 import type { Attendance, Employee, Holiday, Leave, Period, Shift, WorkSummary } from '@/lib/staff-types'
@@ -48,6 +48,7 @@ export default function StaffShell({ children }: { children: ReactNode }) {
     ...NAV.filter((item) => !item.own || me?.employee),
     ...(me && (me.person.planner || !me.employee?.part_time) ? [{ href: '/staff/wishes', label: me.person.planner ? 'Staff wishes' : 'My wishes', icon: CalendarHeart }] : []),
     ...(me?.person.approver ? [{ href: '/staff/approvals', label: 'Approvals', icon: BadgeCheck, count: me.waiting }] : []),
+    { href: '/staff/notifications', label: 'Notifications', icon: BellRing },
     ...(me?.person.admin ? [{ href: '/admin/staff', label: 'Manage staff', icon: IdCard }] : []),
   ]
   return (

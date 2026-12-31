@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminUser, getColleagues, getTeamMember, isSuperAdmin, workerName } from '@/lib/admin-auth'
 import { normalizePhone, text } from '@/lib/form-input'
-import { dispatchOrderAlerts, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
+import { alertAgain, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
 import { orderChannel } from '@/lib/order-channel'
 import { canOrder } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
@@ -11,7 +11,7 @@ import { splitLocation } from '@/lib/delivery-places'
 import { STEP_NAMES } from '@/lib/order-steps'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { createAdminClient } from '@/lib/supabase/server'
-import { getStaff, sendTakenNotice } from '@/lib/whatsapp'
+import { readTeam } from '@/lib/team-alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const status = new URL(request.url).searchParams.get('status')
   const db = createAdminClient()
   // On the shop computer everybody uses one login, so the team chooses a name there.
-  const team = async () => ({ staff: getStaff(), courier: courierReady(), ...(member.admin && status !== 'deleted' ? { people: await getColleagues(), needsName: !isSuperAdmin(member.user) } : {}) })
+  const team = async () => ({ staff: member.admin ? (await readTeam().catch(() => [])).filter((person) => person.phone).map((person) => ({ phone: person.phone, name: person.full_name })) : [], courier: courierReady(), ...(member.admin && status !== 'deleted' ? { people: await getColleagues(), needsName: !isSuperAdmin(member.user) } : {}) })
   if (status === 'sales') {
     // Every delivered order, also the erased ones, without anything about the customer.
     if (!(await getAdminUser())) return Response.json({ error: 'Admin access required' }, { status: 403 })
@@ -223,11 +223,11 @@ export async function PATCH(request: Request) {
     }
     case 'resend': {
       if (order.claimed_by_phone) return Response.json({ error: 'This order is already accepted. Release it first.' }, { status: 409 })
-      after(() => dispatchOrderAlerts(order.id).catch((error) => console.error('Resend failed', error)))
+      after(() => alertAgain(order.id).catch(() => console.error('Resend failed')))
       break
     }
     case 'assign': {
-      const staff = getStaff().find((person) => person.phone === String(body.phone || '').replace(/\D/g, ''))
+      const chosen = (await readTeam().catch(() => [])).find((person) => person.phone && person.phone === String(body.phone || '').replace(/\D/g, '')), staff = chosen && { phone: chosen.phone, name: chosen.full_name }
       if (!staff) return Response.json({ error: 'Unknown staff number.' }, { status: 400 })
       if (['cancelled', 'delivered'].includes(order.status)) return Response.json({ error: 'This order is finished, so nobody has to take it.' }, { status: 409 })
       problem = await save({
@@ -235,7 +235,6 @@ export async function PATCH(request: Request) {
         status: order.status === 'received' ? 'accepted' : order.status,
         status_history: [...order.status_history, { status: 'assigned', at: now, by: `${by} → ${staff.name}` }],
       })
-      if (!problem) after(() => Promise.all(getStaff().filter((person) => person.phone !== staff.phone).map((person) => sendTakenNotice(person.phone, order.order_number, staff.name))).catch(() => undefined))
       break
     }
     case 'release': {
