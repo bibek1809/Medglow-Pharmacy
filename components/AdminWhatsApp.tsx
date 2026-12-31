@@ -10,8 +10,8 @@ type ActionResult = { ok: boolean; message: string; results?: { to: string; ok: 
 
 const STEPS = [
   { action: 'check', title: 'Check the connection', text: 'Tests the token and the WhatsApp number.', button: 'Check' },
-  { action: 'subscribe', title: 'Connect the app', text: 'Needed one time, so staff can tap “Accept order”.', button: 'Connect' },
-  { action: 'test', title: 'Send a test alert', text: 'Sends a test message to every staff number.', button: 'Send test' },
+  { action: 'subscribe', title: 'Connect the app', text: 'Needed one time, so staff can tap “Accept”.', button: 'Connect' },
+  { action: 'test', title: 'Send a test alert', text: 'Goes to everybody who switched on alerts in HRIS, under Notifications.', button: 'Send test' },
 ] as const
 
 export default function AdminWhatsApp() {
@@ -33,9 +33,9 @@ export default function AdminWhatsApp() {
 
   return (
     <>
-      <AdminHeading title="WhatsApp alerts" text="Optional. Sends each new order to your staff’s WhatsApp automatically." />
+      <AdminHeading title="WhatsApp alerts" text="The connection that sends new orders to the team’s WhatsApp. Who gets them is set in HRIS, under Notifications." />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
-      {status && <p className={`${status.configured ? 'note-ok' : 'rounded-xl bg-amber-50 p-3.5 text-sm text-amber-950'} mb-5`}>{status.configured ? 'Staff alerts are set up.' : 'Staff alerts are off. Customers can still order: their order comes to your shop’s WhatsApp and to the Orders page.'}</p>}
+      {status && <p className={`${status.configured ? 'note-ok' : 'rounded-xl bg-amber-50 p-3.5 text-sm text-amber-950'} mb-5`}>{status.configured ? 'Staff alerts are set up.' : 'Staff alerts are off. The team gets an email for each new order.'}</p>}
       <ol className="space-y-3">{STEPS.map((step, index) => <li key={step.action} className="panel flex flex-wrap items-center gap-4 !p-4"><span className="flex size-9 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground" aria-hidden="true">{index + 1}</span><div className="min-w-0 flex-1 basis-48"><p className="font-semibold">{step.title}</p><p className="text-sm text-muted-foreground">{step.text}</p></div><button type="button" disabled={!!busy || !status?.configured} onClick={() => run(step.action)} className="btn btn-outline btn-small">{busy === step.action ? 'Please wait…' : step.button}</button></li>)}</ol>
       {log.length > 0 && <ul className="mt-5 space-y-2" aria-live="polite">{log.map((entry, index) => <li key={index} className={entry.ok ? 'note-ok' : 'note-error'}><p className="font-medium">{entry.message}</p>{entry.results?.map((result) => <p key={result.to}>+{result.to}: {result.ok ? 'sent' : result.error}</p>)}</li>)}</ul>}
       {status && <details className="panel mt-6"><summary className="font-semibold">Settings in Vercel</summary><ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">{Object.entries(status.checks).map(([name, ok]) => <li key={name} className="flex items-center gap-2">{ok ? <Check className="size-4 text-primary" aria-label="Set" /> : <X className="size-4 text-red-700" aria-label="Missing" />}{name}</li>)}</ul><dl className="mt-5 space-y-2 text-sm"><div><dt className="text-muted-foreground">Message templates</dt><dd>{status.templates.alert}, {status.templates.taken} ({status.templates.language})</dd></div><div><dt className="text-muted-foreground">Staff</dt><dd>{status.staff.map((person) => `${person.name} (+${person.phone})`).join(', ') || 'None'}</dd></div><div><dt className="text-muted-foreground">Webhook address for Meta</dt><dd className="break-all">{status.webhookUrl}</dd></div></dl></details>}

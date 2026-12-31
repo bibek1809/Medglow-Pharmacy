@@ -4,7 +4,9 @@ import type { BookingStatus, Camp } from '@/lib/camps'
 import { renewWithin, RETRY, secondsUntil } from '@/lib/page-life'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
-import { getStaff, isWhatsAppConfigured, sendOrderAlert, sendTakenNotice, sendText, staffName, type SendResult } from '@/lib/whatsapp'
+import { alertOnWhatsApp, personOf, readTeam } from '@/lib/team-alerts'
+import { tellTaken } from '@/lib/orders'
+import { sendText } from '@/lib/whatsapp'
 
 export type CampBooking = {
   id: string
@@ -72,24 +74,13 @@ export function bookingWhatsAppLink(booking: Details) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
 }
 
-/** Sends the booking to every staff member with the same approved "Accept" message that orders use. */
+/** Sends the booking to everybody of the team who gets alerts on WhatsApp. */
 export async function dispatchBookingAlerts(booking: CampBooking) {
-  const results: SendResult[] = []
-  if (isWhatsAppConfigured()) {
-    const alert = {
-      orderNumber: booking.booking_number,
-      customerName: `${booking.full_name} (age ${booking.age})`,
-      customerPhone: booking.phone,
-      location: booking.address,
-      itemsText: ['CAMP BOOKING', booking.camp_title, campDates(booking.camp_date, booking.camp_end) || 'date not set', booking.preferred_time, booking.note].filter(Boolean).join(', '),
-      total: '0',
-    }
-    for (const person of getStaff()) {
-      let result = await sendOrderAlert(person.phone, alert)
-      if (!result.ok && !result.code) result = await sendOrderAlert(person.phone, alert) // one retry on network errors
-      results.push(result)
-    }
-  }
+  const { results } = await alertOnWhatsApp(await readTeam(), {
+    title: 'New camp booking', accept: booking.booking_number, ref: `b:${booking.booking_number}`, note: 'Accept it first, then call the person.',
+    facts: [['Order', booking.booking_number], ['Name', `${booking.full_name} (age ${booking.age})`], ['Phone', `+${booking.phone}`], ['Deliver to', booking.address], ['Total', 'Free camp'], ['Note', booking.note || '']],
+    items: [[booking.camp_title, campDates(booking.camp_date, booking.camp_end) || 'date not set', booking.preferred_time].filter(Boolean).join(', ')],
+  })
   const sent = results.filter((result) => result.ok).length
   const alert_status = !results.length ? 'not_configured' : sent === results.length ? 'sent' : sent ? 'partial' : 'failed'
   await createAdminClient().from('camp_bookings').update({ alert_status }).eq('id', booking.id)
@@ -98,9 +89,9 @@ export async function dispatchBookingAlerts(booking: CampBooking) {
 /** First staff member to tap "Accept" on WhatsApp confirms the booking. */
 export async function claimBooking(bookingNumber: string, phone: string) {
   const digits = phone.replace(/\D/g, '')
-  if (!getStaff().some((staff) => staff.phone === digits)) return
-  const db = createAdminClient()
-  const name = staffName(digits)
+  const person = await personOf(digits)
+  if (!person) return
+  const db = createAdminClient(), name = person.full_name
   const { data } = await db
     .from('camp_bookings')
     .update({ status: 'confirmed', handled_by_phone: digits, handled_by_name: name, updated_at: new Date().toISOString() })
@@ -117,5 +108,5 @@ export async function claimBooking(bookingNumber: string, phone: string) {
   }
   const booking = data as CampBooking
   await sendText(digits, ['✅ You accepted this camp booking', '', ...bookingLines(booking), '', `Chat with the customer: https://wa.me/${booking.phone}`].join('\n'))
-  await Promise.all(getStaff().filter((staff) => staff.phone !== digits).map((staff) => sendTakenNotice(staff.phone, booking.booking_number, name)))
+  await tellTaken(`Booking ${booking.booking_number}`, name, digits)
 }

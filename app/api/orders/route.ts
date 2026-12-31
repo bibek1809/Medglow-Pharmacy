@@ -5,12 +5,11 @@ import { getProducts } from '@/lib/products'
 import { getCustomer } from '@/lib/customer'
 import { canOrder } from '@/lib/product-types'
 import { createAdminClient } from '@/lib/supabase/server'
-import { customerWhatsAppLink, dispatchOrderAlerts, mailCustomer, mailNewOrder, mailOrderNow, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
+import { customerWhatsAppLink, mailCustomer, mailNewOrder, mailOrderNow, newOrderNumber, type OrderItem, type OrderRow } from '@/lib/orders'
 import { chargeFor, joinLocation, NOT_IN_LIST, openPlaces, OTHER_PLACE, placeName, NO_DELIVERY } from '@/lib/delivery-places'
 import { COURIER_PLACES, getDelivery } from '@/lib/delivery-store'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
-import { isWhatsAppConfigured } from '@/lib/whatsapp'
 import { formatNPR } from '@/lib/product-types'
 
 export const dynamic = 'force-dynamic'
@@ -152,10 +151,6 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('Order insert failed', error)
   }
-
-  // Staff alerts only run when the WhatsApp Cloud API is set up (token + payment method in Meta).
-  const orderId = saved?.id
-  if (orderId && isWhatsAppConfigured()) after(() => dispatchOrderAlerts(orderId).catch((error) => console.error('Order alert failed', error)))
 
   const order = { order_number: saved?.order_number ?? null, items, subtotal, delivery_charge: deliveryCharge, customer_name: name, customer_phone: phone, location, landmark, note, created_at: saved?.created_at }
   let received = true

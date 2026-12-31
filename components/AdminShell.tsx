@@ -4,7 +4,7 @@ import Link from '@/components/AppLink'
 import { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, MessagesSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
+import { BellRing, BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, MessagesSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
@@ -33,6 +33,7 @@ const HRIS: MenuItem[] = [
   { href: '/admin/wishes', label: 'Staff wishes', icon: CalendarHeart },
   { href: '/admin/approvals', label: 'Leave and check-ins', icon: BadgeCheck },
   { href: '/admin/attendance', label: 'Attendance', icon: Clock },
+  { href: '/admin/notifications', label: 'Notifications', icon: BellRing },
   { href: '/admin/team', label: 'Users and roles', icon: Users },
 ]
 const isOpen = (pathname: string, href: string) => ['/admin', '/staff'].includes(href) ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
