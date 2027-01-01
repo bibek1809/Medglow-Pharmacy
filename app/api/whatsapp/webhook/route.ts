@@ -75,7 +75,7 @@ export async function POST(request: Request) {
         const { error } = await db.from('whatsapp_events').insert({ message_id: message.id, payload: message })
         if (error) continue
         const settings = await readAlerts().catch(() => null) // a head or an admin switches people on, this message does not
-        await sendText(message.from, !settings ? 'This did not work. Please send it again in a minute.' : settings.on.includes(person.id) ? `Namaste ${person.full_name.split(' ')[0]}, your alerts are on for 24 hours. Send "${START_WORDS}" again tomorrow. Each time you press Accept, the 24 hours start again.` : `Namaste ${person.full_name.split(' ')[0]}, WhatsApp is switched off for you. Your head or an admin can switch them on.`)
+        await sendText(message.from, !settings ? 'This did not work. Please send it again in a minute.' : settings.on.includes(person.id) ? `Namaste ${person.full_name.split(' ')[0]}, WhatsApp is switched on for you. New orders come to you here.` : `Namaste ${person.full_name.split(' ')[0]}, WhatsApp is switched off for you. Your head or an admin can switch them on.`)
         continue
       }
       const payload = payloadOf(message)

@@ -1,19 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { BellRing, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { AdminHeading } from '@/components/AdminShell'
-import { WhatsAppIcon } from '@/components/BrandIcons'
 import { StatusTag } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 
-type One = { id: string; name: string; phone: boolean; on: boolean; mail: boolean; until: string | null }
+type One = { id: string; name: string; phone: boolean; on: boolean; mail: boolean }
 type Notice = { id: string; at: string; by: string; text: string; whatsapp: string[]; email: string[]; failed: string[] }
-type Data = { mayAll: boolean; maySend: boolean; connected: boolean; link: string; me: One | null; people: One[]; notices: Notice[] }
+type Data = { mayAll: boolean; maySend: boolean; connected: boolean; me: One | null; people: One[]; notices: Notice[] }
 
 const SWITCH = 'relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition-transform checked:bg-primary checked:before:translate-x-5 disabled:cursor-default disabled:opacity-50'
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' })
-const state = (one: One) => !one.on && !one.mail ? 'Gets nothing.' : !one.phone ? 'No mobile number, so no WhatsApp.' : !one.on ? '' : one.until ? `WhatsApp until ${when(one.until)}` : 'Has to send “Start alerts” for today. Gets emails until then.'
+const state = (one: One) => !one.on && !one.mail ? 'Gets nothing.' : !one.phone ? 'No mobile number, so no WhatsApp.' : ''
 const silent = (one: One) => !one.on && !one.mail
 
 export default function StaffNotify() {
@@ -22,12 +21,6 @@ export default function StaffNotify() {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('')
   const load = useCallback(() => adminFetch<Data>('/api/staff/notify').then(setData), [])
   useEffect(() => { load().catch((problem) => setError(errorText(problem))) }, [load])
-  // They come back from WhatsApp to this page: show at once that the alerts are on.
-  useEffect(() => {
-    const look = () => { if (document.visibilityState === 'visible') load().catch(() => undefined) }
-    document.addEventListener('visibilitychange', look)
-    return () => document.removeEventListener('visibilitychange', look)
-  }, [load])
 
   async function send<T>(body: unknown) {
     setBusy(true); setError(''); setMessage('')
@@ -56,10 +49,7 @@ export default function StaffNotify() {
       
       {me && <section className="panel mb-4">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">My notifications</h2><p className="text-sm text-muted-foreground">New orders and messages for the team.{!me.phone && ' Your mobile number is missing. The super admin can add it under Staff.'}{!data.mayAll && ' Only a head or an admin can switch them on or off.'}</p></div><div className="flex gap-2"><StatusTag status={me.mail ? 'approved' : 'info'}>Email {me.mail ? 'on' : 'off'}</StatusTag><StatusTag status={me.on ? 'approved' : 'info'}>WhatsApp {me.on ? 'on' : 'off'}</StatusTag></div></div>
-        {me.on && data.connected && <div className="mt-4 border-t border-border pt-4">
-          {me.until ? <p className="flex items-center gap-2 text-sm"><BellRing className="size-4 text-emerald-700" aria-hidden="true" />Your alerts are on until {when(me.until)}.</p> : <p className="text-sm">Send “Start alerts” to our alert number once a day, for example when you check in. WhatsApp lets us write to you for 24 hours after that.</p>}
-          <a href={data.link} target="_blank" rel="noopener noreferrer" className={`btn mt-3 ${me.until ? 'btn-outline' : 'btn-primary'}`}><WhatsAppIcon className="size-4" />{me.until ? 'Start the 24 hours again' : 'Start alerts for today'}</a>
-        </div>}
+        {me.on && !me.mail && data.connected && <p className="mt-4 border-t border-border pt-4 text-sm">When WhatsApp does not reach you, you get an email.</p>}
       </section>}
 
       {data?.mayAll && <div className="grid items-start gap-4 lg:grid-cols-2">

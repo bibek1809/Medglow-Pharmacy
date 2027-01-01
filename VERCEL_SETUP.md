@@ -106,8 +106,7 @@ New orders, cancelled orders and notifications go to the team from a separate Wh
    - Without the app secret: save `WHATSAPP_WEBHOOK_KEY` instead, 40 to 128 letters and numbers made at random (Secret). Do not use the verify password for it. It is a little less safe, because the key is part of an address and can appear in Vercel's logs. As soon as `META_APP_SECRET` is saved, only Meta's signature counts and the key is not used any more.
 2. In the Meta app, WhatsApp -> Configuration: the webhook is `https://medglowpharmacy.com.np/api/whatsapp/webhook`. Without the app secret it is `https://medglowpharmacy.com.np/api/whatsapp/webhook?key=` followed by the private key. Subscribe to **messages**.
 3. The super admin writes the mobile number of each employee under Staff. In HRIS -> Notifications the alerts are switched on.
-4. Each employee sends "Start alerts" to the alert number once a day. For 24 hours after that Meta lets the website write to them, and no payment method is needed. Meta counts 1,000 free messages a month. Pressing Accept starts the 24 hours again.
-5. Only with a payment method in Meta: two templates (category Utility, English) also reach people outside the 24 hours. Without them these people get the email.
+4. Nobody has to do anything each day: a person who is switched on stays on. Meta charges messages to a person who did not write or press Accept in the last 24 hours, and they need a payment method in Meta and two approved templates (category Utility, English). Without them these people get the email.
    - `team_order_alert`, with a quick reply button "Accept": `MedGlow: {{1}}. Order: {{2}}. Name: {{3}}. Phone: {{4}}. Deliver to: {{5}}. Products: {{6}}. Total: {{7}}. Accept it first, then call the customer.`
    - `team_notice`: `Namaste {{1}}, a message for the MedGlow team: {{2}} Please ask your head if something is not clear.`
 

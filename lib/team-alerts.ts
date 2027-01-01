@@ -7,9 +7,9 @@ import { isWhatsAppConfigured, sendCard, sendTemplate, waConfig, type SendResult
 // Messages to the team come from the shop's alert number on WhatsApp. A head or an admin switches email and WhatsApp on or off
 // for each person. An email also goes to a person with only WhatsApp when WhatsApp does not reach them.
 //
-// Meta lets a business write freely for 24 hours after a person wrote to it. So each employee sends "Start alerts" to the
-// alert number once a day, and their alerts are free (1,000 messages a month, no payment method).
-// Outside the 24 hours only an approved template goes out, and Meta charges it. Without a payment method it fails and the email goes.
+// Once switched on it stays on: nobody has to do anything each day.
+// Meta lets a business write freely only for 24 hours after a person wrote to it or pressed Accept. At all other times an approved
+// template goes out, and Meta charges it. Without a payment method in Meta the template fails and the email goes.
 const FILE = 'settings/alerts.json'
 const OPEN_MS = 24 * 3_600_000 - 10 * 60_000 // a little earlier than Meta, so that nothing is sent in the last minutes
 const MOST_NOTICES = 30, NOTICE_DAYS = 30
@@ -19,8 +19,6 @@ export type Notice = { id: string; at: string; by: string; text: string; whatsap
 /** `on`: who gets WhatsApp. `mailOff`: who gets no email; a new employee gets emails until somebody switches them off. */
 type Settings = { on: string[]; mailOff: string[]; notices: Notice[] }
 export type TeamPerson = { id: string; email: string; full_name: string; phone: string; level: string }
-
-export const startLink = () => `https://wa.me/${waConfig.alertNumber}?text=${encodeURIComponent(START_WORDS)}`
 
 export async function readAlerts(): Promise<Settings> {
   const file = await readFile(FILE), data = file ? JSON.parse(await file.text()) : null

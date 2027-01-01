@@ -17,10 +17,6 @@ export default function StaffHome() {
   const [, tick] = useState(0)
   useEffect(() => { const timer = window.setInterval(() => tick((count) => count + 1), 30_000); return () => window.clearInterval(timer) }, [])
 
-  const [alerts, setAlerts] = useState<{ link: string; me: { on: boolean; until: string | null } | null; connected: boolean } | null>(null)
-  // A small reminder: without "Start alerts" the orders come by email. When it cannot be read, nothing is shown.
-  useEffect(() => { adminFetch<NonNullable<typeof alerts>>('/api/staff/notify').then(setAlerts).catch(() => undefined) }, [me])
-
   if (!me) return loadError ? null : <p className="text-muted-foreground">Loading…</p>
   const { employee, now } = me
   if (!employee) return (
@@ -72,11 +68,6 @@ export default function StaffHome() {
         {message && <p role="status" className="note-ok mt-4">{message}</p>}
         {error && <p role="alert" className="note-error mt-4">{error}</p>}
       </section>
-
-      {alerts?.connected && alerts.me?.on && !alerts.me.until && <section className="panel mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 basis-56"><span className="block font-semibold">Order alerts are not started today</span><span className="text-sm text-muted-foreground">Send “Start alerts” to our alert number, and new orders come to you for 24 hours.</span></p>
-        <a href={alerts.link} target="_blank" rel="noopener noreferrer" className="btn btn-primary">Start alerts for today</a>
-      </section>}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <section className="panel">

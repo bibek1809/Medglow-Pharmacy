@@ -1,6 +1,6 @@
 import { countLimits } from '@/lib/rate-limit'
 import { allow, broken, fail, isId, personName, reply, type Person } from '@/lib/staff'
-import { changeAlerts, openUntil, readAlerts, readTeam, sendNotice, startLink } from '@/lib/team-alerts'
+import { changeAlerts, readAlerts, readTeam, sendNotice } from '@/lib/team-alerts'
 import { isWhatsAppConfigured } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -20,9 +20,8 @@ export async function GET(request: Request) {
   try {
     const [team, { on, mailOff, notices }] = await Promise.all([readTeam(), readAlerts()])
     const maySend = mayNotify(person), mayAll = maySwitch(person), shown = mayAll ? team : team.filter((one) => one.id === person.employee?.id)
-    const open = await openUntil(shown.map(({ phone }) => phone))
-    const people = shown.map(({ id, full_name, phone }) => ({ id, name: full_name, phone: !!phone, on: on.includes(id), mail: !mailOff.includes(id), until: open[phone] || null }))
-    return reply({ mayAll, maySend, connected: isWhatsAppConfigured(), link: startLink(), me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: mayAll ? notices : [] })
+    const people = shown.map(({ id, full_name, phone }) => ({ id, name: full_name, phone: !!phone, on: on.includes(id), mail: !mailOff.includes(id) }))
+    return reply({ mayAll, maySend, connected: isWhatsAppConfigured(), me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: mayAll ? notices : [] })
   } catch (error) { return broken('notifications not read', error) }
 }
 
