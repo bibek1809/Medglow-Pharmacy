@@ -47,10 +47,15 @@ export async function GET(request: Request) {
   if (eraseError && !isMissingColumn(eraseError)) console.error('Old deleted orders could not be erased', eraseError.code)
 
   const list = () => db.from('website_orders').select('*').limit(300)
+  /** The page rings for these, also while another list is on screen. Without an answer it keeps the ones it knows. */
+  const waiting = async () => {
+    const { data } = await db.from('website_orders').select('order_number').eq('status', 'received').eq('is_test', false).is('deleted_at', null).limit(300)
+    return data?.map((order) => order.order_number as string)
+  }
   if (status === 'deleted') {
     const { data, error } = await list().not('deleted_at', 'is', null).order('deleted_at', { ascending: false })
     if (error) return Response.json({ error: isMissingColumn(error) ? SETUP_NEEDED : 'Unable to load the deleted orders. Please try again.' }, { status: 503 })
-    return Response.json({ orders: data, ...(await team()) })
+    return Response.json({ orders: data, waiting: await waiting(), ...(await team()) })
   }
 
   const { error: moveError } = await db.from('website_orders')
@@ -67,7 +72,7 @@ export async function GET(request: Request) {
   if (error) return Response.json({ error: 'Unable to load orders. Has the orders migration been run in Supabase?' }, { status: 503 })
   // Also without the event in Supabase, the email goes out when somebody of the team opens the website.
   after(() => Promise.all([mailWaitingOrders().catch(() => console.error('Waiting orders could not be checked')), followParcels().catch(() => console.error('Nepal Can Move could not be asked'))]))
-  return Response.json({ orders: data, ...(await team()) })
+  return Response.json({ orders: data, waiting: await waiting(), ...(await team()) })
 }
 
 const notSaved = () => Response.json({ error: 'The change was not saved. Please try again.' }, { status: 503 })

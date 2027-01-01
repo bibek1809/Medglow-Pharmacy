@@ -5,6 +5,7 @@ import { Download, Globe, MapPin, Phone, Plus, RefreshCw, Trash2, Undo2, UserRou
 import { WhatsAppIcon } from '@/components/BrandIcons'
 import OrderSteps, { CourierEntry } from '@/components/OrderSteps'
 import { ORDER_STEPS, STEP_NAMES, WHO_KEY } from '@/lib/order-steps'
+import OrderRing from '@/components/OrderRing'
 import OrderForm from '@/components/AdminOrderForm'
 import { AdminEmpty, AdminHeading, useCanEdit } from '@/components/AdminShell'
 import { adminFetch, csvCell, downloadCsv, errorText, whatsAppLink } from '@/lib/admin-client'
@@ -51,6 +52,7 @@ export default function AdminOrders() {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([])
   const [needsName, setNeedsName] = useState(false)
   const [who, setWho] = useState('')
+  const [waiting, setWaiting] = useState<string[]>([]) // not accepted yet, whatever list is on screen
   const [branches, setBranches] = useState<Place[]>([])
   const admin = useCanEdit(), nameField = useRef<HTMLSelectElement>(null)
   useEffect(() => setWho(sessionStorage.getItem(WHO_KEY) || ''), [])
@@ -65,8 +67,8 @@ export default function AdminOrders() {
   const load = useCallback(async () => {
     const turn = ++latest.current // a slow answer for another list must not replace the one on screen
     try {
-      const data = await adminFetch<{ orders: Order[]; staff: { phone: string; name: string }[]; courier?: boolean; people?: { id: string; name: string }[]; needsName?: boolean }>(`/api/admin/orders${filter ? `?status=${filter}` : ''}`)
-      if (turn === latest.current) { setOrders(data.orders || []); setStaff(data.staff || []); setCourier(!!data.courier); if (data.people) { setPeople(data.people); setNeedsName(!!data.needsName) } setError('') }
+      const data = await adminFetch<{ orders: Order[]; waiting?: string[]; staff: { phone: string; name: string }[]; courier?: boolean; people?: { id: string; name: string }[]; needsName?: boolean }>(`/api/admin/orders${filter ? `?status=${filter}` : ''}`)
+      if (turn === latest.current) { setOrders(data.orders || []); if (data.waiting) setWaiting(data.waiting); setStaff(data.staff || []); setCourier(!!data.courier); if (data.people) { setPeople(data.people); setNeedsName(!!data.needsName) } setError('') }
     } catch (problem) {
       if (turn === latest.current) { setError(errorText(problem)); setOrders((value) => value || []) }
     }
@@ -140,6 +142,7 @@ export default function AdminOrders() {
         <button data-edit type="button" onClick={exportCsv} disabled={!shown.length} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Download</button>
         <button data-edit type="button" onClick={downloadSales} disabled={busyId === 'sales'} className="btn btn-outline btn-small"><Download className="size-4" aria-hidden="true" />Sales record</button>
       </AdminHeading>
+      <OrderRing waiting={waiting} standard={admin} />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       <p role="status" className={message ? 'mb-4 rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground' : 'sr-only'}>{message}</p>
       {admin && people.length > 0 && filter !== 'deleted' && <label className={`label mb-4 max-w-sm print:hidden ${needsName && !person ? 'rounded-xl border border-amber-300 bg-amber-50 p-3.5' : ''}`}>Who is working on the orders now?
