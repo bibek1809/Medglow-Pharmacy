@@ -1,7 +1,8 @@
 import { countLimits } from '@/lib/rate-limit'
 import { allow, broken, fail, isId, personName, reply, type Person } from '@/lib/staff'
 import { peopleWithPhone } from '@/lib/push'
-import { changeAlerts, markSeen, readAlerts, readSeen, readTeam, sendNotice } from '@/lib/team-alerts'
+import { hasChat, readGroups } from '@/lib/team-chat'
+import { changeAlerts, markSeen, readAlerts, readSeen, readTeam, sendNotice, tellGroup } from '@/lib/team-alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,12 +22,12 @@ export async function GET(request: Request) {
   if (!access.ok) return access.response
   const { person } = access
   try {
-    const [team, { mailOff, phoneOff, notices }, devices] = await Promise.all([readTeam(), readAlerts(), peopleWithPhone()])
+    const [team, { mailOff, phoneOff, group, notices }, devices] = await Promise.all([readTeam(), readAlerts(), peopleWithPhone()])
     const maySend = mayNotify(person), mayAll = maySwitch(person), shown = mayAll ? team : team.filter((one) => one.id === person.employee?.id)
     const people = shown.map(({ id, full_name }) => ({ id, name: full_name, mail: !mailOff.includes(id), push: !phoneOff.includes(id), device: devices.has(id) }))
     const seen = mayAll ? await readSeen() : {}
     const own = person.employee?.id || '', read = mayAll ? notices.map((one) => ({ ...one, seen: seen[one.id] || [] })) : notices.filter((one) => one.all || one.to?.includes(own)).map(({ id, at, by, text, all }) => ({ id, at, by, text, all }))
-    return reply({ mayAll, maySend, superAdmin: person.roles && !person.employee,  me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: read })
+    return reply({ mayAll, maySend, superAdmin: person.roles && !person.employee, group: group && hasChat() ? { name: group.name, on: group.on } : null, hasChat: hasChat(), mayConnect: person.roles,  me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: read })
   } catch (error) { return broken('notifications not read', error) }
 }
 
@@ -45,6 +46,31 @@ export async function POST(request: Request) {
         const list = body.way === 'mail' ? 'mailOff' : 'phoneOff'
         settings[list] = [...settings[list].filter((id) => id !== one.id), ...(body.on ? [] : [one.id])]
       })
+      return reply({ success: true })
+    }
+    if (body?.action === 'group-switch') {
+      if (typeof body.on !== 'boolean') return fail('Invalid request.')
+      if (!maySwitch(person)) return fail('Only a head or an admin can switch the group on or off.', 403)
+      await changeAlerts((settings) => { if (settings.group) settings.group.on = body.on })
+      return reply({ success: true })
+    }
+    if (body?.action === 'group-test') {
+      if (!maySwitch(person)) return fail('Only a head or an admin can do this.', 403)
+      if (countLimits(`group:${person.user.id}`, [[10, 3_600_000]])) return fail('That was very often. Please try again in an hour.', 429)
+      const sent = await tellGroup({ title: 'Test message', body: 'New orders and messages for the team come here.', url: '/staff/notifications', tag: `test-${Date.now()}` })
+      return sent ? reply({ success: true }) : fail('Element did not take the message. Is the shop account still in the group, and the group switched on?', 502)
+    }
+    if (['group-list', 'group-connect', 'group-remove'].includes(body?.action)) {
+      if (!person.roles) return fail('Only the super admin can connect a group.', 403)
+      if (body.action === 'group-remove') { await changeAlerts((settings) => { settings.group = null }); return reply({ success: true }) }
+      if (!hasChat()) return fail('The Element account is missing in Vercel.', 409)
+      const groups = await readGroups()
+      if (!groups) return fail('The login to Element did not work. Please check the name and the password in Vercel.', 502)
+      if (body.action === 'group-list') return reply({ groups })
+      const group = groups.find(({ id }) => id === body.id)
+      if (!group) return fail('This group was not found. Please look for the groups again.', 404)
+      if (group.locked) return fail('Encryption is on in this group, so the website cannot write there. Make a new group with encryption off.', 409)
+      await changeAlerts((settings) => { settings.group = { id: group.id, name: group.name, on: true } })
       return reply({ success: true })
     }
     if (body?.action === 'seen') {
