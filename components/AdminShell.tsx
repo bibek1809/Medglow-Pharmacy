@@ -2,10 +2,11 @@
 
 import Link from '@/components/AppLink'
 import { useLinkStatus } from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BellRing, BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
+import { forgetPhone } from '@/lib/phone-alerts'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
 
@@ -84,8 +85,22 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
     return () => window.clearInterval(timer)
   }, [])
 
+  // A notification was tapped while this page is open on the phone.
+  const router = useRouter()
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const go = (event: MessageEvent) => {
+      const url = event.data?.open
+      if (typeof url !== 'string' || !/^\/(staff|admin)(\/|\?|$)/.test(url)) return
+      router.push(url); window.setTimeout(() => window.dispatchEvent(new Event('medglow-open')), 400)
+    }
+    navigator.serviceWorker.addEventListener('message', go)
+    return () => navigator.serviceWorker.removeEventListener('message', go)
+  }, [router])
+
   async function logout() {
     setLeaving(true)
+    await forgetPhone()
     const gone = await fetch('/api/admin/session', { method: 'DELETE', signal: AbortSignal.timeout(15_000) }).then((response) => response.ok, () => false)
     if (!gone) { setLeaving(false); window.alert('You are still logged in. Please check your internet and try again.'); return }
     window.location.assign(pathname.startsWith('/staff') ? '/staff' : '/admin')

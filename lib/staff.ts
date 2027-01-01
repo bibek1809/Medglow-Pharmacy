@@ -6,6 +6,7 @@ import { deleteFile, saveFile } from '@/lib/photo-store'
 import { visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
+import { removePhonesOf } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
@@ -212,6 +213,7 @@ export async function deleteEmployee(db: Db, id: string) {
   await done(db.from('employees').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', id))
   await changeRows(db, id, () => null)
   for (const table of ['staff_attendance', 'staff_leave', 'staff_wishes']) await done(db.from(table).delete().eq('employee_id', id))
+  await removePhonesOf(id)
   await done(db.from('employees').delete().eq('id', id))
 }
 

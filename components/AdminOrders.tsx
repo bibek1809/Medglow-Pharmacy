@@ -77,6 +77,17 @@ export default function AdminOrders() {
     return () => window.clearInterval(timer)
   }, [load])
 
+  // A notification on the phone opens its order: show it, wherever it is in the list.
+  const [wanted, setWanted] = useState('')
+  useEffect(() => {
+    const read = () => setWanted(new URLSearchParams(window.location.search).get('order') || '')
+    read()
+    window.addEventListener('medglow-open', read)
+    return () => window.removeEventListener('medglow-open', read)
+  }, [])
+  const isThere = !!wanted && !!orders?.some((order) => order.order_number === wanted)
+  useEffect(() => { if (isThere) document.getElementById(`order-${wanted}`)?.scrollIntoView({ block: 'start' }) }, [isThere, wanted])
+
   function show(status: string) {
     setFilter(status); setAskId(''); setCourierId(''); setMessage('')
     if (status !== filter) setOrders(null)
@@ -147,7 +158,7 @@ export default function AdminOrders() {
           const { address, place } = splitLocation(order.location), areas = places[place]?.[4]
           const open = !order.deleted_at && !['cancelled', 'delivered'].includes(order.status)
           return (
-            <li key={order.id} className={`panel ${order.status === 'received' ? '!border-accent' : ''}`}>
+            <li key={order.id} id={`order-${order.order_number}`} className={`panel scroll-mt-4 ${order.status === 'received' ? '!border-accent' : ''} ${wanted === order.order_number ? 'ring-2 ring-primary' : ''}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="text-lg font-semibold">{order.customer_name}</h2><p className="text-sm text-muted-foreground">{order.order_number} · {new Date(order.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{order.is_test ? ' · Test' : ''}</p></div>
                 <div className="flex flex-wrap items-center gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium ${tag === 'whatsapp' ? 'bg-emerald-100 text-emerald-900' : 'bg-sky-100 text-sky-900'}`}>{tag === 'whatsapp' ? <WhatsAppIcon className="size-4" /> : <Globe className="size-4" aria-hidden="true" />}{tag === 'whatsapp' ? 'WhatsApp' : 'Website'}</span><span className={`rounded-full px-3 py-1 text-sm font-medium ${BADGE[order.status] || 'bg-muted text-foreground'}`}>{byCustomer(order) ? 'Cancelled by the customer' : LABELS[order.status] || order.status}</span>{order.claimed_by_name && <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground"><UserRound className="size-4" aria-hidden="true" /><span className="sr-only">Accepted by </span>{order.claimed_by_name}</span>}</div>

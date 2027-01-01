@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminUser, getColleagues, getTeamMember, isSuperAdmin, workerName } from '@/lib/admin-auth'
 import { normalizePhone, text } from '@/lib/form-input'
-import { alertAgain, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, type OrderItem, type OrderRow } from '@/lib/orders'
+import { alertAgain, mailWaitingOrders, newOrderNumber, ORDER_STATUSES, orderTaken, type OrderItem, type OrderRow } from '@/lib/orders'
 import { orderChannel } from '@/lib/order-channel'
 import { canOrder } from '@/lib/product-types'
 import { getProducts } from '@/lib/products'
@@ -161,6 +161,7 @@ export async function PATCH(request: Request) {
         // The first person who works on the order has accepted it.
         ...(body.status === 'received' ? { claimed_by_phone: null, claimed_by_name: null, claimed_at: null } : body.status !== 'cancelled' && !order.claimed_by_name ? { claimed_by_name: name, claimed_at: now } : {}),
       })
+      if (!problem && order.status === 'received' && body.status !== 'cancelled') after(() => orderTaken(order.order_number, name))
       break
     }
     case 'courier': {

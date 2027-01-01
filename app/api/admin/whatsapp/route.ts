@@ -1,5 +1,5 @@
 import { getAdminUser } from '@/lib/admin-auth'
-import { alertOnWhatsApp, readAlerts, readTeam } from '@/lib/team-alerts'
+import { alertTeam, readAlerts, readTeam } from '@/lib/team-alerts'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { checkConnection, isWhatsAppConfigured, subscribeApp, waConfig } from '@/lib/whatsapp'
 
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (body?.action === 'check') return Response.json(await checkConnection())
   if (body?.action === 'subscribe') return Response.json(await subscribeApp())
   if (body?.action === 'test') {
-    const { results } = await alertOnWhatsApp(await readTeam().catch(() => []), { title: 'Test alert', facts: [['Order', 'Test'], ['Name', 'Test Customer'], ['Total', 'Rs. 100']], items: ['1 x Test product: Rs. 100'], note: 'This is only a test. Please do nothing.', ref: 't:test' })
+    const { results } = await alertTeam(await readTeam().catch(() => []), { title: 'Test alert', facts: [['Order', 'Test'], ['Name', 'Test Customer'], ['Total', 'Rs. 100']], items: ['1 x Test product: Rs. 100'], note: 'This is only a test. Please do nothing.', ref: 't:test' })
     const sent = results.filter((result) => result.ok).length
     return Response.json({ ok: results.length > 0 && sent === results.length, message: results.length ? `Test alert sent to ${sent} of ${results.length}.` : 'Nobody has switched on alerts yet. Do it in HRIS, under Notifications.', results })
   }

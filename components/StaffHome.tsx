@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { LogIn, LogOut, Wifi, WifiOff } from 'lucide-react'
 import Link from '@/components/AppLink'
 import { AdminHeading } from '@/components/AdminShell'
+import PhoneAlerts from '@/components/PhoneAlerts'
 import { StatusTag, useStaff } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 import { LEVELS, minutesLate, minutesWorked, SHIFTS, SHOP_WIFI, showDates, showDay, showMinutes, showTime, WEEKDAYS, type Shift } from '@/lib/staff-types'
@@ -68,6 +69,8 @@ export default function StaffHome() {
         {message && <p role="status" className="note-ok mt-4">{message}</p>}
         {error && <p role="alert" className="note-error mt-4">{error}</p>}
       </section>
+
+      <PhoneAlerts quiet />
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <section className="panel">

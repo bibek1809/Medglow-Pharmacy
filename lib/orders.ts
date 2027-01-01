@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { sendText, type SendResult } from '@/lib/whatsapp'
-import { alertsInUse, openUntil, personOf, readAlerts, readTeam, tellTeam, type Alert, type TeamPerson } from '@/lib/team-alerts'
+import { alertsInUse, openUntil, personOf, pushTaken, readAlerts, readTeam, tellTeam, type Alert, type TeamPerson } from '@/lib/team-alerts'
 import { sendMail } from '@/lib/mail'
 import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, mailSteps, mailText } from '@/lib/mail-design'
 import { noteOrderMail } from '@/lib/notices'
@@ -112,12 +112,17 @@ export function customerWhatsAppLink(order: WhatsAppOrder) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(lines.join('\n'))}`
 }
 
-/** What the team reads on WhatsApp. Each employee gets this or the email, never both (lib/team-alerts.ts). */
+/** What the team reads on WhatsApp and on the phone (lib/team-alerts.ts). */
 function orderAlert(order: WhatsAppOrder, kind: 'o' | 'c', title: string, note: string): Alert {
   return {
     title, note, ref: `${kind}:${order.order_number || ''}`, ...(kind === 'o' && order.order_number ? { accept: order.order_number } : {}),
     facts: [['Order', order.order_number || 'not saved'], ['Name', order.customer_name], ['Phone', `+${order.customer_phone}`], ['Deliver to', [order.location, order.landmark && `near ${order.landmark}`].filter(Boolean).join(', ')], ['Total', formatRs(orderTotal(order)) + (hasCharge(order) ? '' : ' without delivery')], ['Note', order.note || '']],
     items: order.items.map((item) => `${item.quantity} x ${item.name}: ${formatRs(item.price * item.quantity)}`),
+    phone: {
+      title: kind === 'c' ? `Order ${order.order_number} was cancelled` : title === 'New order from the website' ? `New order ${order.order_number || ''}`.trim() : title,
+      body: [formatRs(orderTotal(order)), ...order.items.slice(0, 3).map((item) => `${item.quantity} x ${item.name}`), ...(order.items.length > 3 ? [`and ${order.items.length - 3} more`] : []), kind === 'c' ? 'Please do not send it.' : 'Tap to accept it.'].join('\n'),
+      url: `/admin/orders${order.order_number ? `?order=${order.order_number}` : ''}`, tag: order.order_number || `new-${Date.now()}`,
+    },
   }
 }
 
@@ -172,7 +177,7 @@ function newOrderMail(order: WhatsAppOrder, waited: boolean) {
 export async function mailNewOrder(order: WhatsAppOrder, waited = false, onlyMail = false) {
   const title = waited ? 'WhatsApp order not accepted yet' : 'New order from the website'
   const todo = !order.order_number ? 'This order is NOT in Orders. Please call the customer and keep this message.' : `${waited ? 'Answer the customer on WhatsApp, or call them.' : 'Accept it first, then call the customer.'}\n${siteConfig.url}/admin/orders`
-  const sent = await tellTeam(newOrderMail(order, waited), onlyMail ? undefined : orderAlert(order, 'o', title, todo)).catch(() => false)
+  const sent = await tellTeam(newOrderMail(order, waited), orderAlert(order, 'o', title, todo), onlyMail).catch(() => false)
   await noteOrderMail(sent)
   return sent
 }
@@ -327,8 +332,10 @@ export async function claimOrder(orderNumber: string, phone: string) {
     `Chat with customer: https://wa.me/${order.customer_phone}`,
   ].filter((line, index, all) => line !== '' || (all[index - 1] ?? '') !== '')
   await sendText(digits, details.join('\n'))
-  await tellTaken(`Order ${order.order_number}`, name, digits)
+  await Promise.all([tellTaken(`Order ${order.order_number}`, name, digits), orderTaken(order.order_number!, name)])
 }
+
+export const orderTaken = (number: string, name: string) => pushTaken('Order', number, name, `/admin/orders?order=${number}`).catch(() => console.error('The phones do not know who took the order'))
 
 /** The colleagues read that somebody has it, so that nobody calls twice. Only where it is free: it is not worth a paid message or an email. */
 export async function tellTaken(what: string, name: string, phone: string) {

@@ -4,7 +4,7 @@ import type { BookingStatus, Camp } from '@/lib/camps'
 import { renewWithin, RETRY, secondsUntil } from '@/lib/page-life'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
-import { alertOnWhatsApp, personOf, readTeam } from '@/lib/team-alerts'
+import { alertTeam, personOf, pushTaken, readTeam } from '@/lib/team-alerts'
 import { tellTaken } from '@/lib/orders'
 import { sendText } from '@/lib/whatsapp'
 
@@ -74,15 +74,16 @@ export function bookingWhatsAppLink(booking: Details) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
 }
 
-/** Sends the booking to everybody of the team who gets alerts on WhatsApp. */
+/** Sends the booking to the phones of the team, and to everybody who gets alerts on WhatsApp. */
 export async function dispatchBookingAlerts(booking: CampBooking) {
-  const { results } = await alertOnWhatsApp(await readTeam(), {
+  const { results, phone } = await alertTeam(await readTeam(), {
+    phone: { title: `New camp booking ${booking.booking_number}`, body: `${booking.camp_title}\n${campDates(booking.camp_date, booking.camp_end) || 'Date not set'}`, url: '/admin/camps', tag: booking.booking_number },
     title: 'New camp booking', accept: booking.booking_number, ref: `b:${booking.booking_number}`, note: 'Accept it first, then call the person.',
     facts: [['Order', booking.booking_number], ['Name', `${booking.full_name} (age ${booking.age})`], ['Phone', `+${booking.phone}`], ['Deliver to', booking.address], ['Total', 'Free camp'], ['Note', booking.note || '']],
     items: [[booking.camp_title, campDates(booking.camp_date, booking.camp_end) || 'date not set', booking.preferred_time].filter(Boolean).join(', ')],
   })
   const sent = results.filter((result) => result.ok).length
-  const alert_status = !results.length ? 'not_configured' : sent === results.length ? 'sent' : sent ? 'partial' : 'failed'
+  const alert_status = !results.length ? (phone.length ? 'sent' : 'not_configured') : sent === results.length ? 'sent' : sent || phone.length ? 'partial' : 'failed'
   await createAdminClient().from('camp_bookings').update({ alert_status }).eq('id', booking.id)
 }
 
@@ -108,5 +109,5 @@ export async function claimBooking(bookingNumber: string, phone: string) {
   }
   const booking = data as CampBooking
   await sendText(digits, ['✅ You accepted this camp booking', '', ...bookingLines(booking), '', `Chat with the customer: https://wa.me/${booking.phone}`].join('\n'))
-  await tellTaken(`Booking ${booking.booking_number}`, name, digits)
+  await Promise.all([tellTaken(`Booking ${booking.booking_number}`, name, digits), pushTaken('Booking', booking.booking_number, name, '/admin/camps').catch(() => console.error('The phones do not know who took the booking'))])
 }

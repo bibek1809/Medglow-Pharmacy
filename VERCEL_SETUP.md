@@ -100,6 +100,11 @@ Run `20261229000000_part_time_and_wishes.sql`, `20261229100000_sales_record.sql`
 
 **Blob limit:** the Vercel Hobby plan allows 2,000 saves and 1 GB a month, shared with photo uploads. Over the limit, Vercel blocks the store, **product photos included**, until 30 days have passed. So a chat is saved only when the customer leaves the page or signs out, and only if it changed. Look at Vercel -> Storage now and then. To stop saving chats and details, set `CUSTOMER_CACHE` to `off` and redeploy.
 
+## Notifications on the phones of the team
+Free, without another app, a key or a script. Each employee opens the staff page on their own phone once and presses "Turn on notifications". iPhone (iOS 16.4 or newer): first Share -> Add to Home Screen, then open it from there. New and cancelled orders, accepted orders and messages for the team pop up. They never show the name or phone number of a customer, because a locked phone shows them too. Logging out switches them off on that phone.
+A head or an admin switches Email, Phone and WhatsApp for each person in HRIS -> Notifications. Whoever has no email switched on and is not reached any other way gets the email. Messages to "MedGlow team" can be read there by everybody for 30 days, and a head and the admins see who has seen them.
+The website makes its own key pair for this the first time and keeps it in the table `whatsapp_events` (row `push-keys`). Deleting that row switches off all phones: everybody then has to turn them on again. Code: `lib/push.ts`, `lib/phone-alerts.ts`, `public/staff-sw.js`.
+
 ## Order alerts on the team's WhatsApp
 New orders, cancelled orders and notifications go to the team from a separate WhatsApp number of the shop. A head or an admin switches email and WhatsApp on or off for each person in HRIS -> Notifications. A person with only WhatsApp gets the email when WhatsApp does not reach them, and an order that nobody accepts within one hour is emailed to everybody who has one of the two switched on. When nobody can be told, the shop's email gets it.
 1. In Vercel: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (Meta's id of the alert number), `WHATSAPP_ALERT_NUMBER` (the alert number itself, with 977), `WHATSAPP_BUSINESS_ACCOUNT_ID`, `META_APP_SECRET` and `WHATSAPP_WEBHOOK_VERIFY_TOKEN`. Then redeploy.
