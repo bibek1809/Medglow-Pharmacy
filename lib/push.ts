@@ -9,6 +9,8 @@ import { createAdminClient } from '@/lib/supabase/server'
 // Saved in the table whatsapp_events, which only the server can open: "push-keys" is the key pair of this website (made by
 // itself the first time), and "push:<phone>" is one phone with the employee it belongs to.
 const KEYS = 'push-keys', PHONE = 'push:'
+/** The super admin is not on the staff list, but may switch on notifications too. */
+export const SUPER_ADMIN = 'super-admin'
 const MOST_PHONES = 5 // for one person
 const LIVES_SECONDS = 4 * 3600 // a phone without internet gets the message when it is back, but not the next day
 

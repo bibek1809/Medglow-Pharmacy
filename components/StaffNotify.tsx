@@ -9,7 +9,7 @@ import { adminFetch, errorText } from '@/lib/admin-client'
 
 type One = { id: string; name: string; phone: boolean; on: boolean; mail: boolean; push: boolean; device: boolean }
 type Notice = { id: string; at: string; by: string; text: string; all?: boolean; phone?: string[]; whatsapp?: string[]; email?: string[]; failed?: string[]; seen?: { name: string; at: string }[] }
-type Data = { mayAll: boolean; maySend: boolean; connected: boolean; me: One | null; people: One[]; notices: Notice[] }
+type Data = { mayAll: boolean; maySend: boolean; superAdmin?: boolean; connected: boolean; me: One | null; people: One[]; notices: Notice[] }
 
 const SWITCH = 'relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full bg-muted-foreground/40 transition-colors before:absolute before:left-1 before:top-1 before:size-5 before:rounded-full before:bg-white before:transition-transform checked:bg-primary checked:before:translate-x-5 disabled:cursor-default disabled:opacity-50'
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kathmandu' })
@@ -62,8 +62,7 @@ export default function StaffNotify() {
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {!data && !error && <p className="text-muted-foreground">Loading…</p>}
       {data && !data.connected && <p className="mb-4 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-950">WhatsApp is not connected yet. Everything goes to the phones and by email.</p>}
-      
-      {me?.push && <PhoneAlerts onChange={() => load().catch(() => undefined)} />}
+      {(me?.push || data?.superAdmin) && <PhoneAlerts onChange={() => load().catch(() => undefined)} />}
       {me && <section className="panel mb-4">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">My notifications</h2><p className="text-sm text-muted-foreground">New orders and messages for the team.{!data.mayAll && ' Only a head or an admin can switch them on or off.'}</p></div><div className="flex flex-wrap gap-2"><StatusTag status={me.push ? 'approved' : 'info'}>Phone {me.push ? 'on' : 'off'}</StatusTag><StatusTag status={me.mail ? 'approved' : 'info'}>Email {me.mail ? 'on' : 'off'}</StatusTag><StatusTag status={me.on ? 'approved' : 'info'}>WhatsApp {me.on ? 'on' : 'off'}</StatusTag></div></div>
         {!me.mail && !silent(me) && <p className="mt-4 border-t border-border pt-4 text-sm">When nothing else reaches you, you get an email.</p>}

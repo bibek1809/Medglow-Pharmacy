@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const people = shown.map(({ id, full_name, phone }) => ({ id, name: full_name, phone: !!phone, on: on.includes(id), mail: !mailOff.includes(id), push: !phoneOff.includes(id), device: devices.has(id) }))
     const seen = mayAll ? await readSeen() : {}
     const own = person.employee?.id || '', read = mayAll ? notices.map((one) => ({ ...one, seen: seen[one.id] || [] })) : notices.filter((one) => one.all || one.to?.includes(own)).map(({ id, at, by, text, all }) => ({ id, at, by, text, all }))
-    return reply({ mayAll, maySend, connected: isWhatsAppConfigured(), me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: read })
+    return reply({ mayAll, maySend, superAdmin: person.roles && !person.employee, connected: isWhatsAppConfigured(), me: people.find((one) => one.id === person.employee?.id) || null, people: mayAll ? people : [], notices: read })
   } catch (error) { return broken('notifications not read', error) }
 }
 

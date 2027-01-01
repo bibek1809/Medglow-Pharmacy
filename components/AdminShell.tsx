@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BellRing, BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
+import PhoneAsk from '@/components/PhoneAsk'
 import { forgetPhone } from '@/lib/phone-alerts'
 
 export type MenuItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; superOnly?: boolean; count?: number }
@@ -133,6 +134,7 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
         </div>
       </aside>
       <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className="mx-auto max-w-5xl">{children}</div></main>
+      <PhoneAsk />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { readFile, saveFile } from '@/lib/photo-store'
-import { peopleWithPhone, sendToPhones, type PhoneMessage } from '@/lib/push'
+import { peopleWithPhone, sendToPhones, SUPER_ADMIN, type PhoneMessage } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
 import { isWhatsAppConfigured, sendCard, sendTemplate, waConfig, type SendResult } from '@/lib/whatsapp'
 
@@ -100,16 +100,17 @@ export const isSilent = (id: string, { on, mailOff, phoneOff }: Pick<Settings, '
 
 /**
  * Sends to the phones and on WhatsApp, and says who still needs an email: email switched on, or nothing else reached them.
- * `byMail`: everybody gets the email, except people with everything switched off. Never throws.
+ * `byMail`: everybody gets the email, except people with everything switched off. `toSuper`: the super admin reads it too, where they
+ * switched it on. They only watch, so they never count as reached. Never throws.
  */
-export async function alertTeam(team: TeamPerson[], alert?: Alert, byMail = false) {
+export async function alertTeam(team: TeamPerson[], alert?: Alert, byMail = false, toSuper = true) {
   const nobody = { phone: [] as TeamPerson[], whatsapp: [] as TeamPerson[], results: [] as SendResult[] }
   let settings: Settings
   // Without the settings nobody may miss an order, so everybody gets the email.
   try { settings = await readAlerts() } catch { return { ...nobody, mail: team } }
   const { on, mailOff, phoneOff } = settings
   const [phones, chat] = await Promise.all([
-    alert?.phone ? sendToPhones(team.filter((person) => !phoneOff.includes(person.id)).map((person) => person.id), alert.phone) : new Set<string>(),
+    alert?.phone ? sendToPhones([...team.filter((person) => !phoneOff.includes(person.id)).map((person) => person.id), ...(toSuper ? [SUPER_ADMIN] : [])], alert.phone) : new Set<string>(),
     alert && !byMail ? sendOnWhatsApp(team.filter((person) => on.includes(person.id)), alert) : { reached: nobody.whatsapp, results: nobody.results },
   ])
   const phone = team.filter((person) => phones.has(person.id))
@@ -141,7 +142,7 @@ export async function onlyWhatsApp(person: TeamPerson) {
 export async function alertsInUse() {
   try {
     const [{ on, phoneOff }, phones] = await Promise.all([readAlerts(), peopleWithPhone().catch(() => new Set<string>())])
-    return (isWhatsAppConfigured() && on.length > 0) || [...phones].some((id) => !phoneOff.includes(id))
+    return (isWhatsAppConfigured() && on.length > 0) || [...phones].some((id) => id !== SUPER_ADMIN && !phoneOff.includes(id))
   } catch { return false }
 }
 
@@ -161,13 +162,13 @@ export async function tellTeam(mail: { subject: string; text: string; html?: str
 /** A colleague has it: the notification on the other phones changes, so that nobody calls twice. Nobody gets an email for this. */
 export async function pushTaken(what: string, number: string, name: string, url: string) {
   const [team, { phoneOff }] = await Promise.all([readTeam(), readAlerts()])
-  await sendToPhones(team.filter((person) => person.full_name !== name && !phoneOff.includes(person.id)).map((person) => person.id), { title: `${what} ${number} is taken`, body: `${name} accepted it.`, url, tag: number })
+  await sendToPhones([...team.filter((person) => person.full_name !== name && !phoneOff.includes(person.id)).map((person) => person.id), SUPER_ADMIN], { title: `${what} ${number} is taken`, body: `${name} accepted it.`, url, tag: number })
 }
 
 /** The notice of a head or the super admin. `all`: in the group of the whole team. */
 export async function sendNotice(people: TeamPerson[], words: string, by: string, all: boolean): Promise<Notice> {
   const id = randomUUID().slice(0, 8)
-  const { phone, whatsapp, mail } = await alertTeam(people, { title: 'Message for the team', facts: [], items: [], note: `${words}\n\n${by}`, ref: `n:${id}`, phone: { title: `${by} to ${all ? 'the MedGlow team' : 'you'}`, body: words, url: '/staff/notifications', tag: `n-${id}` } })
+  const { phone, whatsapp, mail } = await alertTeam(people, { title: 'Message for the team', facts: [], items: [], note: `${words}\n\n${by}`, ref: `n:${id}`, phone: { title: `${by} to ${all ? 'the MedGlow team' : 'you'}`, body: words, url: '/staff/notifications', tag: `n-${id}` } }, false, all)
   const mailed = !mail.length || await sendMail({ ...toTeam(mail), ...noticeMail(words, by) })
   const names = (list: TeamPerson[]) => list.map((person) => person.full_name)
   const notice: Notice = { id, at: new Date().toISOString(), by, text: words, all, to: people.map((person) => person.id), phone: names(phone), whatsapp: names(whatsapp), email: mailed ? names(mail) : [], failed: mailed ? [] : names(mail.filter((person) => !phone.includes(person) && !whatsapp.includes(person))) }

@@ -2,6 +2,13 @@
 import { adminFetch } from '@/lib/admin-client'
 
 const SCOPE = '/staff'
+/** In this browser the question was answered. Logging out forgets it, so the next person is asked too. */
+export const ASKED = 'medglow-phone-asked'
+const CHANGED = 'medglow-phone'
+/** Every button on the page shows the same. */
+export function onPhoneChange(look: () => void) { window.addEventListener(CHANGED, look); return () => window.removeEventListener(CHANGED, look) }
+const changed = () => window.dispatchEvent(new Event(CHANGED))
+
 export type PhoneState = 'on' | 'off' | 'blocked' | 'iphone' | 'never'
 
 const registration = async () => ('serviceWorker' in navigator ? navigator.serviceWorker.getRegistration(SCOPE) : undefined)
@@ -23,6 +30,7 @@ export async function switchPhoneOn(): Promise<PhoneState> {
   await (await worker.pushManager.getSubscription())?.unsubscribe() // an old one may belong to somebody else
   const made = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => { throw new Error('This browser did not allow notifications. Please try it in Chrome.') })
   try { await adminFetch('/api/staff/phone', { method: 'POST', body: { action: 'on', phone: made.toJSON() } }) } catch (problem) { await made.unsubscribe().catch(() => undefined); throw problem }
+  changed()
   return 'on'
 }
 function ready(worker: ServiceWorkerRegistration) {
@@ -39,4 +47,4 @@ export async function switchPhoneOff() {
 }
 
 /** After logging out nobody may read the orders on this phone any more. */
-export const forgetPhone = async () => { try { await Promise.race([switchPhoneOff(), new Promise((done) => setTimeout(done, 4_000))]) } catch { /* logging out goes on */ } }
+export const forgetPhone = async () => { try { localStorage.removeItem(ASKED); await Promise.race([switchPhoneOff(), new Promise((done) => setTimeout(done, 4_000))]) } catch { /* logging out goes on */ } }

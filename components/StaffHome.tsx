@@ -24,6 +24,7 @@ export default function StaffHome() {
     <>
       <AdminHeading title={`Hello ${me.person.name}`} text="You are an admin, so you do not need to check in." />
       <div className="flex flex-wrap gap-3"><Link href="/staff/approvals" className="btn btn-primary">Approvals{me.waiting ? ` (${me.waiting})` : ''}</Link><a href="/admin/staff" className="btn btn-outline">Staff list</a></div>
+      {me.person.superAdmin && <PhoneAlerts quiet />}
     </>
   )
 
