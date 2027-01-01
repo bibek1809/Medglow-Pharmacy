@@ -10,7 +10,7 @@ import { removePhonesOf, SUPER_ADMIN } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
 import { popUp } from '@/lib/team-alerts'
 import { staffMonths } from '@/lib/staff-months'
-import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
+import { coveringHead, coverLeave, daysInWords, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isScheduleMailed, isWeekDue, LEVELS, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
@@ -342,14 +342,15 @@ function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], le
  * Sends an email once for a week. The events open app/api/timer twice, so a small file remembers what was sent.
  * If the email fails, the file is taken away again and the second event tries once more.
  */
-async function sendOnce(name: string, week: string, mail: Parameters<typeof sendMail>[0], phones: string[], message: { title: string; body: string; url: string }) {
+async function sendOnce(name: string, week: string, mail: Parameters<typeof sendMail>[0], phones: string[], message: { title: string; body: string | ((id: string) => string); url: string }) {
   const fileOf = (start: string) => `settings/${name}-sent-${start}.json`
   try { await saveFile(fileOf(week), JSON.stringify({ week, at: new Date().toISOString() }), 'application/json', false) } catch (error) {
     if (/already exists|duplicate/i.test((error as Error).message)) return
     throw error
   }
   if (!(await sendMail(mail).catch(() => false))) { await deleteFile(fileOf(week)); throw new Error(`the ${name} email was not sent`) }
-  await popUp(phones, { ...message, tag: `${name}-${week}` })
+  const { body } = message, shown = { ...message, tag: `${name}-${week}` }
+  await (typeof body === 'string' ? popUp(phones, { ...shown, body }) : Promise.all(phones.map((id) => popUp([id], { ...shown, body: body(id) }))))
   await deleteFile(fileOf(addDays(week, -7))).catch(() => undefined)
 }
 
@@ -403,5 +404,8 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   await sendOnce('schedule', week, {
     ...toTeam(team), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
     ...scheduleMail(team, week, schedule.plan, leaves, open),
-  }, team.map((member) => member.id), { title: 'The work schedule is ready', body: showDates(week, weekEnd(week)), url: `/staff/schedule?week=${week}` })
+  }, team.map((member) => member.id), {
+    // Everybody reads their own days at once, without opening the website.
+    title: `Your work schedule: ${showDates(week, weekEnd(week))}`,
+    body: (id) => daysInWords(team.find((member) => member.id === id)!, week, { plan: schedule.plan, leaves, allDay: team.length > 1 ? coveringHead(named(team))?.id : undefined }).join('\n'), url: `/staff/schedule?week=${week}` })
 }

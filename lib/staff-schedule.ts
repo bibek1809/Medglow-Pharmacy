@@ -243,3 +243,16 @@ export const isPlanFor = (plan: unknown, ids: string[]): plan is Plan => !!plan 
   return Array.isArray(row) && row.length === 7 && row.every((shift) => shift === 'off' || Object.hasOwn(SHIFTS, String(shift)))
 })
 export const weekEnd = (week: string) => addDays(week, 6)
+
+type DayOf = { plan: Plan; leaves: Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>[]; allDay?: string }
+/** The week of one person in a few short lines, for example "Morning, 7 am to 3 pm: Sun 10, Mon 11". */
+export function daysInWords(member: { id: string; joined_on: string }, week: string, { plan, leaves, allDay }: DayOf) {
+  const lines = new Map<string, string[]>()
+  weekDays(week).forEach((day, index) => {
+    const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
+    if (day < member.joined_on) return
+    const words = !shift || shift === 'off' ? 'Day off' : leave && !leave.half ? 'Leave' : member.id === allDay ? 'At the shop, 7 am to 8 pm' : `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}`
+    lines.set(words, [...(lines.get(words) || []), `${showDay(day).slice(0, 3)} ${Number(day.slice(8))}${leave?.half && shift !== 'off' ? ' (half leave)' : ''}`])
+  })
+  return [...lines].map(([words, days]) => `${words}: ${days.join(', ')}`)
+}
