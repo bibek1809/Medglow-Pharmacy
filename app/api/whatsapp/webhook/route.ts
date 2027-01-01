@@ -3,13 +3,15 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { claimBooking } from '@/lib/camp-bookings'
 import { claimOrder, mailAlertAgain } from '@/lib/orders'
 import { mailNoticeAgain, onlyWhatsApp, openWindow, personOf, readAlerts, readTeam, START_WORDS, type TeamPerson } from '@/lib/team-alerts'
-import { sendText, verifySignature, waConfig } from '@/lib/whatsapp'
+import { hasWebhookKey, isFromMeta, sendText, waConfig } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
 // Meta calls this once when you press "Verify and save" in App → WhatsApp → Configuration.
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams
+  // Without the app secret, an address without the right key would save in Meta but every message would be refused: say so now.
+  if (!waConfig.appSecret && !hasWebhookKey(request)) return new Response('Forbidden', { status: 403 })
   if (params.get('hub.mode') === 'subscribe' && waConfig.verifyToken && params.get('hub.verify_token') === waConfig.verifyToken) {
     return new Response(params.get('hub.challenge') || '', { status: 200, headers: { 'Content-Type': 'text/plain' } })
   }
@@ -48,7 +50,7 @@ const isStart = (message: IncomingMessage) => message.type === 'text' && (messag
 
 export async function POST(request: Request) {
   const raw = await request.text()
-  if (!verifySignature(raw, request.headers.get('x-hub-signature-256'))) return new Response('Invalid signature', { status: 401 })
+  if (!isFromMeta(request, raw)) return new Response('Not from Meta', { status: 401 })
   let body: { entry?: { changes?: { value?: Value }[] }[] }
   try { body = JSON.parse(raw) } catch { return new Response('Bad request', { status: 400 }) }
 

@@ -18,11 +18,12 @@ export async function GET() {
       WHATSAPP_ALERT_NUMBER: !!waConfig.alertNumber,
       WHATSAPP_BUSINESS_ACCOUNT_ID: !!waConfig.wabaId,
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: !!waConfig.verifyToken,
-      META_APP_SECRET: !!waConfig.appSecret,
+      // One of the two is enough. The app secret is the safer one.
+      ...(waConfig.appSecret || !waConfig.webhookKey ? { META_APP_SECRET: !!waConfig.appSecret } : { WHATSAPP_WEBHOOK_KEY: true }),
     },
     templates: { alert: 'team_order_alert', taken: 'team_notice', language: waConfig.templateLang },
     staff,
-    webhookUrl: 'https://medglowpharmacy.com.np/api/whatsapp/webhook',
+    webhookUrl: `https://medglowpharmacy.com.np/api/whatsapp/webhook${!waConfig.appSecret && waConfig.webhookKey ? '?key=YOUR_PRIVATE_KEY' : ''}`,
   })
 }
 

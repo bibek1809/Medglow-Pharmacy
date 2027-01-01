@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 // Official WhatsApp Cloud API helpers. All values come from Vercel environment variables.
 export const waConfig = {
@@ -11,6 +11,8 @@ export const waConfig = {
   templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
   verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '',
   appSecret: process.env.META_APP_SECRET || '',
+  // Only used while the app secret is missing. Short keys and keys with other characters do not count.
+  webhookKey: /^[A-Za-z0-9]{40,128}$/.test(process.env.WHATSAPP_WEBHOOK_KEY || '') ? process.env.WHATSAPP_WEBHOOK_KEY! : '',
 }
 
 export function isWhatsAppConfigured() {
@@ -94,6 +96,21 @@ export function verifySignature(rawBody: string, header: string | null) {
   const given = header.slice(7)
   if (given.length !== expected.length) return false
   return timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'))
+}
+
+/**
+ * Is this really from Meta? With the app secret only Meta's signature counts.
+ * Without it, the address that Meta calls must carry our private key: /api/whatsapp/webhook?key=...
+ */
+export function isFromMeta(request: Request, rawBody: string) {
+  if (waConfig.appSecret) return verifySignature(rawBody, request.headers.get('x-hub-signature-256'))
+  return hasWebhookKey(request)
+}
+
+export function hasWebhookKey(request: Request) {
+  if (!waConfig.webhookKey) return false
+  const hash = (value: string) => createHash('sha256').update(value, 'utf8').digest()
+  return timingSafeEqual(hash(new URL(request.url).searchParams.get('key') || ''), hash(waConfig.webhookKey))
 }
 
 export async function checkConnection() {
