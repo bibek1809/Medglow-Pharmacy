@@ -4,9 +4,7 @@ import type { BookingStatus, Camp } from '@/lib/camps'
 import { renewWithin, RETRY, secondsUntil } from '@/lib/page-life'
 import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
-import { alertTeam, personOf, pushTaken, readTeam } from '@/lib/team-alerts'
-import { tellTaken } from '@/lib/orders'
-import { sendText } from '@/lib/whatsapp'
+import { alertTeam, readTeam } from '@/lib/team-alerts'
 
 export type CampBooking = {
   id: string
@@ -68,46 +66,14 @@ function bookingLines(booking: Details) {
   ]
 }
 
-/** Opens a chat with the shop, with the booking already typed. This works without the WhatsApp API. */
+/** Opens a chat with the shop, with the booking already typed. */
 export function bookingWhatsAppLink(booking: Details) {
   const message = ['Namaste MedGlow Pharmacy, I booked a camp on the website.', '', ...bookingLines(booking), '', 'Please confirm my booking.'].join('\n')
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
 }
 
-/** Sends the booking to the phones of the team, and to everybody who gets alerts on WhatsApp. */
+/** A pop-up for the team. There is no email: every booking is in Admin -> Camps. */
 export async function dispatchBookingAlerts(booking: CampBooking) {
-  const { results, phone } = await alertTeam(await readTeam(), {
-    phone: { title: `New camp booking ${booking.booking_number}`, body: `${booking.camp_title}\n${campDates(booking.camp_date, booking.camp_end) || 'Date not set'}`, url: '/admin/camps', tag: booking.booking_number },
-    title: 'New camp booking', accept: booking.booking_number, ref: `b:${booking.booking_number}`, note: 'Accept it first, then call the person.',
-    facts: [['Order', booking.booking_number], ['Name', `${booking.full_name} (age ${booking.age})`], ['Phone', `+${booking.phone}`], ['Deliver to', booking.address], ['Total', 'Free camp'], ['Note', booking.note || '']],
-    items: [[booking.camp_title, campDates(booking.camp_date, booking.camp_end) || 'date not set', booking.preferred_time].filter(Boolean).join(', ')],
-  })
-  const sent = results.filter((result) => result.ok).length
-  const alert_status = !results.length ? (phone.length ? 'sent' : 'not_configured') : sent === results.length ? 'sent' : sent || phone.length ? 'partial' : 'failed'
-  await createAdminClient().from('camp_bookings').update({ alert_status }).eq('id', booking.id)
-}
-
-/** First staff member to tap "Accept" on WhatsApp confirms the booking. */
-export async function claimBooking(bookingNumber: string, phone: string) {
-  const digits = phone.replace(/\D/g, '')
-  const person = await personOf(digits)
-  if (!person) return
-  const db = createAdminClient(), name = person.full_name
-  const { data } = await db
-    .from('camp_bookings')
-    .update({ status: 'confirmed', handled_by_phone: digits, handled_by_name: name, updated_at: new Date().toISOString() })
-    .eq('booking_number', bookingNumber)
-    .is('handled_by_phone', null)
-    .eq('status', 'new')
-    .select('*')
-    .maybeSingle()
-  if (!data) {
-    const { data: existing } = await db.from('camp_bookings').select('status,handled_by_name').eq('booking_number', bookingNumber).maybeSingle()
-    const reply = !existing ? 'was not found' : existing.status === 'cancelled' ? 'was cancelled' : `was already accepted${existing.handled_by_name ? ` by ${existing.handled_by_name}` : ''}`
-    await sendText(digits, `Booking ${bookingNumber} ${reply}.`)
-    return
-  }
-  const booking = data as CampBooking
-  await sendText(digits, ['✅ You accepted this camp booking', '', ...bookingLines(booking), '', `Chat with the customer: https://wa.me/${booking.phone}`].join('\n'))
-  await Promise.all([tellTaken(`Booking ${booking.booking_number}`, name, digits), pushTaken('Booking', booking.booking_number, name, '/admin/camps').catch(() => console.error('The phones do not know who took the booking'))])
+  const { phone } = await alertTeam(await readTeam(), { title: `New camp booking ${booking.booking_number}`, body: `${booking.camp_title}\n${campDates(booking.camp_date, booking.camp_end) || 'Date not set'}`, url: '/admin/camps', tag: booking.booking_number })
+  await createAdminClient().from('camp_bookings').update({ alert_status: phone.length ? 'sent' : 'not_configured' }).eq('id', booking.id)
 }

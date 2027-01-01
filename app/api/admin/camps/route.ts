@@ -7,7 +7,7 @@ import { isPictureUrl, text } from '@/lib/form-input'
 import { refreshWebsite } from '@/lib/refresh-website'
 import { createAdminClient } from '@/lib/supabase/server'
 import { readTeam } from '@/lib/team-alerts'
-import { tellTaken } from '@/lib/orders'
+import { pushTaken } from '@/lib/team-alerts'
 
 export const dynamic = 'force-dynamic'
 const bad = (error: string, status = 400) => Response.json({ error }, { status })
@@ -101,7 +101,7 @@ export async function PATCH(request: Request) {
     const person = (await readTeam().catch(() => [])).find((one) => one.phone && one.phone === String(body.phone || '').replace(/\D/g, ''))
     if (!person) return bad('Unknown staff number.')
     change = { handled_by_phone: person.phone, handled_by_name: person.full_name, status: booking.status === 'new' ? 'confirmed' : booking.status }
-    after(() => tellTaken(`Booking ${booking.booking_number}`, person.full_name, person.phone).catch(() => undefined))
+    after(() => pushTaken('Booking', booking.booking_number, person.full_name, '/admin/camps').catch(() => undefined))
   } else if (body.action === 'release') {
     change = { handled_by_phone: null, handled_by_name: null, status: 'new' }
   } else if (body.action === 'resend') {

@@ -6,8 +6,9 @@ import { deleteFile, saveFile } from '@/lib/photo-store'
 import { visitorKey } from '@/lib/rate-limit'
 import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
-import { removePhonesOf } from '@/lib/push'
+import { removePhonesOf, SUPER_ADMIN } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
+import { popUp } from '@/lib/team-alerts'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isScheduleMailed, isWeekDue, LEVELS, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
@@ -133,6 +134,8 @@ export async function mailLeaveRequest(db: Db, employee: Employee, leave: Leave)
     `When: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half].toLowerCase()}` : ''}`, `Days: ${showDays(leave.days)}`, `Reason: ${leave.reason}`, '',
   ]
   const subject = `Leave request: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
+  const deciders = heads.length ? staff.filter((other) => other.level === 'head' && other.id !== employee.id).map((other) => other.id) : []
+  await popUp([...deciders, SUPER_ADMIN], { title: `${employee.full_name} asks for leave`, body: showDates(leave.start_date, leave.end_date), url: '/staff/approvals', tag: `leave-${leave.id}` })
   return sendMail({ to, cc, subject, text: [...lines, heads.length ? 'A head or the super admin can approve or reject it here:' : 'The super admin can approve or reject it here:', `${siteConfig.url}/staff/approvals`].join('\n') })
 }
 
@@ -144,6 +147,7 @@ async function allAdminEmails() {
 
 export async function mailLeaveDecision(employee: Pick<Employee, 'full_name' | 'email'>, leave: Leave, by: string) {
   const answer = leave.status === 'approved' ? 'approved' : 'not approved'
+  await popUp([leave.employee_id], { title: `Your leave is ${answer}`, body: showDates(leave.start_date, leave.end_date), url: '/staff/leave', tag: `leave-${leave.id}` })
   return sendMail({
     to: [employee.email], subject: `Your leave is ${answer}: ${showDates(leave.start_date, leave.end_date)}`,
     text: [`Hello ${employee.full_name},`, '', `Your leave for ${showDates(leave.start_date, leave.end_date)} (${showDays(leave.days)}) is ${answer} by ${by}.`, ...(leave.decision_note ? ['', `Note: ${leave.decision_note}`] : []), '', `${siteConfig.url}/staff/leave`].join('\n'),
@@ -303,6 +307,7 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
     ...toTeam(staff.filter((row) => row.level === 'head' || moved.includes(row))), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
     text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...news.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
   }).catch(() => false) : undefined
+  if (moved.length) await popUp(staff.filter((row) => row.level === 'head' || moved.includes(row)).map((row) => row.id), { title: 'The work schedule changed', body: `${showDates(leave.start_date, leave.end_date)}. Tap to see your days.`, url: '/staff/schedule', tag: `changed-${leave.id}` })
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
 
@@ -337,13 +342,14 @@ function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], le
  * Sends an email once for a week. The events open app/api/timer twice, so a small file remembers what was sent.
  * If the email fails, the file is taken away again and the second event tries once more.
  */
-async function sendOnce(name: string, week: string, mail: Parameters<typeof sendMail>[0]) {
+async function sendOnce(name: string, week: string, mail: Parameters<typeof sendMail>[0], phones: string[], message: { title: string; body: string; url: string }) {
   const fileOf = (start: string) => `settings/${name}-sent-${start}.json`
   try { await saveFile(fileOf(week), JSON.stringify({ week, at: new Date().toISOString() }), 'application/json', false) } catch (error) {
     if (/already exists|duplicate/i.test((error as Error).message)) return
     throw error
   }
   if (!(await sendMail(mail).catch(() => false))) { await deleteFile(fileOf(week)); throw new Error(`the ${name} email was not sent`) }
+  await popUp(phones, { ...message, tag: `${name}-${week}` })
   await deleteFile(fileOf(addDays(week, -7))).catch(() => undefined)
 }
 
@@ -368,7 +374,7 @@ export async function mailOpenClashes(db: Db, now = Date.now()) {
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '20:30'))) return
   if ((await readSchedules(db, week, week)).length) return
   const clashes = wishClashes(named(teamOf(await readEmployees(db, true), week)), await readWishes(db, week))
-  if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes))
+  if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes), [SUPER_ADMIN], { title: 'Staff wishes clash', body: `${showDates(week, weekEnd(week))}. Tap to see them.`, url: `/admin/wishes?week=${week}` })
 }
 
 /** Every Friday at 8 am all employees are asked for their wishes by 8 pm. Wishes stay open until midnight, so that clashes can still be solved. Nobody is asked when the schedule is already published. */
@@ -382,7 +388,7 @@ export async function mailWishReminder(db: Db, now = Date.now()) {
     text: ['Good morning,', '', `Do you have a wish for ${showDates(week, weekEnd(week))}? Please send the day off and the shifts you would like by 8 pm today. Talk with your team first, so that not everybody wants the same day.`, '',
       `${siteConfig.url}/staff/wishes`, '', 'If your wish is already there and still right, or any day is fine for you, you do not need to do anything.',
       'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
-  })
+  }, team.map((member) => member.id), { title: 'Do you have a wish for next week?', body: `${showDates(week, weekEnd(week))}. Please send it by 8 pm today.`, url: '/staff/wishes' })
 }
 
 /** Every Saturday at 10 am all employees get the schedule of the next week, also when somebody published it days before. Publishing or changing a schedule never sends an email. */
@@ -397,5 +403,5 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   await sendOnce('schedule', week, {
     ...toTeam(team), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
     ...scheduleMail(team, week, schedule.plan, leaves, open),
-  })
+  }, team.map((member) => member.id), { title: 'The work schedule is ready', body: showDates(week, weekEnd(week)), url: `/staff/schedule?week=${week}` })
 }

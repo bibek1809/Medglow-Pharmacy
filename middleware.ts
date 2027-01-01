@@ -25,17 +25,13 @@ const RATE_LIMIT_RULES: { name: string; matcher: RegExp; limits: [number, number
   { name: 'pages', matcher: /^\//, limits: [[600, MINUTE]] },
 ]
 
-// Meta's servers call the webhook from shared IPs: never rate-limit it (it checks the sender itself).
-// These are not opened from our own pages, so they check the sender themselves: Meta by its signature or our private key, GitHub by its signed pass.
-const OWN_SENDER_CHECK = ['/api/whatsapp/webhook', '/api/photo-upload']
-
-const RATE_LIMIT_EXEMPT = [/^\/api\/whatsapp\/webhook$/]
+// This is not opened from our own pages, so it checks the sender itself: GitHub by its signed pass.
+const OWN_SENDER_CHECK = ['/api/photo-upload']
 
 // No form on the website sends more text than this. Only the admin uploads files.
 const MAX_BODY_BYTES = 256 * 1024
 
 function getRateLimitRule(pathname: string) {
-  if (RATE_LIMIT_EXEMPT.some((pattern) => pattern.test(pathname))) return undefined
   return RATE_LIMIT_RULES.find((rule) => rule.matcher.test(pathname))
 }
 

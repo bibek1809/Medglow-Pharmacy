@@ -141,7 +141,6 @@ export default function AdminCamps() {
                   <div className="min-w-0 space-y-1.5"><p className="break-words font-medium">{item.address}</p><p className="text-muted-foreground">+{item.phone}</p><p className="break-all text-muted-foreground">{item.email}</p>{item.handled_by_name && <p className="text-muted-foreground">Accepted by {item.handled_by_name}</p>}</div>
                 </div>
                 {item.note && <p className="mt-3 break-words rounded-lg bg-muted p-2.5 text-sm">{item.note}</p>}
-                {item.alert_status === 'failed' && item.status === 'new' && <p className="note-error mt-3">The WhatsApp alert to the team failed. Please call this person.</p>}
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   {next && <button data-edit type="button" disabled={busy} onClick={() => act(item.id, { action: 'status', status: next.status })} className="btn btn-primary btn-small">{next.label}</button>}
                   <a href={whatsAppLink(item.phone)} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-small"><WhatsAppIcon className="size-4" />Chat</a>

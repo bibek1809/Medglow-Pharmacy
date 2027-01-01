@@ -2,7 +2,7 @@
 import { adminFetch } from '@/lib/admin-client'
 
 const SCOPE = '/staff'
-/** In this browser the question was answered. Logging out forgets it, so the next person is asked too. */
+/** The day on which the question was answered with "Not now" in this browser: it comes again the next day. Logging out forgets it, so the next person is asked too. */
 export const ASKED = 'medglow-phone-asked'
 const CHANGED = 'medglow-phone'
 /** Every button on the page shows the same. */

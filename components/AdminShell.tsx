@@ -4,7 +4,7 @@ import Link from '@/components/AppLink'
 import { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BellRing, BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Smartphone, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
+import { BellRing, BadgeCheck, CalendarCheck, CalendarHeart, CalendarRange, ChartColumn, Clock, ExternalLink, Gauge, IdCard, LoaderCircle, PartyPopper, House, LogOut, Megaphone, MessageSquare, Package, PenLine, ShoppingBag, ShoppingCart, Tag, Truck, Users, type LucideIcon } from 'lucide-react'
 import { LogoMark } from '@/components/BrandIcons'
 import PhoneAsk from '@/components/PhoneAsk'
 import { forgetPhone } from '@/lib/phone-alerts'
@@ -26,7 +26,6 @@ const WEBSITE: MenuItem[] = [
   { href: '/admin/brands', label: 'Brands', icon: Tag },
   { href: '/admin/reports', label: 'Reports', icon: ChartColumn },
   { href: '/admin/numbers', label: 'Website numbers', icon: Gauge, adminOnly: true, superOnly: true },
-  { href: '/admin/whatsapp', label: 'WhatsApp alerts', icon: Smartphone, adminOnly: true },
 ]
 const HRIS: MenuItem[] = [
   { href: '/admin/staff', label: 'Staff', icon: IdCard },
@@ -49,7 +48,7 @@ export const useCanEdit = () => useContext(EditContext)
 export default function AdminShell({ email, admin, superAdmin = false, partTime = false, staff = false, children }: { email: string; admin: boolean; superAdmin?: boolean; partTime?: boolean; staff?: boolean; children: ReactNode }) {
   const pathname = usePathname() || ''
   const hris = HRIS.some((item) => isOpen(pathname, item.href))
-  const adminPage = hris || pathname.startsWith('/admin/whatsapp') || pathname.startsWith('/admin/numbers')
+  const adminPage = hris || pathname.startsWith('/admin/numbers')
   const details = partTime && isOpen(pathname, '/admin/products'), delivery = isOpen(pathname, '/admin/delivery'), canEdit = admin || details || delivery
   const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => (admin || !item.adminOnly) && (superAdmin || !item.superOnly))
 

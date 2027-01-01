@@ -26,8 +26,8 @@ export default function PhoneAlerts({ quiet = false, onChange }: { quiet?: boole
     <section className={`panel flex flex-wrap items-center justify-between gap-3 ${quiet ? 'mt-4' : 'mb-4'}`}>
       <div className="min-w-0 flex-1 basis-60">
         <h2 className="flex items-center gap-2 font-semibold"><Smartphone className="size-4" aria-hidden="true" />{state === 'on' ? `Notifications are on for this ${place}` : `Notifications on this ${place}`}</h2>
-        {state === 'on' && <p className="text-sm text-muted-foreground">New orders and messages for the team pop up here. You do not have to do anything else.</p>}
-        {state === 'off' && <p className="text-sm text-muted-foreground">Turn them on once. Then new orders and messages pop up, also when this page is closed.</p>}
+        {state === 'on' && <p className="text-sm text-muted-foreground">Everything for the team pops up here. You do not have to do anything else.</p>}
+        {state === 'off' && <p className="text-sm text-muted-foreground">Turn them on once. Then new orders, messages, your schedule and your leave pop up, also when this page is closed.</p>}
         {state === 'blocked' && <p className="text-sm text-muted-foreground">Notifications are blocked for this website. Open the settings of your browser for this page, allow notifications and load the page again.</p>}
         {state === 'iphone' && <p className="text-sm text-muted-foreground">On an iPhone, first open this page in Safari. Press Share, then “Add to Home Screen”. Open MedGlow team from the home screen, sign in and turn notifications on there.</p>}
         {state === 'never' && <p className="text-sm text-muted-foreground">This browser cannot show notifications. Please open this page in Chrome.</p>}
