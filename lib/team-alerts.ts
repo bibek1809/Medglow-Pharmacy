@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { sendMail, sendShopMail, toTeam } from '@/lib/mail'
 import { readFile, saveFile } from '@/lib/photo-store'
 import { peopleWithPhone, sendToPhones, SUPER_ADMIN, type PhoneMessage } from '@/lib/push'
-import { siteConfig } from '@/lib/site-config'
 import { createAdminClient } from '@/lib/supabase/server'
-import { hasChat, writeToGroup, type Group } from '@/lib/team-chat'
 
-// Three ways to the team: email, a pop-up on the phone (lib/push.ts) and the team's Element group (lib/team-chat.ts).
-// A head or an admin switches email and pop-ups on or off for each person, and the group for everybody at once.
+// Two ways to the team: email, and a pop-up on the phone (lib/push.ts). A head or an admin switches both on or off for each person.
 //
 // The email switch is for orders and camp bookings. Messages for the team, the schedule, wishes and leave always come by email.
 // Somebody without email for orders still gets one when the pop-up did not reach them.
@@ -15,14 +12,14 @@ const FILE = 'settings/alerts.json'
 const MOST_NOTICES = 30, NOTICE_DAYS = 30
 
 /** `all`: for the whole MedGlow team, so everybody may read it. Otherwise only the people in `to`. */
-export type Notice = { id: string; at: string; by: string; text: string; all?: boolean; to?: string[]; phone?: string[]; group?: boolean; email: string[]; failed: string[] }
-/** `mailOff` and `phoneOff`: who gets no order emails and no pop-ups; a new employee has both until somebody switches them off. `group`: the one in Element. */
-type Settings = { mailOff: string[]; phoneOff: string[]; group: Group | null; notices: Notice[] }
+export type Notice = { id: string; at: string; by: string; text: string; all?: boolean; to?: string[]; phone?: string[]; email: string[]; failed: string[] }
+/** `mailOff` and `phoneOff`: who gets no order emails and no pop-ups; a new employee has both until somebody switches them off. */
+type Settings = { mailOff: string[]; phoneOff: string[]; notices: Notice[] }
 export type TeamPerson = { id: string; email: string; full_name: string; phone: string; level: string }
 
 export async function readAlerts(): Promise<Settings> {
   const file = await readFile(FILE), data = file ? JSON.parse(await file.text()) : null
-  return { mailOff: Array.isArray(data?.mailOff) ? data.mailOff : [], phoneOff: Array.isArray(data?.phoneOff) ? data.phoneOff : [], group: typeof data?.group?.id === 'string' ? data.group : null, notices: Array.isArray(data?.notices) ? data.notices : [] }
+  return { mailOff: Array.isArray(data?.mailOff) ? data.mailOff : [], phoneOff: Array.isArray(data?.phoneOff) ? data.phoneOff : [], notices: Array.isArray(data?.notices) ? data.notices : [] }
 }
 let queue: Promise<unknown> = Promise.resolve()
 /** Changes the settings one after the other, so that two people do not undo each other. */
@@ -46,15 +43,6 @@ export async function readTeam(): Promise<TeamPerson[]> {
   return (data || []) as TeamPerson[]
 }
 
-/** Writes in the Element group, if it is connected and switched on. Never throws. */
-export async function tellGroup(message: PhoneMessage, known?: Settings) {
-  if (!hasChat()) return false
-  try {
-    const { group } = known || await readAlerts()
-    return !!group?.on && await writeToGroup(group.id, { ...message, url: siteConfig.url + message.url })
-  } catch { console.error('The Element group was not reached'); return false }
-}
-
 /** A pop-up for these people, except where it is switched off. Never throws. */
 export async function popUp(ids: string[], message: PhoneMessage) {
   const off = await readAlerts().then(({ phoneOff }) => phoneOff).catch(() => [] as string[])
@@ -62,25 +50,25 @@ export async function popUp(ids: string[], message: PhoneMessage) {
 }
 
 /**
- * An order or a camp booking: pop-ups, and one message in the group. Says who still needs an email: email switched on, or the
+ * An order or a camp booking: a pop-up. Says who still needs an email: email switched on, or the
  * pop-up did not reach them. `byMail`: everybody gets the email, except people with both switched off. The super admin reads the
  * pop-ups too, where they switched it on. They only watch, so they never count as reached. Never throws.
  */
 export async function alertTeam(team: TeamPerson[], message: PhoneMessage, byMail = false) {
   let settings: Settings
   // Without the settings nobody may miss an order, so everybody gets the email.
-  try { settings = await readAlerts() } catch { return { phone: [] as TeamPerson[], group: false, mail: team } }
+  try { settings = await readAlerts() } catch { return { phone: [] as TeamPerson[], mail: team } }
   const { mailOff, phoneOff } = settings
-  const [phones, group] = await Promise.all([sendToPhones([...team.filter((person) => !phoneOff.includes(person.id)).map((person) => person.id), SUPER_ADMIN], message), tellGroup(message, settings)])
+  const phones = await sendToPhones([...team.filter((person) => !phoneOff.includes(person.id)).map((person) => person.id), SUPER_ADMIN], message)
   const mail = team.filter((person) => !mailOff.includes(person.id) || (!phoneOff.includes(person.id) && (byMail || !phones.has(person.id))))
-  return { phone: team.filter((person) => phones.has(person.id)), group, mail }
+  return { phone: team.filter((person) => phones.has(person.id)), mail }
 }
 
-/** Does anybody get pop-ups, or the group a message? They are easy to miss, so one reminder by email follows. */
+/** Does anybody get pop-ups? They are easy to miss, so one reminder by email follows. */
 export async function alertsInUse() {
   try {
-    const [{ phoneOff, group }, phones] = await Promise.all([readAlerts(), peopleWithPhone().catch(() => new Set<string>())])
-    return (hasChat() && !!group?.on) || [...phones].some((id) => id !== SUPER_ADMIN && !phoneOff.includes(id))
+    const [{ phoneOff }, phones] = await Promise.all([readAlerts(), peopleWithPhone().catch(() => new Set<string>())])
+    return [...phones].some((id) => id !== SUPER_ADMIN && !phoneOff.includes(id))
   } catch { return false }
 }
 
@@ -91,29 +79,28 @@ export async function alertsInUse() {
 export async function tellTeam(mail: { subject: string; text: string; html?: string }, message: PhoneMessage, byMail = false) {
   const team = await readTeam().then((people) => people.filter((person) => person.email)).catch(() => [])
   const { phone, mail: people } = await alertTeam(team, message, byMail)
-  // Nobody sees who read the group, so it does not count here.
   if (!people.length && !phone.length) return sendShopMail(mail)
   const mailed = people.length ? await sendMail({ ...toTeam(people), ...mail }) : true
   // When some have it on the phone, the team knows. Trying again would send it to them twice.
   return mailed || phone.length > 0
 }
 
-/** A colleague has it: the pop-up on the other phones changes, and the group reads it, so that nobody calls twice. Nobody gets an email for this. */
+/** A colleague has it: the pop-up on the other phones changes, so that nobody calls twice. Nobody gets an email for this. */
 export async function pushTaken(what: string, number: string, name: string, url: string) {
-  const [team, settings] = await Promise.all([readTeam(), readAlerts()])
+  const [team, { phoneOff }] = await Promise.all([readTeam(), readAlerts()])
   const message = { title: `${what} ${number} is taken`, body: `${name} accepted it.`, url, tag: number }
-  await Promise.all([sendToPhones([...team.filter((person) => person.full_name !== name && !settings.phoneOff.includes(person.id)).map((person) => person.id), SUPER_ADMIN], message), tellGroup(message, settings)])
+  await sendToPhones([...team.filter((person) => person.full_name !== name && !phoneOff.includes(person.id)).map((person) => person.id), SUPER_ADMIN], message)
 }
 
-/** The message of a head or the super admin. `all`: for the whole team, also in the Element group. Everybody gets the email. */
+/** The message of a head or the super admin. `all`: for the whole team. Everybody gets the email. */
 export async function sendNotice(people: TeamPerson[], words: string, by: string, all: boolean): Promise<Notice> {
   const id = randomUUID().slice(0, 8), message = { title: `${by} to ${all ? 'the MedGlow team' : 'you'}`, body: words, url: '/staff/notifications', tag: `n-${id}` }
-  const [phones, group, mailed] = await Promise.all([
-    popUp([...people.map((person) => person.id), ...(all ? [SUPER_ADMIN] : [])], message), all ? tellGroup(message) : false,
+  const [phones, mailed] = await Promise.all([
+    popUp([...people.map((person) => person.id), ...(all ? [SUPER_ADMIN] : [])], message),
     sendMail({ ...toTeam(people), subject: 'Message for the team - MedGlow Pharmacy', text: [words, '', by].join('\n') }),
   ])
   const names = (list: TeamPerson[]) => list.map((person) => person.full_name), phone = people.filter((person) => phones.has(person.id))
-  const notice: Notice = { id, at: new Date().toISOString(), by, text: words, all, to: people.map((person) => person.id), phone: names(phone), group, email: mailed ? names(people) : [], failed: mailed ? [] : names(people.filter((person) => !phone.includes(person))) }
+  const notice: Notice = { id, at: new Date().toISOString(), by, text: words, all, to: people.map((person) => person.id), phone: names(phone), email: mailed ? names(people) : [], failed: mailed ? [] : names(people.filter((person) => !phone.includes(person))) }
   await cleanOld()
   await changeAlerts((settings) => { settings.notices.unshift(notice) }).catch(() => console.error('The message was sent, but it is not in the list'))
   return notice
@@ -136,12 +123,10 @@ export async function readSeen(): Promise<Record<string, { name: string; at: str
   for (const row of data || []) (seen[String(row.message_id).split(':')[1]] ||= []).push(row.payload as { name: string; at: string })
   return seen
 }
-/** The marks go together with the messages, after 30 days, and so do the threads of the group. */
+/** The marks go together with the messages, after 30 days. */
 async function cleanOld() {
   const db = createAdminClient(), oldest = new Date(Date.now() - NOTICE_DAYS * 86_400_000).toISOString()
-  for (const kind of [SEEN, 'thread:']) {
-    const { data } = await db.from('whatsapp_events').select('message_id,payload').like('message_id', `${kind}%`).limit(1000)
-    const old = (data || []).filter((row) => (row.payload as { at: string }).at < oldest).map((row) => row.message_id)
-    if (old.length) await db.from('whatsapp_events').delete().in('message_id', old)
-  }
+  const { data } = await db.from('whatsapp_events').select('message_id,payload').like('message_id', `${SEEN}%`).limit(1000)
+  const old = (data || []).filter((row) => (row.payload as { at: string }).at < oldest).map((row) => row.message_id)
+  if (old.length) await db.from('whatsapp_events').delete().in('message_id', old)
 }

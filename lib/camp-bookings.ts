@@ -72,8 +72,8 @@ export function bookingWhatsAppLink(booking: Details) {
   return `https://wa.me/${(process.env.SHOP_WHATSAPP_NUMBER || siteConfig.phone).replace(/\D/g, '')}?text=${encodeURIComponent(message)}`
 }
 
-/** A pop-up for the team and a message in its group. There is no email: every booking is in Admin -> Camps. */
+/** A pop-up for the team. There is no email: every booking is in Admin -> Camps. */
 export async function dispatchBookingAlerts(booking: CampBooking) {
-  const { phone, group } = await alertTeam(await readTeam(), { title: `New camp booking ${booking.booking_number}`, body: `${booking.camp_title}\n${campDates(booking.camp_date, booking.camp_end) || 'Date not set'}`, url: '/admin/camps', tag: booking.booking_number })
-  await createAdminClient().from('camp_bookings').update({ alert_status: phone.length || group ? 'sent' : 'not_configured' }).eq('id', booking.id)
+  const { phone } = await alertTeam(await readTeam(), { title: `New camp booking ${booking.booking_number}`, body: `${booking.camp_title}\n${campDates(booking.camp_date, booking.camp_end) || 'Date not set'}`, url: '/admin/camps', tag: booking.booking_number })
+  await createAdminClient().from('camp_bookings').update({ alert_status: phone.length ? 'sent' : 'not_configured' }).eq('id', booking.id)
 }

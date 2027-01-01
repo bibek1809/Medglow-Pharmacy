@@ -8,7 +8,7 @@ import { isTrustedMutationOrigin } from '@/lib/request-origin'
 import { siteConfig } from '@/lib/site-config'
 import { removePhonesOf, SUPER_ADMIN } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
-import { popUp, tellGroup } from '@/lib/team-alerts'
+import { popUp } from '@/lib/team-alerts'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
 import { addDays, HALVES, isScheduleMailed, isWeekDue, LEVELS, nepalDay, nepalTime, SHIFTS, type Shift, showDates, showDay, showDays, weekDays, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
@@ -349,8 +349,7 @@ async function sendOnce(name: string, week: string, mail: Parameters<typeof send
     throw error
   }
   if (!(await sendMail(mail).catch(() => false))) { await deleteFile(fileOf(week)); throw new Error(`the ${name} email was not sent`) }
-  const shown = { ...message, tag: `${name}-${week}` }
-  await Promise.all([popUp(phones, shown), name === 'clash' ? false : tellGroup(shown)]) // a clash is only for the super admin
+  await popUp(phones, { ...message, tag: `${name}-${week}` })
   await deleteFile(fileOf(addDays(week, -7))).catch(() => undefined)
 }
 
