@@ -3,7 +3,7 @@ import { normalizePhone, text } from '@/lib/form-input'
 import { isAdminUser } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
 import { allow, broken, cleanOldRecords, deleteEmployee, changePartTime, ensureSchedules, fail, isId, mailWelcome, readCollected, readEmployees, readSettings, reply, writeCollected } from '@/lib/staff'
-import { isDay, isHours, LEVELS, nepalDay, PART_SATURDAY, PART_WEEK, type Employee } from '@/lib/staff-types'
+import { isDay, isPartWeek, LEVELS, nepalDay, PART_HOURS, type Employee } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,15 +34,17 @@ function readForm(body: Record<string, unknown>) {
   if (!Object.hasOwn(LEVELS, String(body.level))) return 'Please choose the type: head, senior or associate.'
   if (!isDay(body.joined_on) || body.joined_on < '2000-01-01') return 'Please choose the first working day.'
   if (off !== null && (!Number.isInteger(off) || off < 0 || off > 6)) return 'Please choose the weekly day off.'
+  if (body.level !== 'head' && body.part_time === true && !isPartWeek(body.part_hours)) return 'Please check the part-time hours: 1 to 6 working days, and every day ends later than it starts.'
   if (![annual, sick].every((days) => days >= 0 && days <= 365 && Number.isInteger(days * 2))) return 'Leave days must be whole or half numbers.'
-  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, weekly_off: off, annual_leave: annual, sick_leave: sick, ...workType(body) }
+  return { full_name, phone, address: text(body.address, 200), emergency_contact: text(body.emergency_contact, 120), job_title: text(body.job_title, 80), level: String(body.level), joined_on: body.joined_on, annual_leave: annual, sick_leave: sick, ...workType(body) }
 }
 
 /** A head always works full-time, and probation is only about the schedule, so nobody part-time needs it. */
 function workType(body: Record<string, unknown>) {
   const part_time = body.level !== 'head' && body.part_time === true
-  const hours = (value: unknown, usual: string) => part_time && isHours(value) ? value : usual
-  return { part_time, part_week: hours(body.part_week, PART_WEEK), part_saturday: hours(body.part_saturday, PART_SATURDAY), on_probation: !part_time && body.level === 'associate' && body.on_probation === true }
+  // A head has no usual day off: the schedule chooses it. Without a weekly day off nobody has a usual one.
+  const weekly_rest = part_time || body.weekly_rest !== false, weekly_off = body.level === 'head' || !weekly_rest ? null : body.weekly_off === null ? 6 : Number(body.weekly_off)
+  return { part_time, part_hours: part_time ? String(body.part_hours) : PART_HOURS, weekly_rest, weekly_off, on_probation: !part_time && body.level === 'associate' && body.on_probation === true }
 }
 
 /** Only the super admin: makes an existing login an employee. An email that never signed in gets an account without a password; Google opens it. */

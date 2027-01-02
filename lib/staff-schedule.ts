@@ -13,13 +13,15 @@ import { addDays, isHours, isWorkShift, NEEDED, showDay, SHIFTS, shiftWords, wee
 // Part-time people have their own hours (partHours) and are not in here.
 // What nobody wished for is random.
 
-type Member = Pick<Employee, 'id' | 'level' | 'weekly_off' | 'joined_on' | 'on_probation'>
+type Member = Pick<Employee, 'id' | 'level' | 'weekly_off' | 'weekly_rest' | 'joined_on' | 'on_probation'>
 
 /** A head has a day off only when at least this many other employees, not counting probation, can keep the shop open. */
 export const HEAD_OFF_FROM = 2
-export const hasDayOff = (member: Pick<Member, 'level' | 'weekly_off'>, team: Pick<Member, 'level' | 'on_probation'>[]) => member.level === 'head' ? team.filter((other) => other.level !== 'head' && !other.on_probation).length >= HEAD_OFF_FROM : member.weekly_off !== null
-/** In a small team, as long as the head has no weekly day off, the head is at the shop from 7 am to 8 pm. Then no shift is empty and nobody is alone. */
-export const coveringHead = <T extends Pick<Member, 'level' | 'weekly_off' | 'on_probation'>>(team: T[]) => team.find((member) => member.level === 'head' && !hasDayOff(member, team))
+const enoughForHead = (team: Pick<Member, 'level' | 'on_probation'>[]) => team.filter((other) => other.level !== 'head' && !other.on_probation).length >= HEAD_OFF_FROM
+/** The super admin can choose for each person that they need no weekly day off (weekly_rest). */
+export const hasDayOff = (member: Pick<Member, 'level' | 'weekly_off' | 'weekly_rest'>, team: Pick<Member, 'level' | 'on_probation'>[]) => member.weekly_rest !== false && (member.level === 'head' ? enoughForHead(team) : member.weekly_off !== null)
+/** In a small team, where the head can have no weekly day off, the head is at the shop from 7 am to 8 pm. Then no shift is empty and nobody is alone. */
+export const coveringHead = <T extends Pick<Member, 'level' | 'on_probation'>>(team: T[]) => enoughForHead(team) ? undefined : team.find((member) => member.level === 'head')
 type Away = Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>
 
 /** What is right before and after the week: who is off on the Saturday before, who is off on the Sunday after, and the public holidays. */
@@ -244,7 +246,7 @@ export function planProblems({ week, plan, team, leaves, near = NOTHING_NEAR, wi
     const from = member.joined_on > week ? weekDays(week).filter((day) => day < member.joined_on).length : 0
     const off = (plan[member.id] || []).slice(from).filter((shift) => shift === 'off').length
     const may = hasDayOff(member, team)
-    if (!may && off) problems.push(member.level === 'head' ? `${member.name} is the head and can have a day off only with ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.name} has no weekly day off, but ${off} in this schedule.`)
+    if (!may && off) problems.push(member.level === 'head' && member.weekly_rest !== false ? `${member.name} is the head and can have a day off only with ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.name} has no weekly day off, but ${off} in this schedule.`)
     if (may && !from && off !== 1 && !(allowNoOff && !off)) problems.push(`${member.name} has ${off} days off instead of 1.`)
     for (const [index, list, other] of [[0, near.before, -1], [6, near.after, 7]] as const) {
       if (may && !from && plan[member.id]?.[index] === 'off' && list.includes(member.id) && !wishes.some((wish) => wish.employee_id === member.id && wish.day_off === index)) problems.push(`${member.name} has two days off in a row: ${[index, other].sort((a, b) => a - b).map((at) => showDay(addDays(week, at))).join(' and ')}.`)

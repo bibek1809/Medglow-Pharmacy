@@ -7,14 +7,14 @@ import Link from '@/components/AppLink'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 import { coveringHead, hasDayOff, makePlan, planProblems, shiftProblems, type Near } from '@/lib/staff-schedule'
-import { addDays, ALL_HOURS, isHours, isScheduleMailed, isWorkShift, SHIFTS, shiftName, showDates, showDay, WEEKDAYS, type Hours, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
+import { addDays, ALL_HOURS, isHours, isScheduleMailed, isWorkShift, PART_DAYS, partUsual, SHIFTS, shiftName, showDates, showDay, WEEKDAYS, type Hours, type Leave, type Level, type Plan, type Schedule, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
 
 export type ScheduleData = {
   today: string; week: string; current: string; first: string; last: string; canChange: boolean; days: { day: string; nepali: string; holiday: string }[]
   me: string | null; planner: boolean; admin: boolean; pastLocked: boolean; near: Near; dayOffWishes: number[]; wishesOpen: boolean; closesAt: string; schedule: Schedule | null
-  team: { id: string; name: string; level: Level; weekly_off: number | null; joined_on: string; on_probation: boolean; mayWish: boolean }[]
+  team: { id: string; name: string; level: Level; weekly_off: number | null; weekly_rest: boolean; joined_on: string; on_probation: boolean; mayWish: boolean }[]
   /** Part-time people with their usual hours. */
-  part: { id: string; name: string; joined_on: string; hours: Hours[] }[]
+  part: { id: string; name: string; joined_on: string; hours: Shift[] }[]
   leaves: Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>[]; wishes: Wish[]
 }
 export const LETTERS = { A: 'Any shift', M: 'Morning', D: 'Day', E: 'Evening' } as const
@@ -65,7 +65,8 @@ export default function StaffSchedule() {
   }
   const edit = () => { setMessage(''); setDraft({ ...partRows(), ...Object.fromEntries(team.map((member) => [member.id, schedule?.plan[member.id] ? [...schedule.plan[member.id]] : days.map((_, index) => index === member.weekly_off ? 'off' as Shift : 'morning' as Shift)])) }) }
   const isAway = (id: string, day: string) => data.leaves.find((leave) => leave.employee_id === id && leave.start_date <= day && leave.end_date >= day)
-  const problems = draft ? planProblems({ week, plan: draft, team, leaves: data.leaves, near: data.near, wishes: data.wishes, allowNoOff: data.admin }) : plan && planner && week >= data.current ? shiftProblems({ week, plan, team, leaves: data.leaves }) : []
+  const tooMany = draft ? part.filter((member) => draft[member.id].filter(isHours).length > PART_DAYS).map((member) => `${member.name} is part-time and works on at most ${PART_DAYS} days. Please choose a day off.`) : []
+  const problems = draft ? [...tooMany, ...planProblems({ week, plan: draft, team, leaves: data.leaves, near: data.near, wishes: data.wishes, allowNoOff: data.admin })] : plan && planner && week >= data.current ? shiftProblems({ week, plan, team, leaves: data.leaves }) : []
 
   async function save() {
     setBusy(true); setError(''); setMessage('')
@@ -105,7 +106,7 @@ export default function StaffSchedule() {
               const shift = plan[member.id]?.[index], leave = isAway(member.id, day)
               if (day < member.joined_on || !shift) return <td key={day} className="p-1.5 text-center text-muted-foreground">–</td>
               if (leave && !leave.half && shift !== 'off') return <td key={day} className="p-1.5"><span className="block rounded-lg bg-red-50 px-1 py-2.5 text-center text-xs font-medium text-red-900">Leave</span></td>
-              if (draft && !(data.pastLocked && day < data.today)) return <td key={day} className="p-1.5 align-top"><select aria-label={`${member.name}, ${WEEKDAYS[index]}`} value={shift === 'off' ? 'off' : 'on'} onChange={(event) => setCell(member.id, index, event.target.value === 'off' ? 'off' : member.hours[index])} className={`w-full min-w-[6.5rem] rounded-lg border border-input px-1.5 py-2.5 text-xs font-medium ${colourOf(shift)}`}><option value="on" className="bg-white text-foreground">Works</option><option value="off" className="bg-white text-foreground">Day off</option></select>{isHours(shift) && ([0, 6] as const).map((at) => <input key={at} type="time" required step={900} aria-label={`${member.name}, ${WEEKDAYS[index]}, ${at ? 'until' : 'from'}`} value={shift.slice(at, at + 5)} onChange={(event) => { const time = event.target.value; if (time) setCell(member.id, index, (at ? `${shift.slice(0, 5)}-${time}` : `${time}-${shift.slice(6)}`) as Hours) }} className="mt-1 w-full rounded-lg border border-input bg-card px-1 py-1.5 text-xs" />)}</td>
+              if (draft && !(data.pastLocked && day < data.today)) return <td key={day} className="p-1.5 align-top"><select aria-label={`${member.name}, ${WEEKDAYS[index]}`} value={shift === 'off' ? 'off' : 'on'} onChange={(event) => setCell(member.id, index, event.target.value === 'off' ? 'off' : member.hours[index] === 'off' ? partUsual(index) : member.hours[index])} className={`w-full min-w-[6.5rem] rounded-lg border border-input px-1.5 py-2.5 text-xs font-medium ${colourOf(shift)}`}><option value="on" className="bg-white text-foreground">Works</option><option value="off" className="bg-white text-foreground">Day off</option></select>{isHours(shift) && ([0, 6] as const).map((at) => <input key={at} type="time" required step={900} aria-label={`${member.name}, ${WEEKDAYS[index]}, ${at ? 'until' : 'from'}`} value={shift.slice(at, at + 5)} onChange={(event) => { const time = event.target.value; if (time) setCell(member.id, index, (at ? `${shift.slice(0, 5)}-${time}` : `${time}-${shift.slice(6)}`) as Hours) }} className="mt-1 w-full rounded-lg border border-input bg-card px-1 py-1.5 text-xs" />)}</td>
               return <td key={day} className="p-1.5"><span className={`block rounded-lg px-1 py-2.5 text-center text-xs font-medium ${colourOf(shift)}`}>{shiftName(shift)}{leave?.half && <span className="block font-normal">half leave</span>}</span></td>
             })}
           </tr>)}</tbody>
@@ -120,7 +121,7 @@ export default function StaffSchedule() {
       {draft && data.admin && <p className="mt-4 text-sm text-muted-foreground">“No day off”: the person works the whole week, and the day is saved for them when the week is over. They can use collected days later, also several together.</p>}
       {draft && schedule && data.admin && isScheduleMailed(week) && week >= data.current && <p className="mt-2 text-sm text-muted-foreground">Everybody already has this schedule. When you publish the change, they get it again by email and pop-up, with the changed days marked.</p>}
       <div className="mt-5 flex flex-wrap gap-3 print:hidden">
-        {draft ? <><button type="button" disabled={busy} onClick={save} className="btn btn-primary">{busy ? 'Publishing…' : 'Publish schedule'}</button><button type="button" disabled={busy} onClick={generate} className="btn btn-outline"><Shuffle className="size-4" aria-hidden="true" />Make another one</button><button type="button" disabled={busy} onClick={() => setDraft(null)} className="btn btn-outline">Cancel</button></>
+        {draft ? <><button type="button" disabled={busy || tooMany.length > 0} onClick={save} className="btn btn-primary">{busy ? 'Publishing…' : 'Publish schedule'}</button><button type="button" disabled={busy} onClick={generate} className="btn btn-outline"><Shuffle className="size-4" aria-hidden="true" />Make another one</button><button type="button" disabled={busy} onClick={() => setDraft(null)} className="btn btn-outline">Cancel</button></>
           : <>{editable && team.length + part.length > 0 && !schedule && <button type="button" onClick={generate} className="btn btn-primary"><Shuffle className="size-4" aria-hidden="true" />Make the schedule from the wishes</button>}{editable && team.length + part.length > 0 && <button type="button" onClick={edit} className="btn btn-outline">{schedule ? 'Change the schedule' : 'Fill it in by hand'}</button>}{schedule && <button type="button" onClick={() => window.print()} className="btn btn-outline"><Printer className="size-4" aria-hidden="true" />Print</button>}</>}
       </div>
 

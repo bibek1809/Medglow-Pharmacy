@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { popUp } from '@/lib/team-alerts'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, daysInWords, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
-import { addDays, ALL_HOURS, HALVES, isHours, isScheduleMailed, isWeekDue, LEVELS, minutesWorked, nepalDay, nepalTime, partHours, shiftName, shiftWords, type Hours, type Plan, type Shift, showDates, showDay, showDays, weekDays, weekdayOf, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { addDays, ALL_HOURS, HALVES, isHours, isScheduleMailed, isWeekDue, LEVELS, minutesWorked, nepalDay, nepalTime, partHours, shiftName, shiftWords, type Plan, type Shift, showDates, showDay, showDays, weekDays, weekdayOf, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -217,7 +217,7 @@ export async function settleDays(db: Db) {
       const rest = row?.flatMap((shift, index) => (shift === 'off' ? [addDays(week, index)] : [])) || []
       const isHere = (day: string) => checks.some((one) => one.work_date === day) || holidays.some((one) => one.day === day)
         || leaves.some((leave) => leave.employee_id === member.id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day)
-      const right = !!row && !row.some(isHours) && !member.part_time && member.joined_on <= week && member.tracked_from <= week && (member.level === 'head' || member.weekly_off !== null)
+      const right = !!row && !row.some(isHours) && !member.part_time && member.weekly_rest !== false && member.joined_on <= week && member.tracked_from <= week && (member.level === 'head' || member.weekly_off !== null)
       const earned = right && checks.length > 0 && (rest.length === 0 ? weekDays(week).every(isHere)
         : rest.length === 1 && checks.some((one) => one.work_date === rest[0] && minutesWorked(one) >= settings.hours_per_day * 30))
       // Somebody part-time now keeps what they collected before.
@@ -316,7 +316,7 @@ async function changeRows(db: Db, id: string, change: (week: string, row: Shift[
 const partRow = (member: Employee, week: string, today: string): Shift[] => weekDays(week).map((day) => (day < member.joined_on || day < today ? 'off' : partHours(member, weekdayOf(day))))
 
 /** Somebody works part-time now, or has other hours: from tomorrow the schedules show these. Days that a head or an admin changed by hand keep their hours. Part-time people send no wishes. */
-export async function changePartTime(db: Db, member: Employee, old: { part_time: boolean; part_week: Hours; part_saturday: Hours }) {
+export async function changePartTime(db: Db, member: Employee, old: { part_time: boolean; part_hours: string }) {
   const today = nepalDay()
   await changeRows(db, member.id, (week, row) => row.map((shift, index) => {
     const day = addDays(week, index)

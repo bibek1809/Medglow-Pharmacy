@@ -113,7 +113,7 @@ function WishForm({ member, data, canBeOff, saved, onClose, onSaved }: { member:
           </fieldset>
         })}
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">{ALL_HOURS}{canBeOff ? ' Choose one day off, or leave it open.' : member.level === 'head' ? ` A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : ` ${member.name} has no weekly day off.`}</p>
+      <p className="mt-3 text-sm text-muted-foreground">{ALL_HOURS}{canBeOff ? ' Choose one day off, or leave it open.' : member.level === 'head' && member.weekly_rest !== false ? ` A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : ` ${member.name} has no weekly day off.`}</p>
       {dayOff !== null && others(dayOff) > 0
         ? <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{others(dayOff) === 1 ? 'Somebody else also wants' : `${others(dayOff)} others also want`} {WEEKDAYS[dayOff]} off. Please talk with each other, or choose another day.</p>
         : dayOff !== null && besideFreeDay(data.week, member.id, dayOff, data.near, data.leaves) && <p className="mt-3 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">With {WEEKDAYS[dayOff]}, {own ? 'you have' : `${member.name} has`} two free days in a row. This is possible when nobody else wants {WEEKDAYS[dayOff]} off.</p>}

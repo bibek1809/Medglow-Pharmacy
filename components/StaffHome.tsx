@@ -7,7 +7,7 @@ import { AdminHeading } from '@/components/AdminShell'
 import PhoneAlerts from '@/components/PhoneAlerts'
 import { StatusTag, useStaff } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { LEVELS, minutesLate, minutesWorked, shiftWords, SHOP_WIFI, showDates, showDay, showDays, showMinutes, showTime, WEEKDAYS, type Shift } from '@/lib/staff-types'
+import { LEVELS, minutesLate, minutesWorked, shiftWords, SHOP_WIFI, showDates, showDay, showDays, showMinutes, showTime, partWords, WEEKDAYS, type Shift } from '@/lib/staff-types'
 
 export default function StaffHome() {
   const { me, error: loadError, reload } = useStaff()
@@ -94,7 +94,7 @@ export default function StaffHome() {
         </section>}
         <section className="panel">
           <h2 className="text-lg font-semibold">My details</h2>
-          <dl className="mt-3 space-y-2 text-sm">{([['Job', employee.job_title || '–'], ['Type', `${LEVELS[employee.level]}${employee.part_time ? ', part-time' : ''}`], ['Working since', showDay(employee.joined_on)], ...(employee.part_time ? [] : [['Usual day off', employee.weekly_off === null ? 'From the schedule' : WEEKDAYS[employee.weekly_off]] as const]), ['Mobile', employee.phone ? `+${employee.phone}` : '–'], ['Emergency contact', employee.emergency_contact || '–'], ['Email', employee.email]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right font-medium">{value}</dd></div>)}</dl>
+          <dl className="mt-3 space-y-2 text-sm">{([['Job', employee.job_title || '–'], ['Type', `${LEVELS[employee.level]}${employee.part_time ? ', part-time' : ''}`], ['Working since', showDay(employee.joined_on)], ...(employee.part_time ? [['Usual hours', partWords(employee)] as const] : [['Usual day off', employee.weekly_rest === false ? 'None' : employee.weekly_off === null ? 'From the schedule' : WEEKDAYS[employee.weekly_off]] as const]), ['Mobile', employee.phone ? `+${employee.phone}` : '–'], ['Emergency contact', employee.emergency_contact || '–'], ['Email', employee.email]] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-4"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right font-medium">{value}</dd></div>)}</dl>
           <p className="mt-4 text-sm text-muted-foreground">Something is wrong? Tell the super admin.</p>
         </section>
         <section className="panel">

@@ -39,14 +39,16 @@ create table if not exists public.employees (
   on_probation boolean not null default false,
   -- Part-time employees have their own hours in the schedule.
   part_time boolean not null default false,
-  part_week text not null default '14:00-16:00' check (part_week ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'), -- Sunday to Friday
-  part_saturday text not null default '10:00-18:00' check (part_saturday ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'),
+  -- One for each day from Sunday, with hours or "off". At most 6 working days.
+  part_hours text not null default 'off,14:00-16:00,14:00-16:00,14:00-16:00,14:00-16:00,14:00-16:00,10:00-18:00' check (part_hours ~ '^((off|[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2})(,|$)){7}$'),
+  -- false: a full-time person who works every day of the week, as the super admin chose.
+  weekly_rest boolean not null default true,
   created_by text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-alter table public.employees add column if not exists part_week text not null default '14:00-16:00' check (part_week ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$');
-alter table public.employees add column if not exists part_saturday text not null default '10:00-18:00' check (part_saturday ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$');
+alter table public.employees add column if not exists part_hours text not null default 'off,14:00-16:00,14:00-16:00,14:00-16:00,14:00-16:00,14:00-16:00,10:00-18:00' check (part_hours ~ '^((off|[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2})(,|$)){7}$');
+alter table public.employees add column if not exists weekly_rest boolean not null default true;
 create unique index if not exists employees_email_idx on public.employees (email);
 
 create table if not exists public.staff_attendance (

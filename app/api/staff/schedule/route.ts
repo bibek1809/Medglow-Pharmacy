@@ -3,7 +3,7 @@ import { text } from '@/lib/form-input'
 import { allow, broken, ensureSchedules, fail, mailChangedSchedule, mailNewClash, partOf, mayWish, personName, readEmployees, readHolidays, readLeaveAround, readNear, readSchedules, readWishes, reply, teamOf } from '@/lib/staff'
 import { nepaliLabel, staffMonths } from '@/lib/staff-months'
 import { hasDayOff, HEAD_OFF_FROM, isPlanFor, weekEnd } from '@/lib/staff-schedule'
-import { addDays, isDay, isScheduleMailed, isWeekDue, nepalDay, isHours, partHours, weekDays, weekOf, wishesCloseAt, type Employee, type Plan } from '@/lib/staff-types'
+import { addDays, isDay, isScheduleMailed, isWeekDue, nepalDay, isHours, PART_DAYS, partHours, weekDays, weekOf, wishesCloseAt, type Employee, type Plan } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       today, week, current, first, last, canChange: person.roles || (person.admin && week >= current) || (person.approver && !isWeekDue(week)), days: weekDays(week).map((day) => ({ day, nepali: nepaliLabel(day), holiday: holidays.find((holiday) => holiday.day === day)?.name || '' })),
       me: person.employee?.id || null, planner: person.planner, admin: person.admin, pastLocked: !person.roles, near: await readNear(db, staff, week),
       dayOffWishes: weekDays(week).map((_, index) => wishes.filter((wish) => wish.day_off === index).length), wishesOpen: (person.planner || (!!person.employee && !person.employee.part_time)) && week > current && !isWeekDue(week) && !schedule, closesAt: wishesCloseAt(week),
-      schedule, team: team.map((row) => ({ id: row.id, name: row.full_name, level: row.level, weekly_off: row.weekly_off, joined_on: row.joined_on, on_probation: person.planner && row.on_probation, mayWish: mayWish(person, row) })),
+      schedule, team: team.map((row) => ({ id: row.id, name: row.full_name, level: row.level, weekly_off: row.weekly_off, weekly_rest: row.weekly_rest, joined_on: row.joined_on, on_probation: person.planner && row.on_probation, mayWish: mayWish(person, row) })),
       part: part.map((row) => ({ id: row.id, name: row.full_name, joined_on: row.joined_on, hours: weekDays(week).map((_, index) => partHours(row, index)) })),
       leaves: leaves.filter((leave) => leave.status === 'approved').map(({ employee_id, start_date, end_date, half, status }) => ({ employee_id, start_date, end_date, half, status })),
       wishes: wishes.filter((wish) => person.planner || wish.employee_id === person.employee?.id),
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     if (staff.some((row) => row.id === body.employee_id && row.part_time)) return fail('Part-time employees have their own hours, so they need no wish.', 409)
     if (!member) return fail('This person is not on the staff list for this week. Refresh the page.', 409)
     if (!mayWish(person, member)) return fail(person.employee?.level === 'head' ? 'You can change your own wish and the wishes of seniors and associates.' : 'You can change your own wish and the wishes of associates.', 409)
-    if (day_off !== null && !hasDayOff(member, team)) return fail(member.level === 'head' ? `A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.full_name} has no weekly day off. Use leave instead.`, 409)
+    if (day_off !== null && !hasDayOff(member, team)) return fail(member.level === 'head' && member.weekly_rest !== false ? `A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.full_name} has no weekly day off. Use leave instead.`, 409)
     const wish = { day_off, shifts: body.shifts, note: text(body.note, 200), written_by: person.employee?.id === member.id ? '' : person.admin ? 'an admin' : personName(person), updated_at: new Date().toISOString() }
     // created_at stays the same after a change, so changing a note does not lose the place in the queue.
     const { data, error } = await db.from('staff_wishes').select('day_off, shifts').eq('employee_id', member.id).eq('week_start', week).maybeSingle()
@@ -94,6 +94,8 @@ export async function PUT(request: Request) {
     if (!person.roles && ids.some((id) => weekDays(week).some((day, index) => day < today && old?.plan[id] && old.plan[id][index] !== body.plan[id][index]))) return fail('Days that are over can be changed only by the super admin.', 409)
     const noRest = person.admin ? undefined : team.find((row) => row.joined_on <= week && hasDayOff(row, team) && !body.plan[row.id].includes('off') && (!old?.plan[row.id] || old.plan[row.id].includes('off')))
     if (noRest) return fail(`${noRest.full_name} has no day off. Only an admin can leave somebody without a day off in a week.`, 409)
+    const everyDay = staff.find((row) => part.includes(row.id) && body.plan[row.id].filter(isHours).length > PART_DAYS)
+    if (everyDay) return fail(`${everyDay.full_name} is part-time and works on at most ${PART_DAYS} days. Please choose a day off.`, 409)
     const plan: Plan = { ...(old?.plan || {}) }
     for (const id of ids) plan[id] = body.plan[id]
     const row = { plan, automatic: false, made_by: personName(person), updated_at: new Date().toISOString() }

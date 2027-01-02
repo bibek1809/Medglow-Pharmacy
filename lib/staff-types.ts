@@ -11,13 +11,15 @@ export type Decision = 'waiting' | 'approved' | 'rejected'
 
 export type Employee = {
   id: string; user_id: string | null; email: string; full_name: string; phone: string; address: string; emergency_contact: string
-  job_title: string; level: Level; joined_on: string; tracked_from: string; weekly_off: number | null; annual_leave: number; sick_leave: number; is_active: boolean
+  job_title: string; level: Level; joined_on: string; tracked_from: string; weekly_off: number | null
+  /** false: agreed with the super admin that this full-time person works every day of the week. Nothing is collected then. */
+  weekly_rest: boolean
+  annual_leave: number; sick_leave: number; is_active: boolean
   /** Only associates. Somebody on probation always works with a colleague who is not. */
   on_probation: boolean
-  /** Has own hours in the schedule (part_week from Sunday to Friday, part_saturday on Saturday), and is not counted when the website looks for empty shifts. */
+  /** Has own hours in the schedule (part_hours: one for each day from Sunday, at most 6 days), and is not counted when the website looks for empty shifts. */
   part_time: boolean
-  part_week: Hours
-  part_saturday: Hours
+  part_hours: string
 }
 export type Attendance = {
   id: string; employee_id: string; work_date: string; check_in: string; check_out: string | null
@@ -122,7 +124,11 @@ export type Hours = `${string}-${string}`
 export type Shift = WorkShift | 'off' | Hours
 /** Everybody can have the day shift off: the shop is open from 7 am to 8 pm with a morning and an evening shift. */
 export const NEEDED = ['morning', 'evening'] as const satisfies readonly WorkShift[]
-export const PART_WEEK: Hours = '14:00-16:00', PART_SATURDAY: Hours = '10:00-18:00'
+/** Somebody part-time works on at most 6 days. */
+export const PART_DAYS = 6
+/** What a working day of somebody part-time starts with in the forms. */
+export const partUsual = (weekday: number): Hours => weekday === 6 ? '10:00-18:00' : '14:00-16:00'
+export const PART_HOURS = WEEKDAYS.map((_, weekday) => weekday ? partUsual(weekday) : 'off').join()
 export const isWorkShift = (shift: unknown): shift is WorkShift => typeof shift === 'string' && Object.hasOwn(SHIFTS, shift)
 export const isHours = (value: unknown): value is Hours => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value) && value.slice(0, 5) < value.slice(6)
 const clock = (time: string) => { const hour = Number(time.slice(0, 2)), minutes = time.slice(3); return `${hour % 12 || 12}${minutes === '00' ? '' : `:${minutes}`} ${hour < 12 ? 'am' : 'pm'}` }
@@ -139,7 +145,16 @@ export function shiftMinutes(shift: Shift | null, hoursPerDay: number) {
   return minutes(shift.slice(6)) - minutes(shift.slice(0, 5))
 }
 /** The hours of somebody part-time on a weekday, 0 = Sunday. */
-export const partHours = (employee: Pick<Employee, 'part_week' | 'part_saturday'>, weekday: number): Hours => weekday === 6 ? employee.part_saturday : employee.part_week
+export const partHours = (employee: Pick<Employee, 'part_hours'>, weekday: number): Shift => { const shift = employee.part_hours.split(',')[weekday]; return isHours(shift) ? shift : 'off' }
+/** Seven days from Sunday, each with hours or free, and 1 to 6 working days. */
+export const isPartWeek = (value: unknown): value is string => { const week = typeof value === 'string' ? value.split(',') : [], work = week.filter(isHours).length; return week.length === 7 && work >= 1 && work <= PART_DAYS && week.every((shift) => shift === 'off' || isHours(shift)) }
+/** "Mon to Fri 2 pm to 4 pm, Sat 10 am to 6 pm, Sun off" */
+export function partWords(employee: Pick<Employee, 'part_hours'>) {
+  const groups: { shift: Shift; from: number; to: number }[] = []
+  WEEKDAYS.forEach((_, index) => { const shift = partHours(employee, index), last = groups.at(-1); if (last?.shift === shift) last.to = index; else groups.push({ shift, from: index, to: index }) })
+  const name = (index: number) => WEEKDAYS[index].slice(0, 3)
+  return groups.map(({ shift, from, to }) => `${name(from)}${to > from ? `${to - from > 1 ? ' to ' : ' and '}${name(to)}` : ''} ${shift === 'off' ? 'off' : shiftHours(shift)}`).join(', ')
+}
 export type Plan = Record<string, Shift[]>
 export type Schedule = { week_start: string; plan: Plan; automatic: boolean; made_by: string; updated_at: string }
 export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; written_by: string; created_at: string; updated_at: string }
