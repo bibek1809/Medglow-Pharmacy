@@ -35,17 +35,17 @@ export async function PUT(request: Request) {
   if (!person.roles) return fail(ONLY_SUPER, 409)
   const body = await request.json().catch(() => null)
   const clock = /^([01]\d|2[0-3]):[0-5]\d$/
-  if (!isId(body?.employee_id) || !isDay(body?.day)) return fail('Please choose the day.')
-  if (!clock.test(body.check_in) || (body.check_out && !clock.test(body.check_out))) return fail('Please write the times.')
-  if (body.day > nepalDay()) return fail('This day is in the future.')
+  if (!isId(body?.employee_id) || !isDay(body?.day)) return fail('कृपया दिन छान्नुहोस्।')
+  if (!clock.test(body.check_in) || (body.check_out && !clock.test(body.check_out))) return fail('कृपया समय लेख्नुहोस्।')
+  if (body.day > nepalDay()) return fail('यो दिन आएको छैन।')
   const check_in = nepalTime(body.day, body.check_in), check_out = body.check_out ? nepalTime(body.day, body.check_out) : null
-  if (Date.parse(check_out || check_in) > Date.now()) return fail('This time is in the future.')
-  if (check_out && check_out <= check_in) return fail('Check-out must be later than check-in.')
+  if (Date.parse(check_out || check_in) > Date.now()) return fail('यो समय आएको छैन।')
+  if (check_out && check_out <= check_in) return fail('चेक आउट चेक इनभन्दा पछि हुनुपर्छ।')
   try {
     const { data: employee, error: readError } = await db.from('employees').select('joined_on').eq('id', body.employee_id).maybeSingle()
     if (readError) throw readError
-    if (!employee) return fail('This person was not found.', 404)
-    if (body.day < employee.joined_on) return fail('This is before the first working day.')
+    if (!employee) return fail('यो व्यक्ति भेटिएन।', 404)
+    if (body.day < employee.joined_on) return fail('यो कामको पहिलो दिनभन्दा अगाडि हो।')
     const name = personName(person)
     const { error } = await db.from('staff_attendance').upsert({ employee_id: body.employee_id, work_date: body.day, check_in, check_out, status: 'approved', decided_by: name, note: `Times written by ${name}`.slice(0, 200), updated_at: new Date().toISOString() }, { onConflict: 'employee_id,work_date' })
     if (error) throw error

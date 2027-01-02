@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { popUp } from '@/lib/team-alerts'
 import { staffMonths } from '@/lib/staff-months'
 import { coveringHead, coverLeave, daysInWords, joinPlan, makePlan, shiftProblems, weekEnd, wishClashes, type Clash, type Gap, type Near, type ShiftChange } from '@/lib/staff-schedule'
-import { addDays, ALL_HOURS, HALVES, isHours, isScheduleMailed, isWeekDue, LEVELS, minutesWorked, nepalDay, nepalTime, partHours, shiftName, shiftWords, type Plan, type Shift, showDates, showDay, showDays, weekDays, weekdayOf, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
+import { addDays, ALL_HOURS, HALVES, isHours, isScheduleMailed, isWeekDue, LEVELS, minutesWorked, nepalDay, nepalTime, np, partHours, PROBATION, shortDay, englishDay, shiftName, shiftWords, type Plan, type Shift, showDates, showDay, showDays, weekDays, weekdayOf, weekOf, type Attendance, type Employee, type Holiday, type Leave, type Schedule, type StaffSettings, type Wish } from '@/lib/staff-types'
 
 // The server side of the staff portal. Every address under /api/staff and /api/admin/staff starts here:
 // first who is signed in, then what this person may see or change.
@@ -24,7 +24,7 @@ export function broken(what: string, error: unknown) {
   const code = (error as { code?: string } | null)?.code
   console.error(`Staff portal: ${what}`, code || (error instanceof Error ? error.message : 'unknown error'))
   if (code === '42P01' || code === 'PGRST205') return fail('The staff tables are not in the database yet. Run supabase/migrations/20261228000000_staff.sql in Supabase.', 503)
-  return fail('This did not work. Please try again.', 503)
+  return fail('यो काम भएन। कृपया फेरि प्रयास गर्नुहोस्।', 503)
 }
 
 /**
@@ -42,9 +42,9 @@ export async function allow(request: Request, need: 'any' | 'employee' | 'planne
   const no = (error: string, status: number): Allowed => ({ ok: false, response: fail(error, status) })
   if (!['GET', 'HEAD'].includes(request.method) && !isTrustedMutationOrigin(request)) return no('Untrusted request origin', 403)
   const user = await getSignedIn()
-  if (!user) return no('Please sign in again.', 401)
+  if (!user) return no('कृपया फेरि साइन इन गर्नुहोस्।', 401)
   const admin = isAdminUser(user), superAdmin = isSuperAdmin(user)
-  if ((need === 'admin' && !admin) || (!admin && !isStaffUser(user))) return no('You cannot open this.', 403)
+  if ((need === 'admin' && !admin) || (!admin && !isStaffUser(user))) return no('तपाईंले यो खोल्न मिल्दैन।', 403)
   const db = createAdminClient()
   // The table decides, not the login: a person who left loses access at once.
   // Admins do not check in, so they have no staff record.
@@ -52,10 +52,10 @@ export async function allow(request: Request, need: 'any' | 'employee' | 'planne
   if (error) return { ok: false, response: broken('employee not read', error) }
   const employee = data ? numbers(data) : null
   const approver = admin || employee?.level === 'head'
-  if (!employee && (need === 'employee' || !admin)) return no('You are not on the staff list.', 403)
+  if (!employee && (need === 'employee' || !admin)) return no('तपाईं कर्मचारी सूचीमा हुनुहुन्न।', 403)
   const planner = approver || employee?.level === 'senior'
-  if (need === 'planner' && !planner) return no('Only a senior, a head or an admin can do this.', 403)
-  if (need === 'approver' && !approver) return no('Only a head or an admin can do this.', 403)
+  if (need === 'planner' && !planner) return no('यो सिनियर, हेड वा एडमिनले मात्र गर्न सक्छन्।', 403)
+  if (need === 'approver' && !approver) return no('यो हेड वा एडमिनले मात्र गर्न सक्छन्।', 403)
   return { ok: true, person: { user, admin, superAdmin, roles: canChooseAdmins(user), employee, approver, planner }, db }
 }
 
@@ -101,7 +101,7 @@ export const readLeave = async (db: Db, start: string, end: string, employeeId?:
 export const internetAddress = (request: Request) => visitorKey(request.headers)
 export const isAtShop = (request: Request, settings: StaffSettings) => settings.shop_networks.some((network) => network.address === internetAddress(request))
 
-export const ONLY_SUPER = 'Only the super admin can change this. The admin login can change the schedule and the wishes.'
+export const ONLY_SUPER = 'यो सुपर एडमिनले मात्र बदल्न सक्छन्। एडमिन लगइनबाट तालिका र इच्छा बदल्न मिल्छ।'
 
 /** Who may decide about this person's leave and check-ins: the super admin, and a head for everybody who is not a head. */
 export function mayDecide(person: Person, subject: Pick<Employee, 'id' | 'level'>) {
@@ -130,13 +130,13 @@ export async function mailLeaveRequest(db: Db, employee: Employee, leave: Leave)
   const to = heads.length ? heads : supers.length ? supers : admins
   const cc = [...new Set([...(employee.level === 'associate' ? others('senior') : []), ...admins])].filter((email) => !to.includes(email))
   const lines = [
-    `${employee.full_name}${employee.job_title ? ` (${employee.job_title})` : ''} is asking for leave.`, '',
-    `When: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half].toLowerCase()}` : ''}`, `Days: ${showDays(leave.days)}${leave.kind === 'collected' ? ', from the collected days off' : ''}`, `Reason: ${leave.reason}`, '',
+    `${employee.full_name}${employee.job_title ? ` (${employee.job_title})` : ''} ले छुट्टी माग्नुभएको छ।`, '',
+    `कहिले: ${showDates(leave.start_date, leave.end_date)}${leave.half ? `, ${HALVES[leave.half]}` : ''}`, `कति दिन: ${showDays(leave.days)}${leave.kind === 'collected' ? ', जम्मा भएको बिदाबाट' : ''}`, `कारण: ${leave.reason}`, '',
   ]
-  const subject = `Leave request: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
+  const subject = `छुट्टीको अनुरोध: ${employee.full_name}, ${showDates(leave.start_date, leave.end_date)}`
   const deciders = heads.length ? staff.filter((other) => other.level === 'head' && other.id !== employee.id).map((other) => other.id) : []
-  await popUp([...deciders, SUPER_ADMIN], { title: `${employee.full_name} asks for leave`, body: showDates(leave.start_date, leave.end_date), url: '/staff/approvals', tag: `leave-${leave.id}` })
-  return sendMail({ to, cc, subject, text: [...lines, heads.length ? 'A head or the super admin can approve or reject it here:' : 'The super admin can approve or reject it here:', `${siteConfig.url}/staff/approvals`].join('\n') })
+  await popUp([...deciders, SUPER_ADMIN], { title: `${employee.full_name} ले छुट्टी माग्नुभयो`, body: showDates(leave.start_date, leave.end_date), url: '/staff/approvals', tag: `leave-${leave.id}` })
+  return sendMail({ to, cc, subject, text: [...lines, heads.length ? 'हेड वा सुपर एडमिनले यहाँ स्वीकृत वा अस्वीकृत गर्न सक्नुहुन्छ:' : 'सुपर एडमिनले यहाँ स्वीकृत वा अस्वीकृत गर्न सक्नुहुन्छ:', `${siteConfig.url}/staff/approvals`].join('\n') })
 }
 
 /** The admins from the Vercel settings and the ones chosen on the website. */
@@ -146,11 +146,11 @@ async function allAdminEmails() {
 }
 
 export async function mailLeaveDecision(employee: Pick<Employee, 'full_name' | 'email'>, leave: Leave, by: string) {
-  const answer = leave.status === 'approved' ? 'approved' : 'not approved'
-  await popUp([leave.employee_id], { title: `Your leave is ${answer}`, body: showDates(leave.start_date, leave.end_date), url: '/staff/leave', tag: `leave-${leave.id}` })
+  const answer = leave.status === 'approved' ? 'स्वीकृत भयो' : 'स्वीकृत भएन'
+  await popUp([leave.employee_id], { title: `तपाईंको छुट्टी ${answer}`, body: showDates(leave.start_date, leave.end_date), url: '/staff/leave', tag: `leave-${leave.id}` })
   return sendMail({
-    to: [employee.email], subject: `Your leave is ${answer}: ${showDates(leave.start_date, leave.end_date)}`,
-    text: [`Hello ${employee.full_name},`, '', `Your leave for ${showDates(leave.start_date, leave.end_date)} (${showDays(leave.days)}) is ${answer} by ${by}.`, ...(leave.decision_note ? ['', `Note: ${leave.decision_note}`] : []), '', `${siteConfig.url}/staff/leave`].join('\n'),
+    to: [employee.email], subject: `तपाईंको छुट्टी ${answer}: ${showDates(leave.start_date, leave.end_date)}`,
+    text: [`नमस्ते ${employee.full_name},`, '', `तपाईंको ${showDates(leave.start_date, leave.end_date)} को ${showDays(leave.days)}को छुट्टी ${answer}। जवाफ दिने: ${by}।`, ...(leave.decision_note ? ['', `टिप्पणी: ${leave.decision_note}`] : []), '', `${siteConfig.url}/staff/leave`].join('\n'),
   })
 }
 
@@ -329,12 +329,12 @@ export async function changePartTime(db: Db, member: Employee, old: { part_time:
 /** Says welcome to a new employee and shows where to sign in. There is no password: they use Google with this email address. */
 export function mailWelcome({ email, full_name, joined_on, part_time }: Pick<Employee, 'email' | 'full_name' | 'joined_on' | 'part_time'>) {
   return sendMail({
-    to: [email], subject: 'Welcome to the MedGlow Pharmacy team',
-    text: [`Namaste ${full_name},`, '', `Welcome to MedGlow Pharmacy! Your first working day is ${showDay(joined_on)}.`, '',
-      'Sign in to your staff page here:', `${siteConfig.url}/auth/login?next=/staff`, '',
-      `Google asks which account you want to use. Choose this one: ${email}. You do not need a password from us.`, '',
-      'On your staff page you can:', '  check in and check out at the shop', '  see your work schedule', ...(part_time ? [] : ['  send your wish for the next week, by Friday 8 pm']), '  ask for leave', ...(part_time ? ['  add product photos and correct product details, under Website, Products'] : []), '',
-      'Open the link once on your phone, so that you are ready on your first day.', '', 'MedGlow Pharmacy', siteConfig.url].join('\n'),
+    to: [email], subject: 'MedGlow Pharmacy टिममा स्वागत छ',
+    text: [`नमस्ते ${full_name},`, '', `MedGlow Pharmacy मा स्वागत छ! तपाईंको कामको पहिलो दिन ${showDay(joined_on)} हो।`, '',
+      'तपाईंको कर्मचारी पृष्ठमा यहाँ साइन इन गर्नुहोस्:', `${siteConfig.url}/auth/login?next=/staff`, '',
+      `Google ले कुन खाता भनेर सोध्छ। यो छान्नुहोस्: ${email}। हामीबाट पासवर्ड चाहिँदैन।`, '',
+      'कर्मचारी पृष्ठमा तपाईं यी काम गर्न सक्नुहुन्छ:', '  पसलमा चेक इन र चेक आउट गर्ने', '  ड्युटी तालिका हेर्ने', ...(part_time ? [] : ['  अर्को हप्ताको इच्छा शुक्रबार बेलुका ८ बजेभित्र पठाउने']), '  छुट्टी माग्ने', ...(part_time ? ['  सामानको फोटो थप्ने र विवरण मिलाउने (Website, Products मा)'] : []), '',
+      'पहिलो दिन तयार हुन यो लिंक आफ्नो फोनमा एक पटक खोल्नुहोस्।', '', 'MedGlow Pharmacy', siteConfig.url].join('\n'),
   }).catch(() => false)
 }
 
@@ -357,7 +357,7 @@ async function addNewPeople(db: Db, staff: Employee[], schedule: Schedule, today
   if (error) throw error
 }
 
-const shiftText = (shift: Shift) => (shift === 'off' ? 'day off' : isHours(shift) ? shiftName(shift) : `${shiftName(shift).toLowerCase()} (${shiftWords(shift).split(', ')[1]})`)
+const shiftText = (shift: Shift) => (shift === 'off' || isHours(shift) ? shiftName(shift) : shiftWords(shift))
 
 /** Leave was approved: schedules that are already made get somebody else for the shifts that would be empty. Schedules made later count the leave by themselves. */
 export async function coverApprovedLeave(db: Db, leave: Leave) {
@@ -380,43 +380,43 @@ export async function coverApprovedLeave(db: Db, leave: Leave) {
     }
   }
   const nameOf = (id: string) => staff.find((row) => row.id === id)?.full_name || ''
-  const lineOf = (change: ShiftChange) => `${showDay(change.day)}: ${shiftText(change.to)} instead of ${shiftText(change.from)}`
+  const lineOf = (change: ShiftChange) => `${showDay(change.day)}: अब ${shiftText(change.to)} (पहिले ${shiftText(change.from)})`
   const empty = gaps.map((gap) => `${showDay(gap.day)}, ${shiftText(gap.shift)}`)
   // Days in a week that goes out next Saturday are in that email already.
   const news = changes.filter((change) => isScheduleMailed(weekOf(change.day))), moved = staff.filter((row) => news.some((change) => change.id === row.id))
   const mailed = moved.length ? await sendMail({
-    ...toTeam(staff.filter((row) => row.level === 'head' || moved.includes(row))), subject: `Your work schedule changed: ${showDates(leave.start_date, leave.end_date)}`,
-    text: [`${nameOf(leave.employee_id)} is on leave, so some days changed. All other days stay the same.`, '', ...moved.flatMap((row) => [row.full_name, ...news.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
+    ...toTeam(staff.filter((row) => row.level === 'head' || moved.includes(row))), subject: `तपाईंको ड्युटी तालिका बदलियो: ${showDates(leave.start_date, leave.end_date)}`,
+    text: [`${nameOf(leave.employee_id)} छुट्टीमा हुनुहुन्छ, त्यसैले केही दिन बदलिए। अरू सबै दिन उस्तै छन्।`, '', ...moved.flatMap((row) => [row.full_name, ...news.filter((change) => change.id === row.id).map((change) => `  ${lineOf(change)}`), '']), `${siteConfig.url}/staff/schedule`].join('\n'),
   }).catch(() => false) : undefined
-  if (moved.length) await popUp(staff.filter((row) => row.level === 'head' || moved.includes(row)).map((row) => row.id), { title: 'The work schedule changed', body: `${showDates(leave.start_date, leave.end_date)}. Tap to see your days.`, url: '/staff/schedule', tag: `changed-${leave.id}` })
+  if (moved.length) await popUp(staff.filter((row) => row.level === 'head' || moved.includes(row)).map((row) => row.id), { title: 'ड्युटी तालिका बदलियो', body: `${showDates(leave.start_date, leave.end_date)}। आफ्नो दिन हेर्न थिच्नुहोस्।`, url: '/staff/schedule', tag: `changed-${leave.id}` })
   return { changed: changes.map((change) => `${nameOf(change.id)}, ${lineOf(change)}`), empty, mailed }
 }
 
 /** One line for the emails while the team is small. */
-const headLine = (team: Employee[]) => { const head = coveringHead(team); return head && team.length > 1 ? [`${head.full_name} is at the shop from 7 am to 8 pm, because the team is still small.`, ''] : [] }
+const headLine = (team: Employee[]) => { const head = coveringHead(team); return head && team.length > 1 ? [`टिम अझै सानो भएकाले ${head.full_name} बिहान ७ देखि बेलुका ८ बजेसम्म पसलमा हुनुहुन्छ।`, ''] : [] }
 
 /** The schedule as an email: a table with a row for each person and a column for each day, and the same as text for mail programs that show no tables. */
 function scheduleMail(team: Employee[], week: string, plan: Schedule['plan'], leaves: Leave[], open: string[], news?: { intro: string; changed: (id: string, index: number) => boolean }) {
   // Always the same order: the head, seniors, associates, and by name.
   const order = Object.keys(LEVELS), people = [...team].sort((a, b) => Number(a.part_time) - Number(b.part_time) || order.indexOf(a.level) - order.indexOf(b.level) || a.full_name.localeCompare(b.full_name))
-  const days = weekDays(week).map((day) => ({ day, name: showDay(day).replace(/ \d{4}$/, '') }))
+  const days = weekDays(week).map((day) => ({ day, name: shortDay(day) }))
   const shiftOn = (member: Employee, day: string, index: number) => {
     const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
-    if (day < member.joined_on) return { words: 'Not started', color: '#f1f3f6' }
-    if (!shift || shift === 'off') return { words: 'Day off', color: '#f1f3f6' }
-    if (leave && !leave.half) return { words: 'Leave', color: '#fbe9e7' }
-    return { words: `${shiftName(shift)}${leave?.half ? ` (leave: ${HALVES[leave.half].toLowerCase()})` : ''}`, color: shift === 'morning' ? '#fff8e6' : shift === 'day' ? '#e6f6f4' : shift === 'evening' ? '#eaf1fa' : '#eef7ea' }
+    if (day < member.joined_on) return { words: 'सुरु भएको छैन', color: '#f1f3f6' }
+    if (!shift || shift === 'off') return { words: 'बिदा', color: '#f1f3f6' }
+    if (leave && !leave.half) return { words: 'छुट्टी', color: '#fbe9e7' }
+    return { words: `${shiftName(shift)}${leave?.half ? ` (छुट्टी: ${HALVES[leave.half]})` : ''}`, color: shift === 'morning' ? '#fff8e6' : shift === 'day' ? '#e6f6f4' : shift === 'evening' ? '#eaf1fa' : '#eef7ea' }
   }
   const link = `${siteConfig.url}/staff/schedule?week=${week}`, hours = ALL_HOURS, notes = headLine(team.filter((member) => !member.part_time)).filter(Boolean)
   const isNew = (member: Employee, index: number) => !!news?.changed(member.id, index)
-  const intro = news?.intro || `Here is the schedule for the coming week, starting tomorrow: ${showDates(week, weekEnd(week))}.`
-  const text = ['Hello Team,', '', intro, '', ...people.flatMap((member) => [member.full_name, ...days.map(({ day, name }, index) => `  ${name}: ${shiftOn(member, day, index).words}${isNew(member, index) ? '  <- changed' : ''}`), '']),
-    hours, ...notes, '', ...(open.length ? ['Please look at this:', ...open.map((line) => `  ${line}`), ''] : []), 'You can always see the newest schedule here:', link, '', 'Thank you,', 'MedGlow Pharmacy'].join('\n')
+  const intro = news?.intro || `भोलिदेखि सुरु हुने हप्ताको ड्युटी तालिका: ${showDates(week, weekEnd(week))}।`
+  const text = ['नमस्ते टिम,', '', intro, '', ...people.flatMap((member) => [member.full_name, ...days.map(({ day, name }, index) => `  ${name}: ${shiftOn(member, day, index).words}${isNew(member, index) ? '  <- बदलियो' : ''}`), '']),
+    hours, ...notes, '', ...(open.length ? ['कृपया यो हेर्नुहोस्:', ...open.map((line) => `  ${line}`), ''] : []), 'नयाँ तालिका जहिले पनि यहाँ हेर्न सकिन्छ:', link, '', 'धन्यवाद,', 'MedGlow Pharmacy'].join('\n')
   const box = 'padding:9px 6px;border:1px solid #c3cad5;', top = `${box}background:#123a63;color:#ffffff;font-weight:600;`
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.45;color:#1c2733;max-width:760px"><p>Hello Team,</p><p>${intro}</p>`
-    + `<table style="border-collapse:collapse;width:100%;font-size:12px;text-align:center"><tr><th style="${top}text-align:left">Name</th>${days.map(({ name }) => `<th style="${top}white-space:nowrap">${name.replace(', ', '<br>')}</th>`).join('')}</tr>`
-    + people.map((member) => `<tr><td style="${box}text-align:left;font-weight:600">${safeHtml(member.full_name)}</td>${days.map(({ day }, index) => { const { words, color } = shiftOn(member, day, index); return isNew(member, index) ? `<td style="${box}background:#ffe08a;font-weight:700">${words}<br><span style="font-size:10px">changed</span></td>` : `<td style="${box}background:${color}">${words}</td>` }).join('')}</tr>`).join('')
-    + `</table><p>${[hours, ...notes].map(safeHtml).join('<br>')}</p>${open.length ? `<p><b>Please look at this:</b><br>${open.map(safeHtml).join('<br>')}</p>` : ''}<p>You can always see the newest schedule on your <a href="${link}" style="color:#123a63">staff page</a>.</p><p>Thank you,<br>MedGlow Pharmacy</p></div>`
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.45;color:#1c2733;max-width:760px"><p>नमस्ते टिम,</p><p>${intro}</p>`
+    + `<table style="border-collapse:collapse;width:100%;font-size:12px;text-align:center"><tr><th style="${top}text-align:left">नाम</th>${days.map(({ name, day }) => `<th style="${top}white-space:nowrap">${name.replace(', ', '<br>')}<br><span style="font-size:10px;font-weight:400">${englishDay(day)}</span></th>`).join('')}</tr>`
+    + people.map((member) => `<tr><td style="${box}text-align:left;font-weight:600">${safeHtml(member.full_name)}</td>${days.map(({ day }, index) => { const { words, color } = shiftOn(member, day, index); return isNew(member, index) ? `<td style="${box}background:#ffe08a;font-weight:700">${words}<br><span style="font-size:10px">बदलियो</span></td>` : `<td style="${box}background:${color}">${words}</td>` }).join('')}</tr>`).join('')
+    + `</table><p>${[hours, ...notes].map(safeHtml).join('<br>')}</p>${open.length ? `<p><b>कृपया यो हेर्नुहोस्:</b><br>${open.map(safeHtml).join('<br>')}</p>` : ''}<p>नयाँ तालिका जहिले पनि <a href="${link}" style="color:#123a63">कर्मचारी पृष्ठमा</a> हेर्न सकिन्छ।</p><p>धन्यवाद,<br>MedGlow Pharmacy</p></div>`
   return { text, html }
 }
 
@@ -437,8 +437,8 @@ async function sendOnce(name: string, week: string, mail: Parameters<typeof send
 }
 
 const clashMail = (week: string, clashes: Clash[]) => ({
-  to: superAdminEmails(), subject: `Staff wishes clash: ${showDates(week, weekEnd(week))}`,
-  text: [`Some wishes for ${showDates(week, weekEnd(week))} cannot all come true:`, '', ...clashes.map((clash) => clash.text), '', 'Please talk with them. Wishes can be changed here until Friday, 12 at night:', `${siteConfig.url}/admin/wishes?week=${week}`, '', 'If nobody changes a wish, the website chooses when it makes the schedule on Saturday.'].join('\n'),
+  to: superAdminEmails(), subject: `कर्मचारीका इच्छा बाझिए: ${showDates(week, weekEnd(week))}`,
+  text: [`${showDates(week, weekEnd(week))} का सबै इच्छा पूरा गर्न मिल्दैन:`, '', ...clashes.map((clash) => clash.text), '', 'कृपया उहाँहरूसँग कुरा गर्नुहोस्। शुक्रबार राति १२ बजेसम्म इच्छा यहाँ बदल्न सकिन्छ:', `${siteConfig.url}/admin/wishes?week=${week}`, '', 'कसैले इच्छा नबदले शनिबार तालिका बनाउँदा वेबसाइटले आफैँ छान्छ।'].join('\n'),
 })
 const named = (team: Employee[]) => team.map((member) => ({ ...member, name: member.full_name }))
 
@@ -457,7 +457,7 @@ export async function mailOpenClashes(db: Db, now = Date.now()) {
   if (weekOf(week) !== week || now < Date.parse(nepalTime(today, '20:30'))) return
   if ((await readSchedules(db, week, week)).length) return
   const clashes = wishClashes(named(teamOf(await readEmployees(db, true), week)), await readWishes(db, week))
-  if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes), [SUPER_ADMIN], { title: 'Staff wishes clash', body: `${showDates(week, weekEnd(week))}. Tap to see them.`, url: `/admin/wishes?week=${week}` })
+  if (clashes.length && superAdminEmails().length) await sendOnce('clash', week, clashMail(week, clashes), [SUPER_ADMIN], { title: 'कर्मचारीका इच्छा बाझिए', body: `${showDates(week, weekEnd(week))}। हेर्न थिच्नुहोस्।`, url: `/admin/wishes?week=${week}` })
 }
 
 /** Every Friday at 8 am all employees are asked for their wishes by 8 pm. Wishes stay open until midnight, so that clashes can still be solved. Nobody is asked when the schedule is already published. */
@@ -467,11 +467,11 @@ export async function mailWishReminder(db: Db, now = Date.now()) {
   const team = teamOf(await readEmployees(db, true), week)
   if (!team.length || (await readSchedules(db, week, week)).length) return
   await sendOnce('wishes', week, {
-    ...toTeam(team), subject: `Please send your wish for next week by 8 pm today: ${showDates(week, weekEnd(week))}`,
-    text: ['Good morning,', '', `Do you have a wish for ${showDates(week, weekEnd(week))}? Please send the day off and the shifts you would like by 8 pm today. Talk with your team first, so that not everybody wants the same day.`, '',
-      `${siteConfig.url}/staff/wishes`, '', 'If your wish is already there and still right, or any day is fine for you, you do not need to do anything.',
-      'The schedule is made from the wishes, and everybody gets it by email tomorrow at 10 am.'].join('\n'),
-  }, team.map((member) => member.id), { title: 'Do you have a wish for next week?', body: `${showDates(week, weekEnd(week))}. Please send it by 8 pm today.`, url: '/staff/wishes' })
+    ...toTeam(team), subject: `अर्को हप्ताको इच्छा आज बेलुका ८ बजेभित्र पठाउनुहोस्: ${showDates(week, weekEnd(week))}`,
+    text: ['शुभ बिहानी,', '', `${showDates(week, weekEnd(week))} को लागि कुनै इच्छा छ? आफूलाई चाहिएको बिदाको दिन र सिफ्ट आज बेलुका ८ बजेभित्र पठाउनुहोस्। सबैले एउटै दिन नमागून् भनेर पहिला टिममा कुरा गर्नुहोस्।`, '',
+      `${siteConfig.url}/staff/wishes`, '', 'इच्छा पठाइसक्नुभएको छ, वा जुन दिन भए पनि हुन्छ भने केही गर्नु पर्दैन।',
+      'इच्छा हेरेर तालिका बन्छ, र सबैले भोलि बिहान १० बजे इमेलमा पाउनेछन्।'].join('\n'),
+  }, team.map((member) => member.id), { title: 'अर्को हप्ताको कुनै इच्छा छ?', body: `${showDates(week, weekEnd(week))}। आज बेलुका ८ बजेभित्र पठाउनुहोस्।`, url: '/staff/wishes' })
 }
 
 /** Every Saturday at 10 am all employees get the schedule of the next week, also when somebody published it days before. Changes before that send no email; an admin's change after it sends the schedule again (mailChangedSchedule). */
@@ -482,13 +482,13 @@ export async function mailSaturdaySchedule(db: Db, now = Date.now()) {
   const team = teamOf(staff, week).filter((member) => schedule?.plan[member.id]), everybody = [...team, ...partOf(staff, week).filter((member) => schedule?.plan[member.id])]
   if (!schedule || !everybody.length) return
   // Everybody reads this email, so it names empty shifts but never who is on probation. The people who make the schedule see that on its page.
-  const open = shiftProblems({ week, plan: schedule.plan, team: named(team), leaves }).filter((line) => !line.includes('on probation'))
+  const open = shiftProblems({ week, plan: schedule.plan, team: named(team), leaves }).filter((line) => !line.includes(PROBATION))
   await sendOnce('schedule', week, {
-    ...toTeam(everybody), subject: `Work schedule for next week: ${showDates(week, weekEnd(week))}`,
+    ...toTeam(everybody), subject: `अर्को हप्ताको ड्युटी तालिका: ${showDates(week, weekEnd(week))}`,
     ...scheduleMail(everybody, week, schedule.plan, leaves, open),
   }, everybody.map((member) => member.id), {
     // Everybody reads their own days at once, without opening the website.
-    title: `Your work schedule: ${showDates(week, weekEnd(week))}`,
+    title: `तपाईंको ड्युटी: ${showDates(week, weekEnd(week))}`,
     body: (id) => daysInWords(everybody.find((member) => member.id === id)!, week, { plan: schedule.plan, leaves, allDay: team.length > 1 ? coveringHead(named(team))?.id : undefined }).join('\n'), url: `/staff/schedule?week=${week}` })
 }
 
@@ -502,14 +502,14 @@ export async function mailChangedSchedule(db: Db, week: string, old: Plan, plan:
   const [staff, leaves] = await Promise.all([readEmployees(db, true), readLeave(db, week, weekEnd(week))])
   const team = [...teamOf(staff, week), ...partOf(staff, week)].filter((member) => plan[member.id]), days = weekDays(week)
   if (!team.some((member) => days.some((_, index) => changed(member.id, index)))) return undefined
-  const open = shiftProblems({ week, plan, team: named(team.filter((member) => !member.part_time)), leaves }).filter((line) => !line.includes('on probation'))
+  const open = shiftProblems({ week, plan, team: named(team.filter((member) => !member.part_time)), leaves }).filter((line) => !line.includes(PROBATION))
   const mailed = await sendMail({
-    ...toTeam(team), subject: `Changed work schedule: ${showDates(week, weekEnd(week))}`,
-    ...scheduleMail(team, week, plan, leaves, open, { intro: `${by} changed the schedule for ${showDates(week, weekEnd(week))}. The changed days are marked. Please use this one from now on.`, changed }),
+    ...toTeam(team), subject: `बदलिएको ड्युटी तालिका: ${showDates(week, weekEnd(week))}`,
+    ...scheduleMail(team, week, plan, leaves, open, { intro: `${showDates(week, weekEnd(week))} को तालिका बदलियो। बदल्ने: ${by}। बदलिएका दिनमा चिन्ह लगाइएको छ। अबदेखि यही तालिका हेर्नुहोस्।`, changed }),
   }).catch(() => false)
   await Promise.all(team.map((member) => {
-    const lines = days.flatMap((day, index) => changed(member.id, index) ? [`${showDay(day).replace(/ \d{4}$/, '')}: ${shiftWords(plan[member.id][index])}`] : [])
-    return popUp([member.id], { title: lines.length ? 'Your work days changed' : 'The work schedule changed', body: lines.length ? lines.join('\n') : 'Your own days stay the same.', url: `/staff/schedule?week=${week}`, tag: `schedule-${week}` })
+    const lines = days.flatMap((day, index) => changed(member.id, index) ? [`${shortDay(day)}: ${shiftWords(plan[member.id][index])}`] : [])
+    return popUp([member.id], { title: lines.length ? 'तपाईंको ड्युटी बदलियो' : 'ड्युटी तालिका बदलियो', body: lines.length ? lines.join('\n') : 'तपाईंको आफ्नो दिन उस्तै छ।', url: `/staff/schedule?week=${week}`, tag: `schedule-${week}` })
   }))
   return mailed
 }

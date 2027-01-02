@@ -45,18 +45,18 @@ export async function PATCH(request: Request) {
   const { person, db } = access
   if (person.admin && !person.roles) return fail(ONLY_SUPER, 409)
   const body = await request.json().catch(() => null)
-  if (!isId(body?.id) || !['approve', 'reject'].includes(body?.action)) return fail('Invalid request.')
+  if (!isId(body?.id) || !['approve', 'reject'].includes(body?.action)) return fail('अनुरोध मिलेन।')
   try {
     const { data, error } = await db.from('staff_attendance').select('id, updated_at, employees(id, level)').eq('id', body.id).maybeSingle()
     if (error) throw error
     const row = data as unknown as { id: string; updated_at: string; employees: { id: string; level: 'head' | 'senior' | 'associate' } } | null
-    if (!row) return fail('This check-in was not found.', 404)
-    if (!mayDecide(person, row.employees)) return fail('Someone else has to decide about this check-in.', 409)
+    if (!row) return fail('यो चेक इन भेटिएन।', 404)
+    if (!mayDecide(person, row.employees)) return fail('यो चेक इनको जवाफ अरू कसैले दिनुपर्छ।', 409)
     const { data: changed, error: updateError } = await db.from('staff_attendance')
       .update({ status: body.action === 'approve' ? 'approved' : 'rejected', decided_by: personName(person), note: text(body?.note, 200), updated_at: new Date().toISOString() })
       .eq('id', row.id).eq('status', 'waiting').eq('updated_at', row.updated_at).select('id')
     if (updateError) throw updateError
-    if (!changed?.length) return fail('This check-in was just changed. Refresh the page.', 409)
+    if (!changed?.length) return fail('यो चेक इन भर्खरै बदलियो। पृष्ठ फेरि खोल्नुहोस्।', 409)
     after(() => settleDays(db).catch((problem) => console.error('Collected days were not counted', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('check-in not decided', error) }

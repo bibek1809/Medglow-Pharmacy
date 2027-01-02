@@ -37,10 +37,10 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   try {
     if (body?.action === 'switch') {
-      if (!isId(body.id) || typeof body.on !== 'boolean' || !['mail', 'phone'].includes(body.way)) return fail('Invalid request.')
-      if (!maySwitch(person)) return fail('Only a head or an admin can switch notifications on or off.', 403)
+      if (!isId(body.id) || typeof body.on !== 'boolean' || !['mail', 'phone'].includes(body.way)) return fail('अनुरोध मिलेन।')
+      if (!maySwitch(person)) return fail('सूचना हेड वा एडमिनले मात्र खोल्न वा बन्द गर्न सक्छन्।', 403)
       const one = (await readTeam()).find((row) => row.id === body.id)
-      if (!one) return fail('This person was not found. Refresh the page.', 404)
+      if (!one) return fail('यो व्यक्ति भेटिएन। पृष्ठ फेरि खोल्नुहोस्।', 404)
       await changeAlerts((settings) => {
         const list = body.way === 'mail' ? 'mailOff' : 'phoneOff'
         settings[list] = [...settings[list].filter((id) => id !== one.id), ...(body.on ? [] : [one.id])]
@@ -54,17 +54,17 @@ export async function POST(request: Request) {
       return reply({ success: true })
     }
     if (body?.action === 'send') {
-      if (!mayNotify(person)) return fail('Only a head or the super admin can send a notification.', 403)
+      if (!mayNotify(person)) return fail('सूचना हेड वा सुपर एडमिनले मात्र पठाउन सक्छन्।', 403)
       const words = typeof body.text === 'string' ? body.text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim() : ''
-      if (!words) return fail('Please write a message.')
-      if (words.length > MOST_LETTERS) return fail(`Please write at most ${MOST_LETTERS} letters.`)
+      if (!words) return fail('कृपया सन्देश लेख्नुहोस्।')
+      if (words.length > MOST_LETTERS) return fail(`कृपया बढीमा ${MOST_LETTERS} अक्षर लेख्नुहोस्।`)
       const ids: unknown[] = Array.isArray(body.to) ? body.to : []
       const team = await readTeam(), all = body.all === true
       const people = team.filter((one) => all || ids.includes(one.id))
-      if (!people.length) return fail('Please choose at least one person.')
-      if (countLimits(`notify:${person.user.id}`, [[10, 3_600_000]])) return fail('You sent many notifications. Please wait an hour.', 429)
+      if (!people.length) return fail('कृपया कम्तीमा एक जना छान्नुहोस्।')
+      if (countLimits(`notify:${person.user.id}`, [[10, 3_600_000]])) return fail('तपाईंले धेरै सूचना पठाउनुभयो। कृपया एक घण्टा पर्खनुहोस्।', 429)
       return reply({ success: true, notice: await sendNotice(people, words, personName(person), all) }, 201)
     }
-    return fail('Invalid request.')
+    return fail('अनुरोध मिलेन।')
   } catch (error) { return broken('notification not saved', error) }
 }

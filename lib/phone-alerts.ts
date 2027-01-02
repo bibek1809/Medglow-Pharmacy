@@ -28,7 +28,7 @@ export async function switchPhoneOn(): Promise<PhoneState> {
   const worker = await navigator.serviceWorker.register('/staff-sw.js', { scope: SCOPE, updateViaCache: 'none' })
   await ready(worker)
   await (await worker.pushManager.getSubscription())?.unsubscribe() // an old one may belong to somebody else
-  const made = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => { throw new Error('This browser did not allow notifications. Please try it in Chrome.') })
+  const made = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => { throw new Error('यो ब्राउजरले सूचना खोल्न दिएन। कृपया Chrome मा प्रयास गर्नुहोस्।') })
   try { await adminFetch('/api/staff/phone', { method: 'POST', body: { action: 'on', phone: made.toJSON() } }) } catch (problem) { await made.unsubscribe().catch(() => undefined); throw problem }
   changed()
   return 'on'

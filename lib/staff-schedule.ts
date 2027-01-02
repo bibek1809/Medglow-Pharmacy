@@ -1,4 +1,4 @@
-import { addDays, isHours, isWorkShift, NEEDED, showDay, SHIFTS, shiftWords, weekDays, type Employee, type Leave, type Plan, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
+import { addDays, isHours, isWorkShift, NEEDED, nepaliDate, np, PROBATION, SHORT_DAYS, shortDay, showDay, SHIFTS, shiftWords, WEEKDAYS, weekDays, type Employee, type Leave, type Plan, type Shift, type Wish, type WorkShift } from '@/lib/staff-types'
 
 // Makes the schedule of one week. Used in the browser for the first idea and on the server when nobody made one.
 //   1. Everybody with a weekly day off gets exactly one, the head too when there are two other employees. Wishes come first, the earliest wish before later ones.
@@ -207,15 +207,15 @@ export function wishClashes(team: (Member & { name: string })[], wishes: Pick<Wi
   const wishOf = new Map(wishes.map((wish) => [wish.employee_id, wish]))
   const head = coveringHead(team)
   const perDay = Math.ceil(team.filter((member) => hasDayOff(member, team)).length / 7) || 1
-  const list = (people: { name: string }[]) => people.map((member) => member.name).join(' and ')
+  const list = (people: { name: string }[]) => people.map((member) => member.name).join(' र ')
   return weekDays(wishes[0]?.week_start || '2027-01-03').flatMap((day, index) => {
     const off = team.filter((member) => wishOf.get(member.id)?.day_off === index && hasDayOff(member, team))
     const working = team.filter((member) => member.joined_on <= day && !off.includes(member)), clashes: Clash[] = []
     const allDay = working.some((member) => member === head)
-    if (off.length > perDay) clashes.push({ key: `${index} off`, ids: off.map((member) => member.id), text: `${showDay(day)}: ${list(off)} want the day off.` })
+    if (off.length > perDay) clashes.push({ key: `${index} off`, ids: off.map((member) => member.id), text: `${showDay(day)}: ${list(off)} सबैले बिदा मागेका छन्।` })
     const letters = working.map((member) => wishOf.get(member.id)?.shifts[index] || 'A')
-    const wanted = Object.values(SHIFTS).filter(({ letter }) => letters.includes(letter)).map(({ name }) => name.toLowerCase()).join(' or ')
-    for (const { letter, name } of NEEDED.map((shift) => SHIFTS[shift])) if (!allDay && working.length > 1 && letters.every((one) => one !== 'A' && one !== letter)) clashes.push({ key: `${index} ${letter}`, ids: working.map((member) => member.id), text: `${showDay(day)}: ${list(working)} want the ${wanted} shift, so nobody has the ${name.toLowerCase()} shift.` })
+    const wanted = Object.values(SHIFTS).filter(({ letter }) => letters.includes(letter)).map(({ name }) => name).join(' वा ')
+    for (const { letter, name } of NEEDED.map((shift) => SHIFTS[shift])) if (!allDay && working.length > 1 && letters.every((one) => one !== 'A' && one !== letter)) clashes.push({ key: `${index} ${letter}`, ids: working.map((member) => member.id), text: `${showDay(day)}: ${list(working)} सबैले ${wanted}को सिफ्ट मागेका छन्, त्यसैले ${name}को सिफ्टमा कोही छैन।` })
     return clashes
   })
 }
@@ -224,15 +224,14 @@ export function wishClashes(team: (Member & { name: string })[], wishes: Pick<Wi
 export function shiftProblems({ week, plan, team, leaves }: Check) {
   const problems: string[] = []
   const head = coveringHead(team)
-  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   weekDays(week).forEach((day, index) => {
     const here = team.filter((member) => member.joined_on <= day && !leaves.some((leave) => leave.employee_id === member.id && leave.status === 'approved' && !leave.half && leave.start_date <= day && leave.end_date >= day))
     if (here.some((member) => member === head && plan[member.id]?.[index] && plan[member.id][index] !== 'off')) return
     for (const shift of NEEDED) {
       const { name } = SHIFTS[shift]
       const people = here.filter((member) => plan[member.id]?.[index] === shift)
-      if (here.length && !people.length) problems.push(`${names[index]}: nobody has the ${name.toLowerCase()} shift.`)
-      else if (people.length && people.every((member) => member.on_probation)) problems.push(`${names[index]}: ${people.map((member) => member.name).join(' and ')} ${people.length > 1 ? 'are' : 'is'} on probation and ${people.length > 1 ? 'have' : 'has'} nobody else in the ${name.toLowerCase()} shift.`)
+      if (here.length && !people.length) problems.push(`${WEEKDAYS[index]}: ${name}को सिफ्टमा कोही छैन।`)
+      else if (people.length && people.every((member) => member.on_probation)) problems.push(`${WEEKDAYS[index]}: ${people.map((member) => member.name).join(' र ')} ${PROBATION}मा ${people.length > 1 ? 'छन्' : 'हुनुहुन्छ'}, तर ${name}को सिफ्टमा साथमा अरू कोही छैन।`)
     }
   })
   return problems
@@ -246,10 +245,10 @@ export function planProblems({ week, plan, team, leaves, near = NOTHING_NEAR, wi
     const from = member.joined_on > week ? weekDays(week).filter((day) => day < member.joined_on).length : 0
     const off = (plan[member.id] || []).slice(from).filter((shift) => shift === 'off').length
     const may = hasDayOff(member, team)
-    if (!may && off) problems.push(member.level === 'head' && member.weekly_rest !== false ? `${member.name} is the head and can have a day off only with ${HEAD_OFF_FROM} other employees who are not on probation.` : `${member.name} has no weekly day off, but ${off} in this schedule.`)
-    if (may && !from && off !== 1 && !(allowNoOff && !off)) problems.push(`${member.name} has ${off} days off instead of 1.`)
+    if (!may && off) problems.push(member.level === 'head' && member.weekly_rest !== false ? `${member.name} हेड हुनुहुन्छ। ${PROBATION} सकिएका अरू ${np(HEAD_OFF_FROM)} जना कर्मचारी भए मात्र हेडलाई बिदा मिल्छ।` : `${member.name} को साप्ताहिक बिदा छैन, तर यो तालिकामा ${np(off)} दिन बिदा छ।`)
+    if (may && !from && off !== 1 && !(allowNoOff && !off)) problems.push(`${member.name} को १ दिनको सट्टा ${np(off)} दिन बिदा छ।`)
     for (const [index, list, other] of [[0, near.before, -1], [6, near.after, 7]] as const) {
-      if (may && !from && plan[member.id]?.[index] === 'off' && list.includes(member.id) && !wishes.some((wish) => wish.employee_id === member.id && wish.day_off === index)) problems.push(`${member.name} has two days off in a row: ${[index, other].sort((a, b) => a - b).map((at) => showDay(addDays(week, at))).join(' and ')}.`)
+      if (may && !from && plan[member.id]?.[index] === 'off' && list.includes(member.id) && !wishes.some((wish) => wish.employee_id === member.id && wish.day_off === index)) problems.push(`${member.name} को लगातार दुई दिन बिदा छ: ${[index, other].sort((a, b) => a - b).map((at) => shortDay(addDays(week, at))).join(' र ')}।`)
     }
   }
   return problems
@@ -263,14 +262,14 @@ export const isPlanFor = (plan: unknown, ids: string[], part: string[] = []): pl
 export const weekEnd = (week: string) => addDays(week, 6)
 
 type DayOf = { plan: Plan; leaves: Pick<Leave, 'employee_id' | 'start_date' | 'end_date' | 'half' | 'status'>[]; allDay?: string }
-/** The week of one person in a few short lines, for example "Morning, 7 am to 3 pm: Sun 10, Mon 11". */
+/** The week of one person in a few short lines, for example "बिहानको सिफ्ट, बिहान ७ – दिउँसो ३ बजे: आइत १९, सोम २०". */
 export function daysInWords(member: { id: string; joined_on: string }, week: string, { plan, leaves, allDay }: DayOf) {
   const lines = new Map<string, string[]>()
   weekDays(week).forEach((day, index) => {
     const shift = plan[member.id]?.[index], leave = leaves.find((item) => item.employee_id === member.id && item.status === 'approved' && item.start_date <= day && item.end_date >= day)
     if (day < member.joined_on) return
-    const words = !shift || shift === 'off' ? 'Day off' : leave && !leave.half ? 'Leave' : member.id === allDay ? 'At the shop, 7 am to 8 pm' : shiftWords(shift)
-    lines.set(words, [...(lines.get(words) || []), `${showDay(day).slice(0, 3)} ${Number(day.slice(8))}${leave?.half && shift !== 'off' ? ' (half leave)' : ''}`])
+    const words = !shift || shift === 'off' ? 'बिदा' : leave && !leave.half ? 'छुट्टी' : member.id === allDay ? 'पसलमा, बिहान ७ – बेलुका ८ बजे' : shiftWords(shift)
+    lines.set(words, [...(lines.get(words) || []), `${SHORT_DAYS[index]} ${nepaliDate(day)}${leave?.half && shift !== 'off' ? ' (आधा दिन छुट्टी)' : ''}`])
   })
   return [...lines].map(([words, days]) => `${words}: ${days.join(', ')}`)
 }

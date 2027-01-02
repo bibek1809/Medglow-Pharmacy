@@ -6,7 +6,7 @@ import { isGoogleLoginOn } from '@/lib/account'
 import { getSignedIn, isAdminUser, isStaffUser } from '@/lib/admin-auth'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: { default: 'My staff page', template: '%s | MedGlow staff' }, robots: { index: false, follow: false, nocache: true } }
+export const metadata: Metadata = { title: { default: 'मेरो पृष्ठ', template: '%s | MedGlow staff' }, robots: { index: false, follow: false, nocache: true } }
 
 // The pages hold no data themselves: each address under /api/staff checks the login and the staff list again.
 export default async function StaffLayout({ children }: { children: ReactNode }) {

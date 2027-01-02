@@ -29,8 +29,8 @@ export async function PUT(request: Request) {
   try {
     if (body?.action === 'network-add') {
       const { shop_networks } = await readSettings(db), address = internetAddress(request)
-      if (address === 'unknown') return fail('The internet address could not be read.', 409)
-      if (shop_networks.some((network) => network.address === address)) return fail('This Wi-Fi is already saved.', 409)
+      if (address === 'unknown') return fail('इन्टरनेटको ठेगाना पढ्न सकिएन।', 409)
+      if (shop_networks.some((network) => network.address === address)) return fail('यो Wi-Fi पहिल्यै सेभ छ।', 409)
       const list = [{ address, saved_at: updated_at, saved_by: person.user.email || '' }, ...shop_networks].slice(0, MAX_NETWORKS)
       const { error } = await db.from('staff_settings').update({ shop_networks: list, updated_at }).eq('id', 1)
       if (error) throw error
@@ -40,20 +40,20 @@ export async function PUT(request: Request) {
       if (error) throw error
     } else if (body?.action === 'holiday-add') {
       const name = text(body.name, 80)
-      if (!isDay(body.day) || !name) return fail('Please choose the day and write the name.')
+      if (!isDay(body.day) || !name) return fail('कृपया दिन छान्नुहोस् र नाम लेख्नुहोस्।')
       const { error } = await db.from('staff_holidays').upsert({ day: body.day, name })
       if (error) throw error
     } else if (body?.action === 'holiday-remove') {
-      if (!isDay(body.day)) return fail('Invalid day.')
+      if (!isDay(body.day)) return fail('दिन मिलेन।')
       const { error } = await db.from('staff_holidays').delete().eq('day', body.day)
       if (error) throw error
     } else if (body?.action === 'rules') {
       const hours = Number(body.hours_per_day)
-      if (!(hours >= 1 && hours <= 16)) return fail('Working hours must be between 1 and 16.')
+      if (!(hours >= 1 && hours <= 16)) return fail('काम गर्ने घण्टा १ देखि १६ बीच हुनुपर्छ।')
       const change = { hours_per_day: hours, updated_at }
       const { error } = await db.from('staff_settings').update(change).eq('id', 1)
       if (error) throw error
-    } else return fail('Invalid request.')
+    } else return fail('अनुरोध मिलेन।')
     return reply({ success: true })
   } catch (error) { return broken('settings not saved', error) }
 }

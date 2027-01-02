@@ -28,13 +28,13 @@ const WEBSITE: MenuItem[] = [
   { href: '/admin/numbers', label: 'Website numbers', icon: Gauge, adminOnly: true, superOnly: true },
 ]
 const HRIS: MenuItem[] = [
-  { href: '/admin/staff', label: 'Staff', icon: IdCard },
-  { href: '/admin/schedule', label: 'Schedule', icon: CalendarRange },
-  { href: '/admin/wishes', label: 'Staff wishes', icon: CalendarHeart },
-  { href: '/admin/approvals', label: 'Leave and check-ins', icon: BadgeCheck },
-  { href: '/admin/attendance', label: 'Attendance', icon: Clock },
-  { href: '/admin/notifications', label: 'Notifications', icon: BellRing },
-  { href: '/admin/team', label: 'Users and roles', icon: Users },
+  { href: '/admin/staff', label: 'कर्मचारी', icon: IdCard },
+  { href: '/admin/schedule', label: 'तालिका', icon: CalendarRange },
+  { href: '/admin/wishes', label: 'कर्मचारीका इच्छा', icon: CalendarHeart },
+  { href: '/admin/approvals', label: 'छुट्टी र चेक इन', icon: BadgeCheck },
+  { href: '/admin/attendance', label: 'हाजिरी', icon: Clock },
+  { href: '/admin/notifications', label: 'सूचना', icon: BellRing },
+  { href: '/admin/team', label: 'प्रयोगकर्ता र अधिकार', icon: Users },
 ]
 const isOpen = (pathname: string, href: string) => ['/admin', '/staff'].includes(href) ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 
@@ -50,7 +50,7 @@ export default function AdminShell({ email, admin, superAdmin = false, partTime 
   const hris = HRIS.some((item) => isOpen(pathname, item.href))
   const adminPage = hris || pathname.startsWith('/admin/numbers')
   const details = partTime && isOpen(pathname, '/admin/products'), delivery = isOpen(pathname, '/admin/delivery'), canEdit = admin || details || delivery
-  const items = hris ? [...(staff ? [{ href: '/staff', label: 'My page', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => (admin || !item.adminOnly) && (superAdmin || !item.superOnly))
+  const items = hris ? [...(staff ? [{ href: '/staff', label: 'मेरो पृष्ठ', icon: House }] : []), ...HRIS] : WEBSITE.filter((item) => (admin || !item.adminOnly) && (superAdmin || !item.superOnly))
 
   return (
     <TeamFrame section={hris ? 'hris' : 'website'} hrisHome={admin ? '/admin/staff' : '/staff'} items={items} email={email}>
@@ -108,13 +108,13 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
   const sections = [{ id: 'hris', href: hrisHome, label: 'HRIS' }, { id: 'website', href: '/admin', label: 'Website' }]
 
   return (
-    <div className="min-h-screen bg-muted lg:grid lg:grid-cols-[15rem_1fr] print:block">
+    <div lang={section === 'hris' ? 'ne' : undefined} className="min-h-screen bg-muted lg:grid lg:grid-cols-[15rem_1fr] print:block">
       <aside className="border-b border-border bg-card lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r print:hidden">
         <div className="flex items-center justify-between gap-2 px-4 py-3 lg:px-5 lg:py-6">
           <Link href={section === 'hris' ? hrisHome : '/admin'} className="flex items-center gap-2.5 font-bold"><LogoMark />MedGlow team</Link>
           <div className="flex gap-2 lg:hidden">
             <a href="/" target="_blank" rel="noopener" aria-label="Open the shop website" className="btn btn-outline btn-small"><ExternalLink className="size-4" aria-hidden="true" /></a>
-            <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small whitespace-nowrap"><LogOut className="size-4" aria-hidden="true" />{leaving ? 'Leaving…' : 'Log out'}</button>
+            <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small whitespace-nowrap"><LogOut className="size-4" aria-hidden="true" />{section === 'hris' ? 'लग आउट' : leaving ? 'Leaving…' : 'Log out'}</button>
           </div>
         </div>
         <nav aria-label="Sections" className="mx-4 mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
@@ -127,9 +127,9 @@ export function TeamFrame({ section, hrisHome, items, email, children }: { secti
           })}
         </nav>
         <div className="mt-auto hidden space-y-3 border-t border-border p-5 text-sm lg:block">
-          <a href="/" target="_blank" rel="noopener" className="flex items-center gap-2 font-medium hover:text-primary"><ExternalLink className="size-4" aria-hidden="true" />Open the shop website</a>
+          <a href="/" target="_blank" rel="noopener" className="flex items-center gap-2 font-medium hover:text-primary"><ExternalLink className="size-4" aria-hidden="true" />{section === 'hris' ? 'पसलको वेबसाइट खोल्नुहोस्' : 'Open the shop website'}</a>
           <p className="truncate text-xs text-muted-foreground" title={email}>{email}</p>
-          <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small w-full"><LogOut className="size-4" aria-hidden="true" />Log out</button>
+          <button type="button" onClick={logout} disabled={leaving} className="btn btn-outline btn-small w-full"><LogOut className="size-4" aria-hidden="true" />{section === 'hris' ? 'लग आउट' : 'Log out'}</button>
         </div>
       </aside>
       <main className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-9 print:p-0"><div className="mx-auto max-w-5xl">{children}</div></main>

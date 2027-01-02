@@ -1,8 +1,18 @@
 // Words, types and date sums of the staff portal. Safe for the browser: no secrets and no database.
+// The team reads Nepali, so the whole staff section, its emails and its pop-ups are in Nepali, with Nepali dates.
+import NepaliDate from 'nepali-date-converter'
 
-export const LEVELS = { head: 'Head', senior: 'Senior', associate: 'Associate' } as const
-export const HALVES = { '': 'Full day', first: 'First half', second: 'Second half' } as const
-export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+/** Numbers as the team reads them: 15 is १५. */
+export const np = (value: string | number) => String(value).replace(/\d/g, (digit) => '०१२३४५६७८९'[Number(digit)])
+export const MONTHS = ['बैशाख', 'जेठ', 'असार', 'साउन', 'भदौ', 'असोज', 'कात्तिक', 'मंसिर', 'पुष', 'माघ', 'फागुन', 'चैत'] as const
+/** The word for probation. Emails to everybody leave out lines with it. */
+export const PROBATION = 'परीक्षणकाल'
+
+export const LEVELS = { head: 'हेड', senior: 'सिनियर', associate: 'एसोसिएट' } as const
+export const HALVES = { '': 'पूरा दिन', first: 'पहिलो आधा दिन', second: 'दोस्रो आधा दिन' } as const
+export const WEEKDAYS = ['आइतबार', 'सोमबार', 'मंगलबार', 'बुधबार', 'बिहीबार', 'शुक्रबार', 'शनिबार'] as const
+/** For small boxes. */
+export const SHORT_DAYS = ['आइत', 'सोम', 'मंगल', 'बुध', 'बिही', 'शुक्र', 'शनि'] as const
 export type Level = keyof typeof LEVELS
 /** Paid, sick and unpaid leave are not told apart for now: every request is saved as 'annual'. The kinds come back with the salary. 'collected' uses weekly days off that the person worked. */
 export type LeaveKind = 'annual' | 'sick' | 'unpaid' | 'collected'
@@ -51,11 +61,23 @@ export function eachDay(start: string, end: string) {
   for (let day = start; day <= end && days.length < 800; day = addDays(day, 1)) days.push(day)
   return days
 }
-export const showDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-export const showTime = (at: string | null) => at ? new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' }) : '–'
-export const showDates = (start: string, end: string) => start === end ? showDay(start) : `${showDay(start)} to ${showDay(end)}`
-export const showDays = (count: number) => `${Number(count)} day${Number(count) === 1 ? '' : 's'}`
-export const showMinutes = (minutes: number) => `${Math.floor(minutes / 60)} h ${Math.round(minutes % 60)} min`
+/** The converter works with the clock of the computer, so only local dates go in and come out. */
+export function toNepali(day: string) {
+  const [year, month, date] = day.split('-').map(Number)
+  return new NepaliDate(new Date(year, month - 1, date, 12)).getBS()
+}
+/** 3 Jan: phones show this date, so it stands small beside the Nepali one. */
+export const englishDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+/** The date in the Nepali month: १९. */
+export const nepaliDate = (day: string) => np(toNepali(day).date)
+/** आइत, १९ पुष */
+export const shortDay = (day: string) => { const { month, date } = toNepali(day); return `${SHORT_DAYS[weekdayOf(day)]}, ${np(date)} ${MONTHS[month]}` }
+/** आइत, १९ पुष २०८३ (3 Jan) */
+export const showDay = (day: string) => `${shortDay(day)} ${np(toNepali(day).year)} (${englishDay(day)})`
+export const showTime = (at: string | null) => at ? clock(timeInput(at)) : '–'
+export const showDates = (start: string, end: string) => start === end ? showDay(start) : `${shortDay(start)} – ${shortDay(end)} ${np(toNepali(end).year)} (${start.slice(0, 7) === end.slice(0, 7) ? Number(start.slice(8)) : `${englishDay(start)} `}–${start.slice(0, 7) === end.slice(0, 7) ? '' : ' '}${englishDay(end)})`
+export const showDays = (count: number) => `${np(Number(count))} दिन`
+export const showMinutes = (minutes: number) => np(`${Math.floor(minutes / 60)} घण्टा ${Math.round(minutes % 60)} मिनेट`)
 /** A time that was typed for a day in Nepal ("09:30") as an exact moment. */
 export const nepalTime = (day: string, time: string) => new Date(`${day}T${time}:00+05:45`).toISOString()
 export const timeInput = (at: string | null) => at ? new Date(new Date(at).getTime() + NEPAL).toISOString().slice(11, 16) : ''
@@ -114,9 +136,9 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
 // ---- The weekly schedule ----
 
 export const SHIFTS = {
-  morning: { name: 'Morning', hours: '7 am to 3 pm', starts: '07:00', letter: 'M' },
-  day: { name: 'Day', hours: '10 am to 6 pm', starts: '10:00', letter: 'D' },
-  evening: { name: 'Evening', hours: '12 pm to 8 pm', starts: '12:00', letter: 'E' },
+  morning: { name: 'बिहान', hours: 'बिहान ७ – दिउँसो ३ बजे', starts: '07:00', letter: 'M' },
+  day: { name: 'दिउँसो', hours: 'बिहान १० – बेलुका ६ बजे', starts: '10:00', letter: 'D' },
+  evening: { name: 'बेलुका', hours: 'दिउँसो १२ – बेलुका ८ बजे', starts: '12:00', letter: 'E' },
 } as const
 export type WorkShift = keyof typeof SHIFTS
 /** The own hours of somebody part-time, for example 14:00-16:00. */
@@ -131,13 +153,18 @@ export const partUsual = (weekday: number): Hours => weekday === 6 ? '10:00-18:0
 export const PART_HOURS = WEEKDAYS.map((_, weekday) => weekday ? partUsual(weekday) : 'off').join()
 export const isWorkShift = (shift: unknown): shift is WorkShift => typeof shift === 'string' && Object.hasOwn(SHIFTS, shift)
 export const isHours = (value: unknown): value is Hours => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value) && value.slice(0, 5) < value.slice(6)
-const clock = (time: string) => { const hour = Number(time.slice(0, 2)), minutes = time.slice(3); return `${hour % 12 || 12}${minutes === '00' ? '' : `:${minutes}`} ${hour < 12 ? 'am' : 'pm'}` }
-export const shiftHours = (shift: Shift) => isWorkShift(shift) ? SHIFTS[shift].hours : isHours(shift) ? `${clock(shift.slice(0, 5))} to ${clock(shift.slice(6))}` : ''
-/** One or two words for a small box: "Morning", "Day off" or "2 pm to 4 pm". */
-export const shiftName = (shift: Shift) => shift === 'off' ? 'Day off' : isWorkShift(shift) ? SHIFTS[shift].name : shiftHours(shift)
-/** Name and hours: "Morning, 7 am to 3 pm". */
-export const shiftWords = (shift: Shift) => isWorkShift(shift) ? `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}` : shiftName(shift)
-export const ALL_HOURS = Object.values(SHIFTS).map((shift) => `${shift.name}: ${shift.hours}`).join('. ') + '.'
+const partOfDay = (time: string) => { const hour = Number(time.slice(0, 2)); return hour < 4 || hour > 20 ? 'राति' : hour < 12 ? 'बिहान' : hour < 17 ? 'दिउँसो' : 'बेलुका' }
+const hourOf = (time: string) => np(`${Number(time.slice(0, 2)) % 12 || 12}${time.slice(3) === '00' ? '' : `:${time.slice(3)}`}`)
+const clock = (time: string) => `${partOfDay(time)} ${hourOf(time)}${time.endsWith(':00') ? ' बजे' : ''}`
+const span = (from: string, to: string) => `${partOfDay(from)} ${hourOf(from)} – ${partOfDay(from) === partOfDay(to) ? '' : `${partOfDay(to)} `}${hourOf(to)} बजे`
+export const shiftHours = (shift: Shift) => isWorkShift(shift) ? SHIFTS[shift].hours : isHours(shift) ? span(shift.slice(0, 5), shift.slice(6)) : ''
+/** One or two words for a small box: "बिहान", "बिदा" or "दिउँसो २ – ४ बजे". */
+export const shiftName = (shift: Shift) => shift === 'off' ? 'बिदा' : isWorkShift(shift) ? SHIFTS[shift].name : shiftHours(shift)
+/** बिहानको सिफ्ट */
+export const shiftOf = (shift: WorkShift) => `${SHIFTS[shift].name}को सिफ्ट`
+/** Name and hours: "बिहानको सिफ्ट, बिहान ७ – दिउँसो ३ बजे". */
+export const shiftWords = (shift: Shift) => isWorkShift(shift) ? `${shiftOf(shift)}, ${SHIFTS[shift].hours}` : shiftName(shift)
+export const ALL_HOURS = Object.values(SHIFTS).map((shift) => `${shift.name}: ${shift.hours}`).join('। ') + '।'
 /** How long somebody works in a shift. */
 export function shiftMinutes(shift: Shift | null, hoursPerDay: number) {
   if (!isHours(shift)) return hoursPerDay * 60
@@ -148,12 +175,12 @@ export function shiftMinutes(shift: Shift | null, hoursPerDay: number) {
 export const partHours = (employee: Pick<Employee, 'part_hours'>, weekday: number): Shift => { const shift = employee.part_hours.split(',')[weekday]; return isHours(shift) ? shift : 'off' }
 /** Seven days from Sunday, each with hours or free, and 1 to 6 working days. */
 export const isPartWeek = (value: unknown): value is string => { const week = typeof value === 'string' ? value.split(',') : [], work = week.filter(isHours).length; return week.length === 7 && work >= 1 && work <= PART_DAYS && week.every((shift) => shift === 'off' || isHours(shift)) }
-/** "Mon to Fri 2 pm to 4 pm, Sat 10 am to 6 pm, Sun off" */
+/** "आइत बिदा, सोम–शुक्र दिउँसो २ – ४ बजे, शनि बिहान १० – बेलुका ६ बजे" */
 export function partWords(employee: Pick<Employee, 'part_hours'>) {
   const groups: { shift: Shift; from: number; to: number }[] = []
   WEEKDAYS.forEach((_, index) => { const shift = partHours(employee, index), last = groups.at(-1); if (last?.shift === shift) last.to = index; else groups.push({ shift, from: index, to: index }) })
-  const name = (index: number) => WEEKDAYS[index].slice(0, 3)
-  return groups.map(({ shift, from, to }) => `${name(from)}${to > from ? `${to - from > 1 ? ' to ' : ' and '}${name(to)}` : ''} ${shift === 'off' ? 'off' : shiftHours(shift)}`).join(', ')
+  const name = (index: number) => SHORT_DAYS[index]
+  return groups.map(({ shift, from, to }) => `${name(from)}${to > from ? `${to - from > 1 ? '–' : ' र '}${name(to)}` : ''} ${shift === 'off' ? 'बिदा' : shiftHours(shift)}`).join(', ')
 }
 export type Plan = Record<string, Shift[]>
 export type Schedule = { week_start: string; plan: Plan; automatic: boolean; made_by: string; updated_at: string }
@@ -162,7 +189,7 @@ export type Wish = { employee_id: string; week_start: string; day_off: number | 
 /** The Sunday that starts the week of a day. */
 export const weekOf = (day: string) => addDays(day, -weekdayOf(day))
 /** The names of the shop Wi-Fi. Only for people to read: a website cannot see the name, it compares the internet address. */
-export const SHOP_WIFI = 'MedGlow, MedGlow Pharmacy or MedGlow Pharmacy 5G'
+export const SHOP_WIFI = 'MedGlow, MedGlow Pharmacy वा MedGlow Pharmacy 5G'
 
 export const weekDays = (week: string) => Array.from({ length: 7 }, (_, index) => addDays(week, index))
 /** Wishes for a week close when the Friday before it ends, or earlier when a head or an admin publishes the schedule. If nobody has made the schedule by then, the website makes it. */

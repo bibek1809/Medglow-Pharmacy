@@ -22,10 +22,10 @@ const StaffContext = createContext<Staff>({ me: null, error: '', month: '', setM
 export const useStaff = () => useContext(StaffContext)
 
 const NAV: (MenuItem & { own?: boolean })[] = [
-  { href: '/staff', label: 'My page', icon: House },
-  { href: '/staff/schedule', label: 'Schedule', icon: CalendarRange },
-  { href: '/staff/leave', label: 'Leave', icon: CalendarDays, own: true },
-  { href: '/staff/attendance', label: 'Attendance', icon: Clock, own: true },
+  { href: '/staff', label: 'मेरो पृष्ठ', icon: House },
+  { href: '/staff/schedule', label: 'तालिका', icon: CalendarRange },
+  { href: '/staff/leave', label: 'छुट्टी', icon: CalendarDays, own: true },
+  { href: '/staff/attendance', label: 'हाजिरी', icon: Clock, own: true },
 ]
 
 export default function StaffShell({ children }: { children: ReactNode }) {
@@ -47,10 +47,10 @@ export default function StaffShell({ children }: { children: ReactNode }) {
 
   const items = [
     ...NAV.filter((item) => !item.own || me?.employee),
-    ...(me && (me.person.planner || !me.employee?.part_time) ? [{ href: '/staff/wishes', label: me.person.planner ? 'Staff wishes' : 'My wishes', icon: CalendarHeart }] : []),
-    ...(me?.person.approver ? [{ href: '/staff/approvals', label: 'Approvals', icon: BadgeCheck, count: me.waiting }] : []),
-    { href: '/staff/notifications', label: 'Notifications', icon: BellRing },
-    ...(me?.person.admin ? [{ href: '/admin/staff', label: 'Manage staff', icon: IdCard }] : []),
+    ...(me && (me.person.planner || !me.employee?.part_time) ? [{ href: '/staff/wishes', label: me.person.planner ? 'कर्मचारीका इच्छा' : 'मेरो इच्छा', icon: CalendarHeart }] : []),
+    ...(me?.person.approver ? [{ href: '/staff/approvals', label: 'स्वीकृति', icon: BadgeCheck, count: me.waiting }] : []),
+    { href: '/staff/notifications', label: 'सूचना', icon: BellRing },
+    ...(me?.person.admin ? [{ href: '/admin/staff', label: 'कर्मचारी व्यवस्थापन', icon: IdCard }] : []),
   ]
   return (
     <TeamFrame section="hris" hrisHome={me?.person.admin ? '/admin/staff' : '/staff'} items={items} email={me?.person.email || ''}>
@@ -63,13 +63,13 @@ export default function StaffShell({ children }: { children: ReactNode }) {
 }
 
 const COLOURS: Record<string, string> = { approved: 'bg-emerald-50 text-emerald-900', waiting: 'bg-amber-50 text-amber-950', rejected: 'bg-red-50 text-red-900', cancelled: 'bg-secondary text-secondary-foreground', info: 'bg-secondary text-secondary-foreground' }
-const WORDS: Record<string, string> = { approved: 'Approved', waiting: 'Waiting for approval', rejected: 'Not approved', cancelled: 'Cancelled' }
+const WORDS: Record<string, string> = { approved: 'स्वीकृत', waiting: 'स्वीकृतिको पर्खाइमा', rejected: 'अस्वीकृत', cancelled: 'रद्द' }
 export function StatusTag({ status, children }: { status: string; children?: ReactNode }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${COLOURS[status] || 'bg-secondary'}`}>{children || WORDS[status] || status}</span>
 }
 
 export function MonthPicker({ periods, value, onChange }: { periods: Period[]; value: string; onChange: (key: string) => void }) {
-  return <label className="label">Month<select value={value} onChange={(event) => onChange(event.target.value)} className="field min-w-44">{periods.map((period) => <option key={period.key} value={period.key}>{period.name}</option>)}</select></label>
+  return <label className="label">महिना<select value={value} onChange={(event) => onChange(event.target.value)} className="field min-w-44">{periods.map((period) => <option key={period.key} value={period.key}>{period.name}</option>)}</select></label>
 }
 
 export function Numbers({ items }: { items: [string, ReactNode][] }) {

@@ -16,7 +16,7 @@ export default function AdminLogin({ googleOn = false, staff = false }: { google
   useEffect(() => {
     const reason = new URL(window.location.href).searchParams.get('login')
     if (!reason) return
-    setError(reason === 'not-admin' ? staff ? 'This Google account is not on the staff list. Choose another account, or ask your admin to add your email.' : 'This Google account is not on the admin list. Choose another account, or ask the owner to add your email.' : reason === 'unavailable' ? 'Google sign-in is not ready yet. Please use your password.' : 'Google sign-in did not finish. Please try again.')
+    setError(reason === 'not-admin' ? staff ? 'यो Google खाता कर्मचारी सूचीमा छैन। अर्को खाता छान्नुहोस्, वा एडमिनलाई तपाईंको इमेल थप्न भन्नुहोस्।' : 'This Google account is not on the admin list. Choose another account, or ask the owner to add your email.' : reason === 'unavailable' ? 'Google sign-in is not ready yet. Please use your password.' : 'Google sign-in did not finish. Please try again.')
     window.history.replaceState(window.history.state, '', window.location.pathname)
   }, [staff])
 
@@ -40,9 +40,9 @@ export default function AdminLogin({ googleOn = false, staff = false }: { google
         <form onSubmit={submit} className="rounded-3xl bg-card p-7 shadow-xl shadow-primary/10 sm:p-8">
           <LogoMark className="size-12" />
           <h1 className="mt-5 text-2xl font-bold tracking-tight">{staff ? 'MedGlow staff' : 'MedGlow admin'}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{staff ? 'Sign in for check-in, leave and your schedule.' : 'Log in to manage orders and products.'}</p>
-          {googleOn && <><GoogleButton className="mt-6 w-full" /><p className="mt-2 text-center text-xs text-muted-foreground">For emails on the {staff ? 'staff' : 'admin'} list only.</p>{!staff && <p className="mt-4 text-center text-sm text-muted-foreground">or use your password</p>}</>}
-          {staff && !googleOn && <p className="note-error mt-6">Google sign-in is not ready right now. Please try again soon.</p>}
+          <p className="mt-1 text-sm text-muted-foreground">{staff ? 'चेक इन, छुट्टी र तालिकाका लागि साइन इन गर्नुहोस्।' : 'Log in to manage orders and products.'}</p>
+          {googleOn && <><GoogleButton className="mt-6 w-full" /><p className="mt-2 text-center text-xs text-muted-foreground">{staff ? 'कर्मचारी सूचीमा भएका इमेलका लागि मात्र।' : 'For emails on the admin list only.'}</p>{!staff && <p className="mt-4 text-center text-sm text-muted-foreground">or use your password</p>}</>}
+          {staff && !googleOn && <p className="note-error mt-6">अहिले Google साइन इन चलेको छैन। कृपया केही बेरमा फेरि प्रयास गर्नुहोस्।</p>}
           {staff ? error && <p role="alert" className="note-error mt-4">{error}</p> : <div className="mt-4 space-y-4">
             <label className="label">Email<input required type="email" autoComplete="username" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="field" /></label>
             <label className="label">Password<input required type={show ? 'text' : 'password'} autoComplete="current-password" maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} className="field" /></label>

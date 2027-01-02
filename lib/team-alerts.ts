@@ -94,10 +94,10 @@ export async function pushTaken(what: string, number: string, name: string, url:
 
 /** The message of a head or the super admin. `all`: for the whole team. Everybody gets the email. */
 export async function sendNotice(people: TeamPerson[], words: string, by: string, all: boolean): Promise<Notice> {
-  const id = randomUUID().slice(0, 8), message = { title: `${by} to ${all ? 'the MedGlow team' : 'you'}`, body: words, url: '/staff/notifications', tag: `n-${id}` }
+  const id = randomUUID().slice(0, 8), message = { title: `${all ? 'MedGlow टिमलाई' : 'तपाईंलाई'} सन्देश: ${by}`, body: words, url: '/staff/notifications', tag: `n-${id}` }
   const [phones, mailed] = await Promise.all([
     popUp([...people.map((person) => person.id), ...(all ? [SUPER_ADMIN] : [])], message),
-    sendMail({ ...toTeam(people), subject: 'Message for the team - MedGlow Pharmacy', text: [words, '', by].join('\n') }),
+    sendMail({ ...toTeam(people), subject: 'टिमका लागि सन्देश - MedGlow Pharmacy', text: [words, '', by].join('\n') }),
   ])
   const names = (list: TeamPerson[]) => list.map((person) => person.full_name), phone = people.filter((person) => phones.has(person.id))
   const notice: Notice = { id, at: new Date().toISOString(), by, text: words, all, to: people.map((person) => person.id), phone: names(phone), email: mailed ? names(people) : [], failed: mailed ? [] : names(people.filter((person) => !phone.includes(person))) }

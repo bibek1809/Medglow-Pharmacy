@@ -40,21 +40,21 @@ export default function PhoneAsk() {
     setBusy(true); setError('')
     try {
       const now = await switchPhoneOn()
-      if (now === 'on') close(); else if (now === 'blocked') setState('blocked'); else setError('Please press “Allow” when your browser asks.')
+      if (now === 'on') close(); else if (now === 'blocked') setState('blocked'); else setError('ब्राउजरले सोध्दा कृपया “Allow” थिच्नुहोस्।')
     } catch (problem) { setError(errorText(problem)) } finally { setBusy(false) }
   }
   if (!state) return null
   return (
-    <dialog ref={dialog} aria-labelledby="ask-title" onClose={close} className="m-auto w-[min(92vw,26rem)] rounded-3xl bg-card p-6 text-foreground backdrop:bg-black/60">
+    <dialog ref={dialog} lang="ne" aria-labelledby="ask-title" onClose={close} className="m-auto w-[min(92vw,26rem)] rounded-3xl bg-card p-6 text-foreground backdrop:bg-black/60">
       <BellRing className="size-8 text-primary" aria-hidden="true" />
-      <h2 id="ask-title" className="mt-3 text-xl font-bold">Turn on notifications</h2>
-      {state === 'off' && <p className="mt-2 text-muted-foreground">Everybody in the team needs them. New orders, messages, your schedule and your leave pop up on this screen, also when this page is closed. Press the button, then press “Allow”.</p>}
-      {state === 'iphone' && <p className="mt-2 text-muted-foreground">On an iPhone, open this page in Safari. Press Share, then “Add to Home Screen”. Open MedGlow team from the home screen and sign in there. It asks you again.</p>}
-      {state === 'blocked' && <p className="mt-2 text-muted-foreground">Your browser blocks pop-ups from this website. Open the browser settings for this page, allow notifications and load the page again.</p>}
+      <h2 id="ask-title" className="mt-3 text-xl font-bold">सूचना खोल्नुहोस्</h2>
+      {state === 'off' && <p className="mt-2 text-muted-foreground">टिमका सबैलाई यो चाहिन्छ। नयाँ अर्डर, सन्देश, तालिका र छुट्टीको सूचना यो पृष्ठ बन्द हुँदा पनि यहीँ आउँछ। बटन थिच्नुहोस्, अनि “Allow” थिच्नुहोस्।</p>}
+      {state === 'iphone' && <p className="mt-2 text-muted-foreground">iPhone मा यो पृष्ठ Safari मा खोल्नुहोस्। Share थिचेर “Add to Home Screen” छान्नुहोस्। होम स्क्रिनबाट MedGlow team खोलेर साइन इन गर्नुहोस्। त्यहाँ फेरि सोध्छ।</p>}
+      {state === 'blocked' && <p className="mt-2 text-muted-foreground">ब्राउजरले यो वेबसाइटको सूचना रोकेको छ। ब्राउजरको सेटिङमा सूचना (Notifications) खोल्नुहोस् र पृष्ठ फेरि खोल्नुहोस्।</p>}
       {error && <p role="alert" className="note-error mt-3">{error}</p>}
       <div className="mt-5 flex flex-wrap gap-2">
-        {state === 'off' && <button type="button" disabled={busy} onClick={allow} className="btn btn-primary">{busy ? 'Please wait…' : 'Turn on notifications'}</button>}
-        <button type="button" disabled={busy} onClick={() => dialog.current?.close()} className="btn btn-outline">{state === 'off' ? 'Not now' : 'OK'}</button>
+        {state === 'off' && <button type="button" disabled={busy} onClick={allow} className="btn btn-primary">{busy ? 'पर्खनुहोस्…' : 'सूचना खोल्नुहोस्'}</button>}
+        <button type="button" disabled={busy} onClick={() => dialog.current?.close()} className="btn btn-outline">{state === 'off' ? 'अहिले होइन' : 'ठिक छ'}</button>
       </div>
     </dialog>
   )
