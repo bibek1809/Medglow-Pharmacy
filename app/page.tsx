@@ -1,6 +1,7 @@
 import Link from '@/components/AppLink'
 import { ArrowRight, CalendarHeart, Clock, MapPin, Package, Phone, ShoppingBag, Sparkles } from 'lucide-react'
 import BabyPlay from '@/components/BabyPlay'
+import BrandFocus from '@/components/BrandFocus'
 import { FestivalFall } from '@/components/FestivalDecor'
 import IngredientShelf from '@/components/IngredientShelf'
 import OurPromise from '@/components/OurPromise'
@@ -12,6 +13,8 @@ import RoutineStory, { type StoryStep } from '@/components/RoutineStory'
 import SceneVideo from '@/components/SceneVideo'
 import ShelfWalk from '@/components/ShelfWalk'
 import SiteShell, { JsonLd } from '@/components/SiteShell'
+import { getFocusBrands } from '@/lib/brand-focus'
+import { BRAND_INFO } from '@/lib/brand-info'
 import { getComingCamps } from '@/lib/camp-bookings'
 import { campWhen, canBook } from '@/lib/camps'
 import { getBrandCollections, getCollections } from '@/lib/collections'
@@ -119,7 +122,7 @@ function pickFor(products: Product[], count: number) {
 }
 
 export default async function HomePage() {
-  const [products, logos, camps, festival] = await Promise.all([getProducts(), getBrandLogos(), getComingCamps(), getFestival()])
+  const [products, logos, camps, festival, focus] = await Promise.all([getProducts(), getBrandLogos(), getComingCamps(), getFestival(), getFocusBrands()])
   const inStock = products.filter(canOrder)
   const collections = new Map(getCollections(products).map((collection) => [collection.path, collection.products.filter(canOrder)]))
   const rows = ROWS.map(({ path, title }) => {
@@ -151,6 +154,15 @@ export default async function HomePage() {
     if (pick) shown.add(pick.slug)
     return { name, use, query, count: found.length, photo: pack ? packs.get(pack.slug)!.photo : pick?.image || '', cut: Boolean(pack), drawing: pick ? undefined : named[0] || found[0] }
   }).filter((item) => item.count >= 3).slice(0, 12)
+  const focusBrands = focus.flatMap((slug) => {
+    const brand = brands.find((item) => item.slug === slug), info = BRAND_INFO[slug]
+    if (!brand) return []
+    const keys = [photoKey(brand.name), photoKey(info?.name || brand.name)], logo = logos.find((item) => keys.includes(photoKey(item.search || item.name)) || keys.includes(photoKey(item.name)))
+    // Cut-out pictures from the shelf first, and products that can be ordered now.
+    const photos = pickFor(brand.products.filter((product) => product.image || packs.has(product.slug)), 30).sort((a, b) => Number(canOrder(b)) - Number(canOrder(a)) || Number(packs.has(b.slug)) - Number(packs.has(a.slug)))
+      .slice(0, 3).map((product) => ({ src: packs.get(product.slug)?.photo || product.image, cut: packs.has(product.slug) }))
+    return [{ name: info?.name || brand.name, path: brand.path, logo: logo?.logo_url || '', text: info?.knownFor || '', count: brand.products.length, photos }]
+  })
   const babyPacks = BABY.flatMap((slug) => packs.get(slug) || [])
   const story = STORY.map(({ slugs, ...step }) => ({ ...step, pack: slugs.flatMap((slug) => packs.get(slug) || [])[0] || null }))
   // Cut-out pictures from the shelf come first, then ordinary photos. No picture is used twice.
@@ -205,6 +217,8 @@ export default async function HomePage() {
           ))}
         </ul>
       </section>
+
+      <BrandFocus brands={focusBrands} />
 
       <IngredientShelf items={ingredients} />
 

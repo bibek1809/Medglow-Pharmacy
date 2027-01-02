@@ -4,8 +4,8 @@ export const LEVELS = { head: 'Head', senior: 'Senior', associate: 'Associate' }
 export const HALVES = { '': 'Full day', first: 'First half', second: 'Second half' } as const
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
 export type Level = keyof typeof LEVELS
-/** Paid, sick and unpaid leave are not told apart for now: every request is saved as 'annual'. The kinds come back with the salary. */
-export type LeaveKind = 'annual' | 'sick' | 'unpaid'
+/** Paid, sick and unpaid leave are not told apart for now: every request is saved as 'annual'. The kinds come back with the salary. 'collected' uses weekly days off that the person worked. */
+export type LeaveKind = 'annual' | 'sick' | 'unpaid' | 'collected'
 export type Half = keyof typeof HALVES
 export type Decision = 'waiting' | 'approved' | 'rejected'
 
@@ -14,8 +14,10 @@ export type Employee = {
   job_title: string; level: Level; joined_on: string; tracked_from: string; weekly_off: number | null; annual_leave: number; sick_leave: number; is_active: boolean
   /** Only associates. Somebody on probation always works with a colleague who is not. */
   on_probation: boolean
-  /** Checks in and out, but is not on the weekly schedule and is never absent. */
+  /** Has own hours in the schedule (part_week from Sunday to Friday, part_saturday on Saturday), and is not counted when the website looks for empty shifts. */
   part_time: boolean
+  part_week: Hours
+  part_saturday: Hours
 }
 export type Attendance = {
   id: string; employee_id: string; work_date: string; check_in: string; check_out: string | null
@@ -81,7 +83,7 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
     if (day < employee.joined_on) continue
     const row = byDay.get(day)
     const shift = shiftOf(day)
-    // Somebody part-time has working days only from the time when they were still on the schedule.
+    // Somebody part-time has working days only in weeks where the schedule has their hours.
     const due = shift !== 'off' && !holidays.has(day) && !(employee.part_time && !shift)
     const works = due || (employee.part_time && !shift && !holidays.has(day))
     let left = works ? 1 : 0
@@ -98,7 +100,7 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
       const minutes = minutesWorked(row)
       total.present += works ? left : 1
       total.minutes += minutes
-      total.overtimeMinutes += Math.max(0, minutes - left * hoursPerDay * 60)
+      total.overtimeMinutes += Math.max(0, minutes - left * shiftMinutes(shift, hoursPerDay))
       if (works && left === 1 && minutesLate(row, shift)) total.late += 1
       if (!row.check_out && day < today) total.notCheckedOut += 1
     } else if (row?.status === 'waiting') total.waiting += 1
@@ -111,10 +113,33 @@ export function summarise({ employee, start, end, today, hoursPerDay, attendance
 
 export const SHIFTS = {
   morning: { name: 'Morning', hours: '7 am to 3 pm', starts: '07:00', letter: 'M' },
+  day: { name: 'Day', hours: '10 am to 6 pm', starts: '10:00', letter: 'D' },
   evening: { name: 'Evening', hours: '12 pm to 8 pm', starts: '12:00', letter: 'E' },
 } as const
 export type WorkShift = keyof typeof SHIFTS
-export type Shift = WorkShift | 'off'
+/** The own hours of somebody part-time, for example 14:00-16:00. */
+export type Hours = `${string}-${string}`
+export type Shift = WorkShift | 'off' | Hours
+/** Everybody can have the day shift off: the shop is open from 7 am to 8 pm with a morning and an evening shift. */
+export const NEEDED = ['morning', 'evening'] as const satisfies readonly WorkShift[]
+export const PART_WEEK: Hours = '14:00-16:00', PART_SATURDAY: Hours = '10:00-18:00'
+export const isWorkShift = (shift: unknown): shift is WorkShift => typeof shift === 'string' && Object.hasOwn(SHIFTS, shift)
+export const isHours = (value: unknown): value is Hours => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(value) && value.slice(0, 5) < value.slice(6)
+const clock = (time: string) => { const hour = Number(time.slice(0, 2)), minutes = time.slice(3); return `${hour % 12 || 12}${minutes === '00' ? '' : `:${minutes}`} ${hour < 12 ? 'am' : 'pm'}` }
+export const shiftHours = (shift: Shift) => isWorkShift(shift) ? SHIFTS[shift].hours : isHours(shift) ? `${clock(shift.slice(0, 5))} to ${clock(shift.slice(6))}` : ''
+/** One or two words for a small box: "Morning", "Day off" or "2 pm to 4 pm". */
+export const shiftName = (shift: Shift) => shift === 'off' ? 'Day off' : isWorkShift(shift) ? SHIFTS[shift].name : shiftHours(shift)
+/** Name and hours: "Morning, 7 am to 3 pm". */
+export const shiftWords = (shift: Shift) => isWorkShift(shift) ? `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}` : shiftName(shift)
+export const ALL_HOURS = Object.values(SHIFTS).map((shift) => `${shift.name}: ${shift.hours}`).join('. ') + '.'
+/** How long somebody works in a shift. */
+export function shiftMinutes(shift: Shift | null, hoursPerDay: number) {
+  if (!isHours(shift)) return hoursPerDay * 60
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+  return minutes(shift.slice(6)) - minutes(shift.slice(0, 5))
+}
+/** The hours of somebody part-time on a weekday, 0 = Sunday. */
+export const partHours = (employee: Pick<Employee, 'part_week' | 'part_saturday'>, weekday: number): Hours => weekday === 6 ? employee.part_saturday : employee.part_week
 export type Plan = Record<string, Shift[]>
 export type Schedule = { week_start: string; plan: Plan; automatic: boolean; made_by: string; updated_at: string }
 export type Wish = { employee_id: string; week_start: string; day_off: number | null; shifts: string; note: string; written_by: string; created_at: string; updated_at: string }
@@ -128,12 +153,12 @@ export const weekDays = (week: string) => Array.from({ length: 7 }, (_, index) =
 /** Wishes for a week close when the Friday before it ends, or earlier when a head or an admin publishes the schedule. If nobody has made the schedule by then, the website makes it. */
 export const wishesCloseAt = (week: string) => nepalTime(addDays(week, -1), '00:00')
 export const isWeekDue = (week: string, now = Date.now()) => now >= Date.parse(wishesCloseAt(week))
-/** The schedule of a week goes to all employees by email on the Saturday before it, at 10 am. Publishing a schedule sends no email. */
+/** The schedule of a week goes to all employees by email on the Saturday before it, at 10 am. An admin who changes it later sends it again (mailChangedSchedule). */
 export const isScheduleMailed = (week: string, now = Date.now()) => now >= Date.parse(nepalTime(addDays(week, -1), '10:00'))
 /** Minutes after the start of the shift. The first ten are not counted as late. */
 export function minutesLate(row: Pick<Attendance, 'check_in' | 'work_date'>, shift: Shift | null) {
   if (!shift || shift === 'off') return 0
-  const late = Math.floor((Date.parse(row.check_in) - Date.parse(nepalTime(row.work_date, SHIFTS[shift].starts))) / 60_000)
+  const late = Math.floor((Date.parse(row.check_in) - Date.parse(nepalTime(row.work_date, isWorkShift(shift) ? SHIFTS[shift].starts : shift.slice(0, 5)))) / 60_000)
   return late > 10 ? late : 0
 }
 

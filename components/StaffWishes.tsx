@@ -1,20 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Lock, Moon, Pencil, Sun, TreePalm, Users, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Clock, Lock, Moon, Pencil, Sun, TreePalm, Users, type LucideIcon } from 'lucide-react'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { COLOUR, type ScheduleData } from '@/components/StaffSchedule'
 import { StatusTag } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
 import { besideFreeDay, hasDayOff, HEAD_OFF_FROM, wishClashes } from '@/lib/staff-schedule'
-import { addDays, LEVELS, SHIFTS, showDates, showDay, WEEKDAYS, type Wish } from '@/lib/staff-types'
+import { addDays, ALL_HOURS, LEVELS, showDates, showDay, WEEKDAYS, type Wish } from '@/lib/staff-types'
 
 type Member = ScheduleData['team'][number]
-type Choice = 'A' | 'M' | 'E' | 'off'
+type Choice = 'A' | 'M' | 'D' | 'E' | 'off'
 
 const CHOICES: Record<Choice, { name: string; short: string; colour: string; icon?: LucideIcon }> = {
   A: { name: 'Any', short: 'Any', colour: 'border border-dashed border-input bg-card text-muted-foreground' },
   M: { name: 'Morning', short: 'Morn', colour: COLOUR.morning, icon: Sun },
+  D: { name: 'Day', short: 'Day', colour: COLOUR.day, icon: Clock },
   E: { name: 'Evening', short: 'Eve', colour: COLOUR.evening, icon: Moon },
   off: { name: 'Day off', short: 'Off', colour: 'bg-accent text-accent-foreground', icon: TreePalm },
 }
@@ -101,18 +102,18 @@ function WishForm({ member, data, canBeOff, saved, onClose, onSaved }: { member:
   }
   return (
     <div className="mt-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Whole week:</span>{(['A', 'M', 'E'] as const).map((letter) => <button key={letter} type="button" aria-pressed={shifts === letter.repeat(7)} onClick={() => setShifts(letter.repeat(7))} className="chip">{CHOICES[letter].name}</button>)}</div>
+      <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Whole week:</span>{(['A', 'M', 'D', 'E'] as const).map((letter) => <button key={letter} type="button" aria-pressed={shifts === letter.repeat(7)} onClick={() => setShifts(letter.repeat(7))} className="chip">{CHOICES[letter].name}</button>)}</div>
       <div className="mt-4 grid gap-2 lg:grid-cols-7">
         {data.days.map(({ day, holiday }, index) => {
           const now = choiceOn({ day_off: dayOff, shifts }, index)
           return <fieldset key={day} className="flex min-w-0 items-center gap-2 rounded-xl border border-border p-2 lg:flex-col lg:items-stretch">
             <legend className="sr-only">{WEEKDAYS[index]}</legend>
             <p aria-hidden="true" className="w-12 shrink-0 text-center text-sm font-semibold leading-tight lg:w-auto lg:pb-1">{WEEKDAYS[index].slice(0, 3)} <span className="font-normal text-muted-foreground max-lg:block">{Number(day.slice(8))}</span>{holiday && <span className="block truncate text-xs font-normal text-destructive" title={holiday}>{holiday}</span>}</p>
-            <div className={`grid min-w-0 flex-1 gap-1 ${canBeOff ? 'grid-cols-4' : 'grid-cols-3'} lg:grid-cols-1`}>{(Object.keys(CHOICES) as Choice[]).filter((choice) => choice !== 'off' || canBeOff).map((choice) => { const { name, colour, icon: Icon } = CHOICES[choice]; return <button key={choice} type="button" aria-pressed={now === choice} onClick={() => choose(index, choice)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium transition-colors lg:min-h-9 ${now === choice ? `${colour} ring-2 ring-primary ring-offset-1` : 'bg-muted text-muted-foreground hover:text-foreground'}`}>{Icon && <Icon className="size-3.5 max-sm:hidden" aria-hidden="true" />}{name}</button> })}</div>
+            <div className={`grid min-w-0 flex-1 gap-1 ${canBeOff ? 'grid-cols-5' : 'grid-cols-4'} lg:grid-cols-1`}>{(Object.keys(CHOICES) as Choice[]).filter((choice) => choice !== 'off' || canBeOff).map((choice) => { const { name, colour, icon: Icon } = CHOICES[choice]; return <button key={choice} type="button" aria-pressed={now === choice} onClick={() => choose(index, choice)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium transition-colors lg:min-h-9 ${now === choice ? `${colour} ring-2 ring-primary ring-offset-1` : 'bg-muted text-muted-foreground hover:text-foreground'}`}>{Icon && <Icon className="size-3.5 max-sm:hidden" aria-hidden="true" />}{name}</button> })}</div>
           </fieldset>
         })}
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">Morning is {SHIFTS.morning.hours}, evening is {SHIFTS.evening.hours}.{canBeOff ? ' Choose one day off, or leave it open.' : member.level === 'head' ? ` A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : ` ${member.name} has no weekly day off.`}</p>
+      <p className="mt-3 text-sm text-muted-foreground">{ALL_HOURS}{canBeOff ? ' Choose one day off, or leave it open.' : member.level === 'head' ? ` A head can have a day off when there are at least ${HEAD_OFF_FROM} other employees who are not on probation.` : ` ${member.name} has no weekly day off.`}</p>
       {dayOff !== null && others(dayOff) > 0
         ? <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">{others(dayOff) === 1 ? 'Somebody else also wants' : `${others(dayOff)} others also want`} {WEEKDAYS[dayOff]} off. Please talk with each other, or choose another day.</p>
         : dayOff !== null && besideFreeDay(data.week, member.id, dayOff, data.near, data.leaves) && <p className="mt-3 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">With {WEEKDAYS[dayOff]}, {own ? 'you have' : `${member.name} has`} two free days in a row. This is possible when nobody else wants {WEEKDAYS[dayOff]} off.</p>}

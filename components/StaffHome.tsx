@@ -7,7 +7,7 @@ import { AdminHeading } from '@/components/AdminShell'
 import PhoneAlerts from '@/components/PhoneAlerts'
 import { StatusTag, useStaff } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { LEVELS, minutesLate, minutesWorked, SHIFTS, SHOP_WIFI, showDates, showDay, showMinutes, showTime, WEEKDAYS, type Shift } from '@/lib/staff-types'
+import { LEVELS, minutesLate, minutesWorked, shiftWords, SHOP_WIFI, showDates, showDay, showDays, showMinutes, showTime, WEEKDAYS, type Shift } from '@/lib/staff-types'
 
 export default function StaffHome() {
   const { me, error: loadError, reload } = useStaff()
@@ -40,7 +40,7 @@ export default function StaffHome() {
   const press = (action: 'in' | 'out') => me.atShop && !(action === 'out' && now?.check_out) ? check(action) : setAsk(action)
   const minutes = now ? now.check_out ? minutesWorked(now) : Math.max(0, Math.round((Date.now() - Date.parse(now.check_in)) / 60_000)) : 0
   const free = me.shift === 'off' ? 'Today is your day off.' : me.holidays[0]?.day === me.today ? `Today is a public holiday: ${me.holidays[0].name}.` : ''
-  const shiftText = (shift: Shift | null) => !shift ? 'No schedule yet' : shift === 'off' ? 'Day off' : `${SHIFTS[shift].name}, ${SHIFTS[shift].hours}`
+  const shiftText = (shift: Shift | null) => !shift ? 'No schedule yet' : shiftWords(shift)
   const late = now ? minutesLate(now, me.shift) : 0
   const leaveToday = me.leave.requests.find((leave) => leave.status === 'approved' && leave.start_date <= me.today && leave.end_date >= me.today)
   const next = me.leave.requests.filter((leave) => ['waiting', 'approved'].includes(leave.status) && leave.end_date >= me.today).slice(-3).reverse()
@@ -78,6 +78,7 @@ export default function StaffHome() {
           <h2 className="text-lg font-semibold">My leave</h2>
           {!next.length && <p className="mt-3 text-muted-foreground">No leave is planned.</p>}
           {next.length > 0 && <ul className="mt-3 space-y-3 text-sm">{next.map((leave) => <li key={leave.id} className="flex flex-wrap items-center justify-between gap-2"><span>{showDates(leave.start_date, leave.end_date)}</span><StatusTag status={leave.status} /></li>)}</ul>}
+          {(me.collected.saved !== 0 || me.collected.used > 0) && <p className="mt-3 text-sm">Collected days off: <b>{showDays(me.collected.left)}</b> to use</p>}
           <Link href="/staff/leave" className="btn btn-outline mt-5">Ask for leave</Link>
         </section>
         {employee.part_time && <section className="panel">
@@ -85,7 +86,7 @@ export default function StaffHome() {
           <p className="mt-3 text-muted-foreground">Add missing photos and correct the product details on the website.</p>
           <a href="/admin/products?show=no-photo" className="btn btn-outline mt-5">Open products</a>
         </section>}
-        {!employee.part_time && <section className="panel">
+        {<section className="panel">
           <h2 className="text-lg font-semibold">My shifts</h2>
           <dl className="mt-3 space-y-2">{([['Today', me.shift], ['Tomorrow', me.tomorrow]] as const).map(([label, shift]) => <div key={label} className="flex justify-between gap-4"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-semibold">{shiftText(shift)}</dd></div>)}</dl>
           {me.nextWeek.wishesOpen && <p className="mt-4 text-sm text-muted-foreground">Please send your wish for next week by Friday, 8 pm.</p>}

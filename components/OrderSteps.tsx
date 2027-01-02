@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Check, ExternalLink } from 'lucide-react'
 import { NOT_IN_LIST, placeName, splitLocation, type Place } from '@/lib/delivery-places'
-import { doneSteps, STEP_NAMES, type StepEntry } from '@/lib/order-steps'
+import { courierLink, doneSteps, moneyOf, ORDER_TICKS, STEP_NAMES, tickOf, type OrderTick, type Payment, type StepEntry } from '@/lib/order-steps'
 import { formatNPR } from '@/lib/product-types'
 
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -25,12 +25,26 @@ export default function OrderSteps({ status, history }: { status: string; histor
   )
 }
 
-type Order = { order_number: string; location: string; subtotal: number; delivery_charge?: number | null; courier_id?: string | null }
+/** Medipro and Nepal Can Move: two boxes that somebody ticks when it is done, in any order. They never stop the next step. */
+export function OrderTicks({ history, courierId, disabled, onTick }: { history?: StepEntry[]; courierId?: string | null; disabled: boolean; onTick: (tick: OrderTick, on: boolean) => void }) {
+  const number = /^\d+$/.test(courierId || '') ? courierId! : ''
+  return (
+    <div className="mt-3 grid gap-2 text-sm xl:grid-cols-2">{ORDER_TICKS.map((tick) => {
+      const entry = tickOf(history, tick)
+      return <div key={tick} className={`rounded-xl border p-3 ${entry ? 'border-primary bg-secondary' : 'border-border'}`}>
+        <label className="flex cursor-pointer items-start gap-2.5"><input type="checkbox" checked={!!entry} disabled={disabled} onChange={(event) => onTick(tick, event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span className="min-w-0"><span className="font-medium">{STEP_NAMES[tick]}</span>{entry && <span className="block break-words text-xs text-muted-foreground">{entry.name || entry.by || ''}, {when(entry.at)}</span>}</span></label>
+        {tick === 'courier' && number && <a href={courierLink(number)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1.5 break-all pl-7 font-medium text-primary underline underline-offset-4">Open {number} at NCM<ExternalLink className="size-4 shrink-0" aria-hidden="true" /></a>}
+      </div>
+    })}</div>
+  )
+}
+
+type Order = { order_number: string; location: string; subtotal: number; delivery_charge?: number | null; courier_id?: string | null; payments?: Payment[] | null }
 /** Sends an order to Nepal Can Move, or keeps the number of an order that somebody entered in their portal. */
 export function CourierEntry({ order, places, ready, busy, onAct, onClose }: { order: Order; places: Place[]; ready: boolean; busy: boolean; onAct: (body: Record<string, unknown>, done: string) => void; onClose: () => void }) {
-  const { place } = splitLocation(order.location), total = Number(order.subtotal) + Number(order.delivery_charge ?? 0)
+  const { place } = splitLocation(order.location), { total, paid, due } = moneyOf(order)
   const [branch, setBranch] = useState(() => { const fits = places.filter((item) => placeName(item) === place); return fits.length === 1 ? fits[0][1] : '' })
-  const [cod, setCod] = useState(String(total)), [instruction, setInstruction] = useState(''), [number, setNumber] = useState('')
+  const [cod, setCod] = useState(String(Math.ceil(due))), [instruction, setInstruction] = useState(''), [number, setNumber] = useState('')
   const unsure = order.courier_id === 'check' || order.courier_id === 'sending', has = /^\d+$/.test(order.courier_id || ''), known = places.find((item) => item[1].toLowerCase() === branch.trim().toLowerCase())
   return (
     <div className="mt-4 rounded-xl border border-primary p-4 text-sm print:hidden">
@@ -39,7 +53,7 @@ export function CourierEntry({ order, places, ready, busy, onAct, onClose }: { o
         : has ? <p className="mt-1 text-muted-foreground">The number is {order.courier_id}. Write the right one here if it is wrong.</p>
         : ready ? <form onSubmit={(event) => { event.preventDefault(); onAct({ action: 'courier', branch, cod: Number(cod), instruction }, `Order ${order.order_number} is entered in Nepal Can Move.`) }} className="mt-2 grid gap-3 sm:grid-cols-2">
           <label className="label">Their branch<input required list="ncm-branches" value={branch} onChange={(event) => setBranch(event.target.value)} className="field" />{place === NOT_IN_LIST ? <span className="text-xs text-red-800">The customer’s place is not in the list. Ask the customer first.</span> : branch && !known ? <span className="text-xs text-red-800">Choose a branch from the list.</span> : known && <span className="text-xs text-muted-foreground">{known[3]}</span>}</label>
-          <label className="label">Money to collect from the customer<input required type="number" inputMode="numeric" min={0} step={1} value={cod} onChange={(event) => setCod(event.target.value)} className="field" /><span className="text-xs text-muted-foreground">{formatNPR(total)} with delivery. Write 0 when it is paid already.{order.delivery_charge == null ? ' The delivery charge is missing: add it here.' : ''}</span></label>
+          <label className="label">Money to collect from the customer<input required type="number" inputMode="numeric" min={0} step={1} value={cod} onChange={(event) => setCod(event.target.value)} className="field" /><span className="text-xs text-muted-foreground">{paid > 0 ? `${formatNPR(paid)} of ${formatNPR(total)} is paid already, so ${due ? `${formatNPR(due)} is left` : 'nothing is left'}.` : `${formatNPR(total)} with delivery.`}{order.delivery_charge == null ? ' The delivery charge is missing: add it here.' : ''}</span></label>
           <label className="label sm:col-span-2">Message for the courier (optional)<input maxLength={200} value={instruction} onChange={(event) => setInstruction(event.target.value)} className="field" /></label>
           <div className="sm:col-span-2"><button type="submit" disabled={busy || !known} className="btn btn-primary btn-small">{busy ? 'Sending…' : 'Send to Nepal Can Move'}</button></div>
         </form> : <p className="mt-1 text-muted-foreground">Enter the order in their portal. Then write the number that you get there.</p>}

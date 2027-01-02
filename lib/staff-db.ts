@@ -7,7 +7,7 @@
 
 const TABLES: Record<string, string[]> = {
   employees: ['id'], staff_settings: ['id'], staff_holidays: ['day'], staff_attendance: ['id'], staff_leave: ['id'],
-  staff_wishes: ['employee_id', 'week_start'], staff_schedules: ['week_start'],
+  staff_wishes: ['employee_id', 'week_start'], staff_schedules: ['week_start'], staff_saved_days: ['employee_id', 'source'],
 }
 
 const databaseUrl = () => process.env.STAFF_DATABASE_URL || process.env.STAFF_POSTGRES_URL || ''

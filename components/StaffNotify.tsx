@@ -84,7 +84,7 @@ export default function StaffNotify() {
       {data && <section className="panel mt-4">
         <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-lg font-semibold">Other notifications</h2><StatusTag status="approved">Email always on</StatusTag></div>
         <p className="mt-1 text-sm text-muted-foreground">These always come by email, for everybody. They also pop up on the phone when the pop-up switch is on.</p>
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm"><li>Messages for the MedGlow team</li><li>Wishes for next week and the work schedule (full-time staff)</li><li>Changes of your schedule, and the answer to your leave</li><li>Leave requests, for the person who answers them</li></ul>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm"><li>Messages for the MedGlow team</li><li>Wishes for next week and the work schedule</li><li>Changes of your schedule, and the answer to your leave</li><li>Leave requests, for the person who answers them</li></ul>
         {data.mayAll && data.people.length > 0 && <><h3 className="mt-5 font-medium">Who gets the pop-ups</h3><p className="text-sm text-muted-foreground">Each person has to press “Turn on notifications” once on their own phone. The website asks them every day until they do.</p><ul className="mt-2 flex flex-wrap gap-2">{data.people.map((one) => <li key={one.id}><StatusTag status={one.device ? 'approved' : 'waiting'}>{one.name}: {one.device ? 'ready' : 'not yet'}</StatusTag></li>)}</ul></>}
       </section>}
 

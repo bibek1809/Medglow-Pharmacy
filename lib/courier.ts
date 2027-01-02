@@ -39,7 +39,7 @@ export async function followParcels() {
   if (!courierReady() || Date.now() - asked < 600_000) return
   asked = Date.now()
   const db = createAdminClient()
-  const { data, error } = await db.from('website_orders').select('id,status,status_history,courier_id,courier_status').is('deleted_at', null).in('status', ['courier', 'packed', 'out_for_delivery']).not('courier_id', 'is', null).limit(300)
+  const { data, error } = await db.from('website_orders').select('id,status,status_history,courier_id,courier_status').is('deleted_at', null).in('status', ['accepted', 'medipro', 'courier', 'packed', 'out_for_delivery']).not('courier_id', 'is', null).limit(300)
   const orders = (data || []).filter((order) => /^\d+$/.test(order.courier_id))
   if (error || !orders.length) return
   const answer = await call('/v1/orders/statuses', { orders: orders.map((order) => Number(order.courier_id)) }, 15_000)

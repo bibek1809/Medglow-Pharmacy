@@ -13,6 +13,7 @@ export type Me = {
   nextWeek: { week: string; ready: boolean; wishesOpen: boolean }
   periods: Period[]; period: string; attendance: (Attendance & { nepali: string; shift: Shift | null })[]; summary: WorkSummary
   holidays: Holiday[]
+  collected: { saved: number; used: number; waiting: number; left: number }
   leave: { requests: (Leave & { nepali: string })[] }
 }
 type Staff = { me: Me | null; error: string; month: string; setMonth: (key: string) => void; reload: () => Promise<void> }

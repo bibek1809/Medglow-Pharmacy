@@ -2,8 +2,8 @@ import { after } from 'next/server'
 import { normalizePhone, text } from '@/lib/form-input'
 import { isAdminUser } from '@/lib/admin-auth'
 import { cleanEmail, everyone, nameOf } from '@/lib/people'
-import { allow, broken, deleteEmployee, ensureSchedules, fail, isId, leaveSchedules, mailWelcome, readEmployees, readSettings, reply } from '@/lib/staff'
-import { isDay, LEVELS, nepalDay } from '@/lib/staff-types'
+import { allow, broken, cleanOldRecords, deleteEmployee, changePartTime, ensureSchedules, fail, isId, mailWelcome, readCollected, readEmployees, readSettings, reply, writeCollected } from '@/lib/staff'
+import { isDay, isHours, LEVELS, nepalDay, PART_SATURDAY, PART_WEEK, type Employee } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,12 +15,13 @@ export async function GET(request: Request) {
   if (!access.ok) return access.response
   const { db, person } = access
   try {
-    const [employees, settings, { users }] = await Promise.all([readEmployees(db), readSettings(db), everyone()])
+    await cleanOldRecords(db) // also counts the collected days
+    const [employees, settings, { users }, collected] = await Promise.all([readEmployees(db), readSettings(db), everyone(), readCollected(db)])
     const taken = new Set(employees.map((row) => row.email))
     const logins = !person.roles ? [] : users.flatMap((user) => user.email && user.email_confirmed_at && !taken.has(user.email.toLowerCase()) ? [{ email: user.email.toLowerCase(), name: nameOf(user) }] : []).sort((a, b) => a.email.localeCompare(b.email)).slice(0, 3000)
     const last = new Map(users.map((user) => [user.id, user.last_sign_in_at || null]))
     // The admin login is open on the shop computer, so private details stay with the super admin.
-    return reply({ employees: employees.map((row) => ({ ...row, ...(person.roles ? {} : { address: '', emergency_contact: '' }), lastLogin: row.user_id ? last.get(row.user_id) || null : null })), logins, settings, today: nepalDay(), canChangeRoles: person.roles })
+    return reply({ employees: employees.map((row) => ({ ...row, ...(person.roles ? {} : { address: '', emergency_contact: '' }), lastLogin: row.user_id ? last.get(row.user_id) || null : null, collected: collected(row.id) })), logins, settings, today: nepalDay(), canChangeRoles: person.roles })
   } catch (error) { return broken('employees not read', error) }
 }
 
@@ -40,7 +41,8 @@ function readForm(body: Record<string, unknown>) {
 /** A head always works full-time, and probation is only about the schedule, so nobody part-time needs it. */
 function workType(body: Record<string, unknown>) {
   const part_time = body.level !== 'head' && body.part_time === true
-  return { part_time, on_probation: !part_time && body.level === 'associate' && body.on_probation === true }
+  const hours = (value: unknown, usual: string) => part_time && isHours(value) ? value : usual
+  return { part_time, part_week: hours(body.part_week, PART_WEEK), part_saturday: hours(body.part_saturday, PART_SATURDAY), on_probation: !part_time && body.level === 'associate' && body.on_probation === true }
 }
 
 /** Only the super admin: makes an existing login an employee. An email that never signed in gets an account without a password; Google opens it. */
@@ -90,16 +92,19 @@ export async function PATCH(request: Request) {
   if (!isId(body?.id)) return fail('Invalid person.')
   const now = new Date().toISOString()
   try {
-    const { data: row, error } = await db.from('employees').select('id').eq('id', body.id).maybeSingle()
+    const { data, error } = await db.from('employees').select('*').eq('id', body.id).maybeSingle()
     if (error) throw error
+    const row = data as Employee | null
     if (!row) return fail('This person was not found. Refresh the list.', 404)
-    const form = readForm(body)
+    const form = readForm(body), hand = Number(body.collected_by_hand ?? NaN)
     if (typeof form === 'string') return fail(form)
+    if (!Number.isNaN(hand) && !(Math.abs(hand) <= 100 && Number.isInteger(hand * 2))) return fail('Collected days must be whole or half numbers.')
+    // The schedules first: after a problem here the old hours are still known, so saving again finishes the work.
+    if (form.part_time) await changePartTime(db, { ...row, ...form } as Employee, row)
+    if (!Number.isNaN(hand)) await writeCollected(db, row.id, hand)
     const { error: saveError } = await db.from('employees').update({ ...form, updated_at: now }).eq('id', row.id)
     if (saveError) throw saveError
-    // Every time, so that saving again finishes the work after a problem.
-    if (form.part_time) await leaveSchedules(db, row.id)
-    else after(() => ensureSchedules(db).catch((problem) => console.error('Changed person not in the schedule yet', problem?.code || 'unknown error')))
+    after(() => ensureSchedules(db).catch((problem) => console.error('Changed person not in the schedule yet', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('employee not changed', error) }
 }

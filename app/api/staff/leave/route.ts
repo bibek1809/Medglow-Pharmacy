@@ -1,7 +1,7 @@
 import { text } from '@/lib/form-input'
-import { allow, broken, coverApprovedLeave, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, ONLY_SUPER, personName, readHolidays, readLeave, readSchedules, reply } from '@/lib/staff'
+import { allow, broken, coverApprovedLeave, fail, isId, mailLeaveDecision, mailLeaveRequest, mayDecide, ONLY_SUPER, personName, readCollected, readHolidays, readLeave, readSchedules, reply, useCollected } from '@/lib/staff'
 import { staffMonths } from '@/lib/staff-months'
-import { addDays, HALVES, isDay, leaveDays, nepalDay, shiftFinder, type Employee, type Half, type Leave } from '@/lib/staff-types'
+import { addDays, HALVES, isDay, leaveDays, nepalDay, shiftFinder, showDays, type Employee, type Half, type Leave } from '@/lib/staff-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,10 +31,15 @@ export async function POST(request: Request) {
     const open = leaves.filter((leave) => OPEN.includes(leave.status))
     // The first and the second half of one day can be two requests.
     if (open.some((leave) => leave.start_date <= end && leave.end_date >= start && !(half && leave.half && leave.half !== half))) return fail('You already have leave or a request for one of these days.', 409)
+    const kind = body?.collected === true ? 'collected' : 'annual'
+    if (kind === 'collected') {
+      const { left } = (await readCollected(db, me.id))(me.id)
+      if (days > left) return fail(`You have ${showDays(Math.max(0, left))} collected, but this is ${showDays(days)}. Choose fewer days, or ask without the collected days.`, 409)
+    }
     const { count, error: countError } = await db.from('staff_leave').select('id', { count: 'exact', head: true }).eq('employee_id', me.id).gte('created_at', new Date(Date.now() - 86_400_000).toISOString())
     if (countError) throw countError
     if ((count || 0) >= 10) return fail('You sent 10 requests today. Please talk to your head.', 429)
-    const { data, error } = await db.from('staff_leave').insert({ employee_id: me.id, kind: 'annual', half, start_date: start, end_date: end, days, reason }).select('*').single()
+    const { data, error } = await db.from('staff_leave').insert({ employee_id: me.id, kind, half, start_date: start, end_date: end, days, reason }).select('*').single()
     if (error?.code === '23505') return fail('This request was already sent.', 409)
     if (error) throw error
     const mailed = await mailLeaveRequest(db, me, { ...(data as Leave), days }).catch(() => false)
@@ -67,6 +72,8 @@ export async function PATCH(request: Request) {
       .eq('id', row.id).eq('status', action === 'cancel' ? row.status : 'waiting').select('id')
     if (updateError) throw updateError
     if (!changed?.length) return fail('Somebody already answered this request. Refresh the page.', 409)
+    // Used days are taken from the collected ones, and come back when the leave is cancelled.
+    if (action !== 'reject') await useCollected(db, { ...row, days: Number(row.days) }, action === 'approve')
     const mailed = action === 'cancel' ? undefined : await mailLeaveDecision(row.employees, { ...row, days: Number(row.days), status, decision_note: note }, personName(person)).catch(() => false)
     // The leave stays approved if this does not work. Then the approver is told to look at the schedule.
     const schedule = action === 'approve' ? await coverApprovedLeave(db, { ...row, days: Number(row.days), status: 'approved' }).catch((problem) => { broken('schedule not changed after leave', problem); return null }) : undefined

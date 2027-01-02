@@ -1,4 +1,5 @@
-import { allow, broken, cleanOldRecords, fail, isId, ONLY_SUPER, personName, readAttendance, readEmployees, readHolidays, readLeave, readSchedules, readSettings, reply } from '@/lib/staff'
+import { after } from 'next/server'
+import { allow, broken, cleanOldRecords, fail, isId, ONLY_SUPER, personName, readAttendance, readEmployees, readHolidays, readLeave, readSchedules, readSettings, reply, settleDays } from '@/lib/staff'
 import { nepaliLabel, recentPeriods } from '@/lib/staff-months'
 import { isDay, nepalDay, nepalTime, shiftFinder, summarise } from '@/lib/staff-types'
 
@@ -48,6 +49,7 @@ export async function PUT(request: Request) {
     const name = personName(person)
     const { error } = await db.from('staff_attendance').upsert({ employee_id: body.employee_id, work_date: body.day, check_in, check_out, status: 'approved', decided_by: name, note: `Times written by ${name}`.slice(0, 200), updated_at: new Date().toISOString() }, { onConflict: 'employee_id,work_date' })
     if (error) throw error
+    after(() => settleDays(db).catch((problem) => console.error('Collected days were not counted', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('attendance not corrected', error) }
 }

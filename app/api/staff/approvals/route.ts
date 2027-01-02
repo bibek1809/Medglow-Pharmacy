@@ -1,5 +1,6 @@
+import { after } from 'next/server'
 import { text } from '@/lib/form-input'
-import { allow, broken, fail, isId, mayDecide, ONLY_SUPER, personName, readAttendance, readEmployees, readLeave, readSchedules, reply } from '@/lib/staff'
+import { allow, broken, fail, isId, mayDecide, ONLY_SUPER, personName, readAttendance, readEmployees, readLeave, readSchedules, reply, settleDays } from '@/lib/staff'
 import { nepaliLabel } from '@/lib/staff-months'
 import { addDays, nepalDay, shiftFinder, type Attendance, type Leave } from '@/lib/staff-types'
 
@@ -56,6 +57,7 @@ export async function PATCH(request: Request) {
       .eq('id', row.id).eq('status', 'waiting').eq('updated_at', row.updated_at).select('id')
     if (updateError) throw updateError
     if (!changed?.length) return fail('This check-in was just changed. Refresh the page.', 409)
+    after(() => settleDays(db).catch((problem) => console.error('Collected days were not counted', problem?.code || 'unknown error')))
     return reply({ success: true })
   } catch (error) { return broken('check-in not decided', error) }
 }

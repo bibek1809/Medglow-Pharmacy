@@ -12,6 +12,7 @@ export default function StaffLeave() {
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [reason, setReason] = useState('')
+  const [collected, setCollected] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -29,7 +30,7 @@ export default function StaffLeave() {
   }
   async function send(event: FormEvent) {
     event.preventDefault()
-    if (await run('POST', { half, start, end: last, reason }, ({ mailed, days }) => `Your request for ${showDays(days || 0)} is sent. ${mailed ? 'The people who answer it got an email.' : 'The email could not be sent, so please also tell your head. The request is on their Approvals page.'}`)) { setStart(''); setEnd(''); setReason(''); setHalf('') }
+    if (await run('POST', { half, start, end: last, reason, collected: collected && me!.collected.left > 0 }, ({ mailed, days }) => `Your request for ${showDays(days || 0)} is sent. ${mailed ? 'The people who answer it got an email.' : 'The email could not be sent, so please also tell your head. The request is on their Approvals page.'}`)) { setStart(''); setEnd(''); setReason(''); setHalf(''); setCollected(false) }
   }
   return (
     <>
@@ -42,16 +43,18 @@ export default function StaffLeave() {
           {!half && <label className="label">Last day<input type="date" min={start || addDays(me.today, -30)} max={me.months.end} value={end || start} onChange={(event) => setEnd(event.target.value)} className="field" /></label>}
           <label className="label sm:col-span-2">Reason<textarea required minLength={3} maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} className="field" /></label>
         </div>
+        {me.collected.left > 0 && <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 text-sm"><input type="checkbox" checked={collected} onChange={(event) => setCollected(event.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" /><span><span className="block font-medium">Use my collected days off</span><span className="text-muted-foreground">You have {showDays(me.collected.left)}. You can use several together.</span></span></label>}
         <div className="mt-4 flex flex-wrap items-center gap-4"><button type="submit" disabled={busy} className="btn btn-primary">{busy ? 'Sending…' : 'Send request'}</button><p className="text-sm text-muted-foreground">Your day off and public holidays are not counted as leave.</p></div>
         {message && <p role="status" className="note-ok mt-4">{message}</p>}
         {error && <p role="alert" className="note-error mt-4">{error}</p>}
       </form>
+      {!me.employee.part_time && <section className="panel mt-4"><h2 className="text-lg font-semibold">Collected days off</h2><dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">{([['To use', me.collected.left], ['Collected', me.collected.saved], ['Used', me.collected.used], ['Waiting for an answer', me.collected.waiting]] as const).map(([label, count]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="text-lg font-semibold tabular-nums">{Number(count)}</dd></div>)}</dl><p className="mt-3 text-sm text-muted-foreground">When you work on your weekly day off, or a week has no day off for you, one day is saved here after the week is over.</p></section>}
       <h2 className="mb-3 mt-8 text-lg font-semibold">My requests</h2>
       {!me.leave.requests.length && <AdminEmpty>No requests from last month to next month.</AdminEmpty>}
       <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">
         {me.leave.requests.map((leave) => <li key={leave.id} className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0"><p className="font-medium">{showDates(leave.start_date, leave.end_date)}</p><p className="text-sm text-muted-foreground">{leave.nepali}</p><p className="mt-1 text-sm">{leave.half ? HALVES[leave.half] : showDays(leave.days)} · <span className="break-words">{leave.reason}</span></p>
+            <div className="min-w-0"><p className="font-medium">{showDates(leave.start_date, leave.end_date)}</p><p className="text-sm text-muted-foreground">{leave.nepali}</p><p className="mt-1 text-sm">{leave.half ? HALVES[leave.half] : showDays(leave.days)}{leave.kind === 'collected' && ', collected days'} · <span className="break-words">{leave.reason}</span></p>
               {leave.decided_by && leave.status !== 'cancelled' && <p className="mt-1 break-words text-sm text-muted-foreground">Answered by {leave.decided_by}{leave.decision_note && `: ${leave.decision_note}`}</p>}</div>
             <div className="flex items-center gap-2"><StatusTag status={leave.status} />{(leave.status === 'waiting' || (leave.status === 'approved' && leave.start_date > me.today)) && askId !== leave.id && <button type="button" onClick={() => setAskId(leave.id)} className="btn btn-outline btn-small">Cancel</button>}</div>
           </div>

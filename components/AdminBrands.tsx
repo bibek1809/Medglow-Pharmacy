@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import BrandFocusForm from '@/components/BrandFocusForm'
 import PhotoField from '@/components/PhotoField'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
@@ -32,11 +33,13 @@ export default function AdminBrands() {
 
   return (
     <>
-      <AdminHeading title="Brands" text="Logos in “Shop by brand” on the home page. The first 12 are shown." />
+      <AdminHeading title="Brands" text="The brands on the home page." />
+      <BrandFocusForm />
       {error && <p role="alert" className="note-error mb-4">{error}</p>}
       {done && <p role="status" className="note-ok mb-4">{done}</p>}
       <form data-edit onSubmit={save} className="panel space-y-4">
-        <h2 className="text-lg font-semibold">{draft.id ? 'Change brand' : 'Add a brand'}</h2>
+        <h2 className="text-lg font-semibold">{draft.id ? 'Change brand' : 'Add a brand logo'}</h2>
+        <p className="!mt-1 text-sm text-muted-foreground">For “Shop by brand” on the home page.</p>
         <label className="label">Brand name, the same as on the products<input required maxLength={200} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="CeraVe" className="field max-w-md" /></label>
         <PhotoField label="Logo on a white background" value={draft.logo_url} onChange={(logo_url) => setDraft((value) => ({ ...value, logo_url }))} onError={setError} />
         <div className="flex gap-2"><button type="submit" disabled={busy} className="btn btn-primary">{draft.id ? 'Save brand' : 'Add brand'}</button>{draft.id && <button type="button" onClick={() => setDraft(EMPTY)} className="btn btn-outline">Cancel</button>}</div>

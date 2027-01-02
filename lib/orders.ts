@@ -6,6 +6,7 @@ import { mailButton, mailFacts, mailHeading, mailNote, mailPage, mailProducts, m
 import { noteOrderMail } from '@/lib/notices'
 import { splitLocation } from '@/lib/delivery-places'
 import { orderChannel } from '@/lib/order-channel'
+import type { Payment } from '@/lib/order-steps'
 import { siteConfig } from '@/lib/site-config'
 
 export const ORDER_STATUSES = ['received', 'accepted', 'medipro', 'courier', 'packed', 'out_for_delivery', 'delivered', 'cancelled'] as const
@@ -25,6 +26,9 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
 
 export type OrderItem = { id: string; slug: string; name: string; size: string; price: number; quantity: number }
 
+/** The steps that somebody can choose. "medipro" and "courier" are ticks now (lib/order-steps.ts), and stay in the list above only for older orders. */
+export const isOpenStatus = (status: string) => status !== 'cancelled' && status !== 'delivered'
+
 export type OrderRow = {
   id: string
   order_number: string
@@ -41,6 +45,9 @@ export type OrderRow = {
   status_history: { status: string; at: string; by?: string; name?: string }[]
   courier_id?: string | null
   courier_status?: string
+  payments?: Payment[]
+  source?: string
+  updated_at?: string
   alert_status: string
   alert_results: { to: string; ok: boolean; error?: string }[]
   alert_attempts: number

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AdminEmpty, AdminHeading } from '@/components/AdminShell'
 import { StatusTag, useStaff } from '@/components/StaffShell'
 import { adminFetch, errorText } from '@/lib/admin-client'
-import { HALVES, SHIFTS, showDates, showDay, showDays, showTime, type Attendance, type Decision, type Half, type Leave, type LeaveKind, type Shift } from '@/lib/staff-types'
+import { HALVES, shiftHours, showDates, showDay, showDays, showTime, type Attendance, type Decision, type Half, type Leave, type LeaveKind, type Shift } from '@/lib/staff-types'
 
 type Named<T> = T & { name: string; jobTitle: string }
 type Member = { id: string; name: string; jobTitle: string; partTime: boolean; shift: Shift | null; check_in: string | null; check_out: string | null; status: Decision | null; leave: { kind: LeaveKind; half: Half } | null }
@@ -52,7 +52,7 @@ export default function StaffApprovals() {
         {!data.canDecide && <p className="mb-6 text-sm text-muted-foreground">A head or the super admin answers leave requests and check-ins, each from their own login.</p>}
         {data.canDecide && <><h2 className="mb-3 text-lg font-semibold">Leave requests</h2>
         {!data.leaves.length && <AdminEmpty>No leave requests are waiting for you.</AdminEmpty>}
-        <ul className="space-y-3">{data.leaves.map((leave) => <li key={leave.id} className="panel !p-4"><p className="font-semibold">{leave.name}{leave.jobTitle && <span className="font-normal text-muted-foreground">, {leave.jobTitle}</span>}</p><p className="mt-1">{showDates(leave.start_date, leave.end_date)} · {leave.half ? HALVES[leave.half] : showDays(leave.days)}</p><p className="text-sm text-muted-foreground">From {leave.nepali}</p><p className="mt-2 break-words text-sm">{leave.reason}</p>{buttons('/api/staff/leave', leave)}</li>)}</ul>
+        <ul className="space-y-3">{data.leaves.map((leave) => <li key={leave.id} className="panel !p-4"><p className="font-semibold">{leave.name}{leave.jobTitle && <span className="font-normal text-muted-foreground">, {leave.jobTitle}</span>}</p><p className="mt-1">{showDates(leave.start_date, leave.end_date)} · {leave.half ? HALVES[leave.half] : showDays(leave.days)}{leave.kind === 'collected' && ' · from the collected days off'}</p><p className="text-sm text-muted-foreground">From {leave.nepali}</p><p className="mt-2 break-words text-sm">{leave.reason}</p>{buttons('/api/staff/leave', leave)}</li>)}</ul>
         <h2 className="mb-3 mt-8 text-lg font-semibold">Check-ins without the shop Wi-Fi</h2>
         {!data.checks.length && <AdminEmpty>No check-ins are waiting for you.</AdminEmpty>}
         <ul className="space-y-3">{data.checks.map((check) => <li key={check.id} className="panel !p-4"><p className="font-semibold">{check.name}</p><p className="mt-1 text-sm">{showDay(check.work_date)} · in {showTime(check.check_in)}{check.in_at_shop ? ' at the shop' : ', not at the shop'}{check.check_out && ` · out ${showTime(check.check_out)}${check.out_at_shop ? ' at the shop' : ', not at the shop'}`}</p>{buttons('/api/staff/approvals', check)}</li>)}</ul></>}
@@ -60,7 +60,7 @@ export default function StaffApprovals() {
         {!data.team.length && <AdminEmpty>Nobody is on the staff list yet.</AdminEmpty>}
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card empty:hidden">{data.team.map((member) => <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-medium">{member.name}</p><p className="text-sm text-muted-foreground">{member.jobTitle}</p></div><div className="flex items-center gap-3 text-sm">
           {member.leave && <StatusTag status="info">Leave{member.leave.half && `, ${HALVES[member.leave.half].toLowerCase()}`}</StatusTag>}
-          {member.check_in ? <><span className="tabular-nums">{showTime(member.check_in)}{member.check_out ? ` to ${showTime(member.check_out)}` : ', at work'}</span>{member.status !== 'approved' && member.status && <StatusTag status={member.status} />}</> : !member.leave && <span className="text-muted-foreground">{member.partTime && (!member.shift || member.shift === 'off') ? 'Part-time' : member.shift === 'off' ? 'Day off' : `Not checked in${member.shift ? `, ${SHIFTS[member.shift].hours}` : ''}`}</span>}
+          {member.check_in ? <><span className="tabular-nums">{showTime(member.check_in)}{member.check_out ? ` to ${showTime(member.check_out)}` : ', at work'}</span>{member.status !== 'approved' && member.status && <StatusTag status={member.status} />}</> : !member.leave && <span className="text-muted-foreground">{member.partTime && (!member.shift || member.shift === 'off') ? 'Part-time' : member.shift === 'off' ? 'Day off' : `Not checked in${member.shift ? `, ${shiftHours(member.shift)}` : ''}`}</span>}
         </div></li>)}</ul>
         {data.soon.length > 0 && <><h2 className="mb-3 mt-8 text-lg font-semibold">On leave in the next two weeks</h2><ul className="panel space-y-2 text-sm">{data.soon.map((row) => <li key={row.id} className="flex flex-wrap justify-between gap-2"><span className="font-medium">{row.name}</span><span className="text-muted-foreground">{showDates(row.start_date, row.end_date)}{row.half && `, ${HALVES[row.half].toLowerCase()}`}</span></li>)}</ul></>}
       </>}

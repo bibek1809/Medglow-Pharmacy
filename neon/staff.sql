@@ -37,12 +37,16 @@ create table if not exists public.employees (
   is_active boolean not null default true,
   -- Somebody new can be on probation. The schedule never leaves them alone in a shift.
   on_probation boolean not null default false,
-  -- Part-time employees check in and out, but they are not on the weekly schedule.
+  -- Part-time employees have their own hours in the schedule.
   part_time boolean not null default false,
+  part_week text not null default '14:00-16:00' check (part_week ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'), -- Sunday to Friday
+  part_saturday text not null default '10:00-18:00' check (part_saturday ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'),
   created_by text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.employees add column if not exists part_week text not null default '14:00-16:00' check (part_week ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$');
+alter table public.employees add column if not exists part_saturday text not null default '10:00-18:00' check (part_saturday ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$');
 create unique index if not exists employees_email_idx on public.employees (email);
 
 create table if not exists public.staff_attendance (
@@ -66,7 +70,7 @@ create index if not exists staff_attendance_waiting_idx on public.staff_attendan
 create table if not exists public.staff_leave (
   id uuid primary key default gen_random_uuid(),
   employee_id uuid not null references public.employees (id) on delete restrict,
-  kind text not null check (kind in ('annual', 'sick', 'unpaid')),
+  kind text not null constraint staff_leave_kind_check check (kind in ('annual', 'sick', 'unpaid', 'collected')), -- collected: days off that were worked before
   half text not null default '' check (half in ('', 'first', 'second')),
   start_date date not null,
   end_date date not null,
@@ -80,6 +84,8 @@ create table if not exists public.staff_leave (
   check (end_date >= start_date),
   check (half = '' or start_date = end_date)
 );
+alter table public.staff_leave drop constraint if exists staff_leave_kind_check;
+alter table public.staff_leave add constraint staff_leave_kind_check check (kind in ('annual', 'sick', 'unpaid', 'collected'));
 create index if not exists staff_leave_employee_idx on public.staff_leave (employee_id, start_date desc);
 -- A double tap cannot save the same request twice.
 create unique index if not exists staff_leave_once_idx on public.staff_leave (employee_id, start_date, half) where status in ('waiting', 'approved');
@@ -89,12 +95,25 @@ create table if not exists public.staff_wishes (
   employee_id uuid not null references public.employees (id) on delete cascade,
   week_start date not null check (extract(dow from week_start) = 0),
   day_off smallint check (day_off between 0 and 6),
-  shifts text not null default 'AAAAAAA' check (shifts ~ '^[AME]{7}$'), -- Sunday to Saturday: A = any, M = morning, E = evening
+  shifts text not null default 'AAAAAAA' constraint staff_wishes_shifts_check check (shifts ~ '^[AMDE]{7}$'), -- Sunday to Saturday: A = any, M = morning, D = day, E = evening
   note text not null default '' check (char_length(note) <= 200),
   written_by text not null default '', -- who wrote a wish for somebody else
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (employee_id, week_start)
+);
+
+alter table public.staff_wishes drop constraint if exists staff_wishes_shifts_check;
+alter table public.staff_wishes add constraint staff_wishes_shifts_check check (shifts ~ '^[AMDE]{7}$');
+
+-- Collected days: a weekly day off that somebody worked is saved here, and used days are taken away. It stays when old schedules are deleted.
+-- source: "week:2027-01-03" (+1), "leave:<id>" (minus the used days) or "hand" (written by the super admin)
+create table if not exists public.staff_saved_days (
+  employee_id uuid not null references public.employees (id) on delete cascade,
+  source text not null check (char_length(source) between 1 and 60),
+  days numeric(5, 1) not null check (days between -400 and 400),
+  created_at timestamptz not null default now(),
+  primary key (employee_id, source)
 );
 
 -- One row for each week, so a schedule is always saved as a whole. plan: {"<employee id>": ["morning", "off", ... 7 days]}
